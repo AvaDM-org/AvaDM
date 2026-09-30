@@ -471,13 +471,11 @@ Findings from reading the code (Stage 0, issue #38). Details and file:line refer
 - **Existing tokens and metrics** (Dark.axaml, Light.axaml, Metrics.axaml) do not match DESIGN.md (radii 4/6, sizes 20/15/13/11, spacing 4/8/12/20). They are replaced, not extended.
 - **Section 9 is wrong about scheduling.** The core already has a Scheduled state (one-shot date and time) and queue reordering. What it lacks is named queues, recurrence, stop time and when-finished actions. The deferred part is unchanged: no Scheduler window and no named "Add to queue".
 
-### 13.6 Decisions pending from the owner
+### 13.6 Owner decisions
 
-Filled in once answered; until then the marked items above are not final.
-
-1. Schedule for later (exists today): keep, and where?
-2. Remove versus Delete files: keep today's checkbox confirmation, or split as in section 4?
-3. Settings: apply immediately (no Save) versus today's staged Save.
-4. Storage > Repository path: read-only, or add a bootstrap file so it works?
-5. Detail panel stats Average speed, Took, Connections for finished downloads.
-6. Status-bar "Speed limit" chip: what does it do without a global live limiter?
+1. **Schedule for later / queues / Scheduler: undecided.** The owner wants to discuss queues and the scheduler first and may implement core changes before the UI. Until then the Add download dialog keeps today's "Schedule for later" behavior unchanged, and the Start segmented control is not built.
+2. **Remove and Delete files are split as in the design.** Remove takes the item out of the list and keeps the files, with no file-delete option. Delete files is a separate action with its own confirmation. (Replaces today's "Also delete the downloaded file" checkbox.)
+3. **Settings apply immediately**, validated per field: an invalid value is shown inline and not applied. The queue re-admit (`EnforceConcurrencyLimitAsync`, `AdmitQueuedDownloadsAsync`) runs when the concurrency setting changes.
+4. **Storage > Repository path is read-only** with an Open button.
+5. **Persist finish time and connection count** in core so the detail panel can show Took, Average speed and Connections for finished downloads. This is a core/database change made before or with Stage 2 (needs its own issue/PR).
+6. Still open: what the status-bar "Speed limit" chip does without a global live limiter.

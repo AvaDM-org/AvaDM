@@ -12,4 +12,8 @@
 - Figtree: OK to download from github.com/google/fonts (OFL) into `src/AvaDM.UI/Assets` with its license.
 
 ## Open questions for the owner
-See DESIGN.md section 13.6 (schedule, remove vs delete, settings apply, repository path, finished-download stats, speed-limit chip).
+- Schedule/queues/Scheduler: owner wants a discussion first, possibly core work before UI.
+- Speed-limit status-bar chip behavior (no global limiter).
+
+## Owner decisions recorded (DESIGN.md section 13.6)
+Remove/Delete files split; settings apply immediately with per-field validation; repository path read-only; persist finish time + connection count in core (separate issue, before Stage 2 detail panel); upload speed dropped.
