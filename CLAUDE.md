@@ -64,6 +64,14 @@ Avalonia 12 + CommunityToolkit.Mvvm. No DI container — `App.axaml.cs` hand-wir
     - **The Windows installer channel needs a relaunch handshake and an explicit privilege flag.** setup.iss's normal `[Run]` launch entry carries `skipifsilent` and so never fires on a silent update; a second `[Run]` entry gated on `/AVADMRELAUNCH=1` (passed by `UpdateService`, `runasoriginaluser` so an elevated update doesn't relaunch AvaDM as admin) covers that. And because `PrivilegesRequired=lowest` means Setup never elevates on its own, `UpdateService` passes `/ALLUSERS` for a per-machine install and `/CURRENTUSER` otherwise. Because the update never touches anything outside that install directory, and `DownloadSettings.RepositoryPath`'s database lives in the OS's per-user app-data directory instead (see below), an update can't lose downloads, history, or settings. For channels it doesn't own (the `.deb`, dpkg-tracked; the `.dmg`'s drag-installed `.app`), it defers to that platform's own update convention instead of mutating files outside its control - opening the package manager/release page for the `.deb`, or downloading and mounting the new `.dmg` in Finder for a manual drag-to-Applications.
 - **Crash handling** — `AppLogging` (Serilog rolling file log, see `LogDirectoryHint`/`OpenLogFolderCommand` in Settings) and `CrashReporter` (opens a pre-filled GitHub "new issue" page and reveals the log file) are wired as global exception handlers in `Program.cs` (`AppDomain`/`TaskScheduler`) and `App.axaml.cs` (`Dispatcher.UIThread.UnhandledException`).
 
+## UI work
+
+Before changing any view, style, control or theme, read DESIGN.md.
+Use only the tokens, control styles and layout metrics it defines. Never hard-code colors, font sizes,
+spacing or corner radii in AXAML; reference resource keys. Check every UI change in both built-in themes
+and with the glass effect off. If DESIGN.md does not cover a case, extend it in the same commit.
+
+
 ## Console harness
 
 The console app uses Terminal.Gui 2.x rather than the old hand-rolled cursor-positioning panel. It displays aggregate and per-chunk progress, logs, and an interactive command field. Supported commands include:

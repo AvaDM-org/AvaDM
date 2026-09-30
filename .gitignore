@@ -4,6 +4,7 @@ obj/
 riderModule.iml
 /_ReSharper.Caches/
 .idea
+.vscode
 [Bb]in
 [Oo]bj
 *.user
