@@ -25,7 +25,6 @@ public enum QueueFinishedAction
     QuitApp,
     Shutdown,
     Sleep,
-    Lock,
 }
 
 /// <summary>
