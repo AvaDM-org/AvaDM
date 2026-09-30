@@ -19,7 +19,7 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Changed
 
-- Settings > "Speed Limit" now sets the global limit. A value saved under the old meaning (a
+- Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a
   default applied to each new download) is now a cap on all downloads together, and is no longer
   copied into each download's own limit.
 
