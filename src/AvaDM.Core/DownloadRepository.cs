@@ -312,7 +312,7 @@ public sealed class DownloadRepository(string dbPath)
             """
             INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder, SpeedLimitBytesPerSecond, QueueId)
             VALUES (@Id, @Uri, @DestinationPath, @State, @TotalBytes, 0, @CreatedAt, NULL,
-                (SELECT COALESCE(MAX(QueueOrder), 0) + 1 FROM Downloads), @SpeedLimit, @QueueId)
+                (SELECT COALESCE(MAX(QueueOrder), 0) + 1 FROM Downloads WHERE QueueId = @QueueId), @SpeedLimit, @QueueId)
             RETURNING QueueOrder
             """,
             new
@@ -371,7 +371,9 @@ public sealed class DownloadRepository(string dbPath)
         using var connection = OpenConnection();
         await connection.ExecuteAsync(
             """
-            UPDATE Downloads SET State = @State, QueueOrder = (SELECT COALESCE(MAX(QueueOrder), 0) + 1 FROM Downloads), LastModifiedAt = @LastModifiedAt
+            UPDATE Downloads SET State = @State,
+                QueueOrder = (SELECT COALESCE(MAX(other.QueueOrder), 0) + 1 FROM Downloads AS other WHERE other.QueueId = Downloads.QueueId),
+                LastModifiedAt = @LastModifiedAt
             WHERE Id = @Id
             """,
             new
@@ -491,6 +493,49 @@ public sealed class DownloadRepository(string dbPath)
         await connection.ExecuteAsync(
             "UPDATE Downloads SET QueueOrder = @QueueOrder WHERE Id = @Id",
             new { Id = id.ToString(), QueueOrder = queueOrder });
+    }
+
+    /// <summary>Swaps two downloads' <c>QueueOrder</c> in one transaction, so a reader (or a crash)
+    /// can never see them both holding the same value or only one of them moved.</summary>
+    public async Task SwapQueueOrderAsync(Guid firstId, Guid secondId)
+    {
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        // Read both values first, then write them: a single CASE/UPDATE with sub-selects would read
+        // rows the same statement has already updated.
+        var first = await connection.QuerySingleAsync<int>("SELECT QueueOrder FROM Downloads WHERE Id = @id", new { id = firstId.ToString() }, transaction);
+        var second = await connection.QuerySingleAsync<int>("SELECT QueueOrder FROM Downloads WHERE Id = @id", new { id = secondId.ToString() }, transaction);
+        await connection.ExecuteAsync("UPDATE Downloads SET QueueOrder = @order WHERE Id = @id", new { id = firstId.ToString(), order = second }, transaction);
+        await connection.ExecuteAsync("UPDATE Downloads SET QueueOrder = @order WHERE Id = @id", new { id = secondId.ToString(), order = first }, transaction);
+        transaction.Commit();
+    }
+
+    /// <summary>Moves a download to <paramref name="queueId"/>, placing it at the end of that
+    /// queue (one past its current maximum <c>QueueOrder</c>), in a single statement.</summary>
+    public async Task MoveDownloadToQueueAsync(Guid id, Guid queueId)
+    {
+        using var connection = OpenConnection();
+        await connection.ExecuteAsync(
+            """
+            UPDATE Downloads SET QueueId = @QueueId,
+                QueueOrder = (SELECT COALESCE(MAX(QueueOrder), 0) + 1 FROM Downloads WHERE QueueId = @QueueId)
+            WHERE Id = @Id
+            """,
+            new { Id = id.ToString(), QueueId = queueId.ToString() });
+    }
+
+    /// <summary>Puts a download at the front of its own queue (one before that queue's minimum
+    /// <c>QueueOrder</c>).</summary>
+    public async Task MoveDownloadToFrontAsync(Guid id)
+    {
+        using var connection = OpenConnection();
+        await connection.ExecuteAsync(
+            """
+            UPDATE Downloads SET QueueOrder = (
+                SELECT COALESCE(MIN(other.QueueOrder), 1) - 1 FROM Downloads AS other WHERE other.QueueId = Downloads.QueueId)
+            WHERE Id = @Id
+            """,
+            new { Id = id.ToString() });
     }
 
     public async Task<IReadOnlyList<DownloadRecord>> GetAllAsync()
