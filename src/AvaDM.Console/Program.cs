@@ -236,7 +236,7 @@ void WithHandle(string[] parts, Action<DownloadHandle> action)
     action(entry.Handle);
 }
 
-void SetSpeed(string[] parts)
+async void SetSpeed(string[] parts)
 {
     if (parts.Length < 3)
     {
@@ -250,10 +250,9 @@ void SetSpeed(string[] parts)
         return;
     }
 
-    var handle = entry.Handle;
     if (string.Equals(parts[2], "off", StringComparison.OrdinalIgnoreCase))
     {
-        handle.SetSpeedLimit(null);
+        await manager.SetDownloadSpeedLimitAsync(entry.Id, null);
         dashboard.Log($"[{parts[1]}] speed limit removed.");
         return;
     }
@@ -264,7 +263,7 @@ void SetSpeed(string[] parts)
         return;
     }
 
-    handle.SetSpeedLimit(bytesPerSecond);
+    await manager.SetDownloadSpeedLimitAsync(entry.Id, bytesPerSecond);
     dashboard.Log($"[{parts[1]}] speed limit set to {bytesPerSecond:N0} B/s.");
 }
 

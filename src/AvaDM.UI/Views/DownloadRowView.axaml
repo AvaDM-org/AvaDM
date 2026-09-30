@@ -142,14 +142,14 @@
                                      row height never changes). -->
                                 <Panel IsVisible="{Binding IsSpeed}" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Text}"
-                                               IsVisible="{Binding !Row.HasActiveHandle}"
+                                               IsVisible="{Binding !Row.CanEditSpeedLimit}"
                                                FontFamily="{StaticResource MonoFontFamily}"
                                                FontSize="{StaticResource NumericMdFontSize}"
                                                FontWeight="{StaticResource NumericMdFontWeight}"
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                VerticalAlignment="Center" />
                                     <Button Classes="cell"
-                                            IsVisible="{Binding Row.HasActiveHandle}"
+                                            IsVisible="{Binding Row.CanEditSpeedLimit}"
                                             ToolTip.Tip="Set a speed limit for this download">
                                         <StackPanel>
                                             <TextBlock Text="{Binding Text}"
