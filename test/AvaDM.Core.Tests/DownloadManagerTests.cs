@@ -87,6 +87,129 @@ public sealed class DownloadManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Repository_DatabaseWithoutSpeedLimitColumn_MigratesWithNullLimit()
+    {
+        var id = Guid.NewGuid();
+        await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={DatabasePath}"))
+        {
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            var create = connection.CreateCommand();
+            create.CommandText =
+                """
+                CREATE TABLE Downloads (Id TEXT PRIMARY KEY, Uri TEXT NOT NULL, DestinationPath TEXT NOT NULL,
+                    State INTEGER NOT NULL, TotalBytes INTEGER NOT NULL, BytesDownloaded INTEGER NOT NULL DEFAULT 0,
+                    CreatedAt TEXT NOT NULL, LastModifiedAt TEXT, QueueOrder INTEGER NOT NULL DEFAULT 0,
+                    ScheduledStartAtUtc TEXT, UNIQUE(Uri, DestinationPath));
+                INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, CreatedAt)
+                VALUES ($id, 'http://x.test/a', '/tmp/a', 4, 10, '2026-01-01T00:00:00.0000000Z');
+                """;
+            create.Parameters.AddWithValue("$id", id.ToString());
+            await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync(TestContext.Current.CancellationToken);
+
+        Assert.Null((await repository.GetByIdAsync(id))!.SpeedLimitBytesPerSecond);
+        await repository.UpdateSpeedLimitAsync(id, 777);
+        Assert.Equal(777, (await repository.GetByIdAsync(id))!.SpeedLimitBytesPerSecond);
+    }
+
+    [Fact]
+    public async Task AddDownloadAsync_PersistsPerDownloadLimitInTheRecord()
+    {
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(512 * 1024), holdBody: true);
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+
+        var added = await manager.AddDownloadAsync(
+            server.Uri, Path.Combine(_tempDirectory, "limited.bin"),
+            new DownloadOptions { InitialSpeedLimitBytesPerSecond = 54_321 });
+
+        Assert.Equal(54_321, (await manager.GetDownloadAsync(added.Id!.Value))!.SpeedLimitBytesPerSecond);
+        Assert.Equal(54_321, added.Handle!.SpeedLimitBytesPerSecond);
+        await manager.CancelDownloadAsync(added.Id.Value);
+    }
+
+    [Fact]
+    public async Task QueuedDownload_StartsWithItsPersistedLimit()
+    {
+        await using var server1 = await LocalHttpServer.StartAsync(CreatePayload(512 * 1024), holdBody: true);
+        await using var server2 = await LocalHttpServer.StartAsync(CreatePayload(512 * 1024), holdBody: true);
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client, maxConcurrentDownloads: 1);
+
+        var first = await manager.AddDownloadAsync(server1.Uri, Path.Combine(_tempDirectory, "q1.bin"));
+        var second = await manager.AddDownloadAsync(
+            server2.Uri, Path.Combine(_tempDirectory, "q2.bin"),
+            new DownloadOptions { InitialSpeedLimitBytesPerSecond = 12_345 });
+        Assert.Null(second.Handle); // queued: no live handle yet
+
+        // Changing it while still queued (no handle) must stick too.
+        Assert.True(await manager.SetDownloadSpeedLimitAsync(second.Id!.Value, 23_456));
+
+        await manager.CancelDownloadAsync(first.Id!.Value); // frees the slot
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        DownloadHandle? handle;
+        while ((handle = manager.GetActiveHandle(second.Id.Value)) is null && DateTime.UtcNow < deadline)
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(handle);
+        Assert.Equal(23_456, handle!.SpeedLimitBytesPerSecond);
+        await manager.CancelDownloadAsync(second.Id.Value);
+    }
+
+    [Fact]
+    public async Task Resume_WithoutOptions_KeepsLimit_ButOverwriteWithOptionsReplacesIt()
+    {
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(512 * 1024), holdBody: true);
+        var destination = Path.Combine(_tempDirectory, "resumed.bin");
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+
+        var added = await manager.AddDownloadAsync(
+            server.Uri, destination, new DownloadOptions { InitialSpeedLimitBytesPerSecond = 11_111 });
+        var id = added.Id!.Value;
+        await manager.CancelDownloadAsync(id);
+
+        var resumed = await manager.ResumeDownloadAsync(id);
+        Assert.True(resumed.Success);
+        Assert.Equal(11_111, resumed.Handle!.SpeedLimitBytesPerSecond);
+        Assert.Equal(11_111, (await manager.GetDownloadAsync(id))!.SpeedLimitBytesPerSecond);
+        await manager.CancelDownloadAsync(id);
+
+        var overwritten = await manager.AddDownloadAsync(
+            server.Uri, destination, new DownloadOptions(), new ConflictResolution.Overwrite());
+        Assert.True(overwritten.Success);
+        Assert.Null(overwritten.Handle!.SpeedLimitBytesPerSecond);
+        Assert.Null((await manager.GetDownloadAsync(id))!.SpeedLimitBytesPerSecond);
+        await manager.CancelDownloadAsync(id);
+    }
+
+    [Fact]
+    public async Task SetDownloadSpeedLimitAsync_AppliesToLiveHandle_PersistsAndRejectsUnknownOrInvalid()
+    {
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(512 * 1024), holdBody: true);
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+
+        var added = await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "live.bin"));
+        var id = added.Id!.Value;
+
+        Assert.True(await manager.SetDownloadSpeedLimitAsync(id, 99_000));
+        Assert.Equal(99_000, added.Handle!.SpeedLimitBytesPerSecond);
+        Assert.Equal(99_000, (await manager.GetDownloadAsync(id))!.SpeedLimitBytesPerSecond);
+
+        Assert.True(await manager.SetDownloadSpeedLimitAsync(id, null));
+        Assert.Null(added.Handle.SpeedLimitBytesPerSecond);
+        Assert.Null((await manager.GetDownloadAsync(id))!.SpeedLimitBytesPerSecond);
+
+        Assert.False(await manager.SetDownloadSpeedLimitAsync(Guid.NewGuid(), 1));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => manager.SetDownloadSpeedLimitAsync(id, 0));
+        await manager.CancelDownloadAsync(id);
+    }
+
+    [Fact]
     public void SetGlobalSpeedLimit_UpdatesGetterSettingsAndRaisesEvent()
     {
         using var client = CreateHttpClient();

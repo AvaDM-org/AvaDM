@@ -44,8 +44,9 @@ public sealed class DownloadManager
     /// <summary>Options a still-<see cref="DownloadState.Queued"/> row was originally added/resumed
     /// with, kept only in memory until <see cref="AdmitQueuedDownloadsAsync"/> starts it - not
     /// persisted, so a row still queued across an app restart falls back to default options when
-    /// it finally starts. That already matches how every other resume path in this class behaves:
-    /// <see cref="ResumeDownloadCoreAsync"/> has always passed <c>options: null</c>.</summary>
+    /// it finally starts. The one exception is the per-download speed limit, which lives in the
+    /// download record (<see cref="DownloadRecord.SpeedLimitBytesPerSecond"/>) and always
+    /// overrides whatever is held here.</summary>
     private readonly ConcurrentDictionary<Guid, DownloadOptions?> _queuedOptions = new();
 
     private readonly SemaphoreSlim _initLock = new(1, 1);
@@ -134,6 +135,12 @@ public sealed class DownloadManager
 
         var isRestart = conflict?.HasConflict == true && resolution is ConflictResolution.Resume or ConflictResolution.Overwrite;
 
+        // The per-download limit is persisted with the row: an explicit options object (even with
+        // a null limit, i.e. "unlimited") wins; no options at all (a bare resume) keeps whatever
+        // the existing row already had.
+        var speedLimit = EffectiveSpeedLimit(options, isRestart ? conflict?.ExistingRecord : null);
+        options = (options ?? new DownloadOptions()) with { InitialSpeedLimitBytesPerSecond = speedLimit };
+
         // Persists the row as either Running or Queued, matching whatever TryStartHandleAsync
         // below decides. Queuing under Resume preserves BytesDownloaded/TotalBytes rather than
         // resetting them - the .avadm footer's progress is still genuinely on disk, untouched,
@@ -145,11 +152,11 @@ public sealed class DownloadManager
             if (isRestart)
             {
                 return state == DownloadState.Queued && resolution is ConflictResolution.Resume
-                    ? _repository.UpdateStateAsync(id, state)
-                    : _repository.ResetForRestartAsync(id, state, 0);
+                    ? QueueResumedAsync(id, speedLimit)
+                    : _repository.ResetForRestartAsync(id, state, 0, speedLimit);
             }
 
-            return _repository.InsertAsync(id, uri.AbsoluteUri, resolvedPath, state, 0);
+            return _repository.InsertAsync(id, uri.AbsoluteUri, resolvedPath, state, 0, speedLimit);
         }
 
         // Only actually starts the transfer (and only then calls Downloader.StartDownload) if
@@ -165,6 +172,38 @@ public sealed class DownloadManager
         // atomic step, not several.
 
         return new AddDownloadResult(true, id, handle, null);
+
+        async Task QueueResumedAsync(Guid rowId, long? limit)
+        {
+            await _repository.UpdateStateAsync(rowId, DownloadState.Queued);
+            await _repository.UpdateSpeedLimitAsync(rowId, limit);
+        }
+    }
+
+    private static long? EffectiveSpeedLimit(DownloadOptions? options, DownloadRecord? existing) =>
+        options is not null ? options.InitialSpeedLimitBytesPerSecond : existing?.SpeedLimitBytesPerSecond;
+
+    /// <summary>Sets (or clears, with <c>null</c>) one download's own speed limit. Persisted in
+    /// its record so it survives queueing, resume and restart, and applied immediately if the
+    /// download has a live handle. Works for rows with no live handle too (queued, paused,
+    /// scheduled, interrupted): the limit is simply picked up when they next start. It stacks with
+    /// <see cref="GlobalSpeedLimitBytesPerSecond"/>; the tighter of the two wins. Returns
+    /// <c>false</c> if no such download exists.</summary>
+    public async Task<bool> SetDownloadSpeedLimitAsync(Guid id, long? bytesPerSecond)
+    {
+        if (bytesPerSecond is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(bytesPerSecond), "Limit must be positive, or null for no limit.");
+
+        await EnsureInitializedAsync();
+        if (await _repository.GetByIdAsync(id) is null)
+            return false;
+
+        // DB first, handle second: paired with the re-read after registering a handle in
+        // AdmitQueuedDownloadsAsync, every interleaving leaves the handle with the new value.
+        await _repository.UpdateSpeedLimitAsync(id, bytesPerSecond);
+        if (_activeHandles.TryGetValue(id, out var handle))
+            handle.SetSpeedLimit(bytesPerSecond);
+        return true;
     }
 
     /// <summary>Schedules a download to start automatically at <paramref name="scheduledStartAtUtc"/>,
@@ -187,10 +226,12 @@ public sealed class DownloadManager
             return new AddDownloadResult(false, null, null, conflict, error);
 
         var isRestart = conflict?.HasConflict == true && resolution is ConflictResolution.Resume or ConflictResolution.Overwrite;
+        var speedLimit = EffectiveSpeedLimit(options, isRestart ? conflict?.ExistingRecord : null);
+        options = (options ?? new DownloadOptions()) with { InitialSpeedLimitBytesPerSecond = speedLimit };
         if (isRestart)
-            await _repository.ResetForScheduleAsync(id, scheduledStartAtUtc);
+            await _repository.ResetForScheduleAsync(id, scheduledStartAtUtc, speedLimit);
         else
-            await _repository.InsertScheduledAsync(id, uri.AbsoluteUri, resolvedPath, scheduledStartAtUtc);
+            await _repository.InsertScheduledAsync(id, uri.AbsoluteUri, resolvedPath, scheduledStartAtUtc, speedLimit);
 
         // Same in-memory-only store AdmitQueuedDownloadsAsync already reads from when a queued
         // download is finally started - reused here rather than a second dictionary, since it
@@ -434,13 +475,22 @@ public sealed class DownloadManager
                 if (_activeHandles.ContainsKey(record.Id))
                     continue;
 
-                _queuedOptions.TryRemove(record.Id, out var options);
+                _queuedOptions.TryRemove(record.Id, out var queuedOptions);
+                var options = (queuedOptions ?? new DownloadOptions()) with
+                {
+                    InitialSpeedLimitBytesPerSecond = record.SpeedLimitBytesPerSecond,
+                };
                 // Persisted before starting the (immediately "hot") handle, not after - see
                 // TryStartHandleAsync's doc comment for why a fast-failing/fast-completing
                 // download could otherwise race this write with its own terminal-state one.
                 await _repository.UpdateStateAsync(record.Id, DownloadState.Running);
                 var handle = _downloader.StartDownload(new Uri(record.Uri), record.DestinationPath, options);
                 _activeHandles[record.Id] = handle;
+                // A SetDownloadSpeedLimitAsync that landed between reading the record and
+                // registering the handle wrote the DB but found no handle to update; pick it up.
+                if (await _repository.GetByIdAsync(record.Id) is { } fresh
+                    && fresh.SpeedLimitBytesPerSecond != handle.SpeedLimitBytesPerSecond)
+                    handle.SetSpeedLimit(fresh.SpeedLimitBytesPerSecond);
                 SyncToRepository(record.Id, handle);
                 running++;
             }
