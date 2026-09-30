@@ -51,6 +51,10 @@ dashboard.CommandEntered += line =>
                 SetSpeed(parts);
                 break;
 
+            case "globalspeed":
+                SetGlobalSpeed(parts);
+                break;
+
             case "setpath":
                 SetDefaultPath(parts);
                 break;
@@ -96,6 +100,8 @@ void PrintHelp()
           pause <id>                            Pause a running download
           resume <id>                           Resume a paused download
           speed <id> <bytesPerSec|off>          Set/clear the download's speed limit
+          globalspeed <bytesPerSec|off>         Set/clear the limit shared by all downloads
+                                                 (per-download limits still apply; the tighter wins)
           setpath <dir>                         Set the default download directory
                                                  (currently {settings.DefaultDownloadDirectory})
           status [id]                           Show progress for one or all downloads
@@ -260,6 +266,31 @@ void SetSpeed(string[] parts)
 
     handle.SetSpeedLimit(bytesPerSecond);
     dashboard.Log($"[{parts[1]}] speed limit set to {bytesPerSecond:N0} B/s.");
+}
+
+void SetGlobalSpeed(string[] parts)
+{
+    if (parts.Length < 2)
+    {
+        dashboard.Log("Usage: globalspeed <bytesPerSec|off>");
+        return;
+    }
+
+    if (string.Equals(parts[1], "off", StringComparison.OrdinalIgnoreCase))
+    {
+        manager.SetGlobalSpeedLimit(null);
+        dashboard.Log("global speed limit removed.");
+        return;
+    }
+
+    if (!long.TryParse(parts[1], out var bytesPerSecond) || bytesPerSecond <= 0)
+    {
+        dashboard.Log("Speed must be a positive number of bytes/sec, or 'off'.");
+        return;
+    }
+
+    manager.SetGlobalSpeedLimit(bytesPerSecond);
+    dashboard.Log($"global speed limit set to {bytesPerSecond:N0} B/s.");
 }
 
 void Status(string[] parts)
