@@ -603,7 +603,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         _settings.DefaultDownloadDirectory = DownloadDirectory.Trim();
         _settings.DefaultChunkCount = ChunkCount ?? s_factoryDefaults.DefaultChunkCount;
-        _settings.DefaultSpeedLimitBytesPerSecond = SpeedLimitBytesPerSecond;
+        _downloadManager.SetGlobalSpeedLimit(SpeedLimitBytesPerSecond);
         // The box shows the effective path as a real value; leaving it at (or clearing it to) the
         // default keeps RepositoryPath unset rather than pinning the default path explicitly.
         var repositoryPath = RepositoryPathInput?.Trim();
