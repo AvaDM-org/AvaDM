@@ -1,6 +1,6 @@
 # Core track B: named queues + recurring scheduler (plan only, not started)
 
-Status: **planned, no code** (tracking issue #44; decisions 1-10 answered below). Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
+Status: **planned, no code** (tracking issue #44; all decisions answered below). Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
 
 ## Target (from the mockup)
 - Scheduler window: queue list on the left (name, summary like "Mon-Fri · 01:00 to 07:00", on/off switch, "Default" badge on Main queue, "New queue"), editor on the right, "Delete queue".
@@ -67,9 +67,13 @@ Answers (owner, 2026-09-30):
 5. **Stop time:** running downloads pause and return to the queue for the next run; their slots free up for other open queues.
 8. **Missed runs:** late start if AvaDM launches inside an open window; a window that fully passed is skipped.
 
-6. **When-finished action** fires when every item in the queue is completed or failed. Actions: do nothing, quit AvaDM, shut down, sleep, lock, and any other action that makes sense, on all three OSes (Linux, Windows, macOS). Always preceded by a **cancellable countdown**; the duration is configurable in Settings, default 1 minute. Core raises the event; the UI/host runs the OS action (core never powers off the machine).
+6. **When-finished action** fires when every item in the queue is completed or failed. Actions (final): do nothing, quit AvaDM, shut down, sleep (lock was considered and dropped), on all three OSes (Linux, Windows, macOS). Always preceded by a **cancellable countdown**; the duration is configurable in Settings, default 1 minute. Core raises the event; the UI/host runs the OS action (core never powers off the machine).
 7. **Process lifetime:** acceptable as is (recurrence only works while AvaDM runs; the tray keeps it alive). No OS wake/autostart hint required.
 9. **No per-queue speed limit.** Only the per-download and global limits (track A: both apply, lowest wins) stay. Queue schema and B5 drop the speed limit.
 10. **No drag and drop** for queue ordering or cross-queue moves; use the context menu ("Move to queue", Move up/down). Note: PLAN.md Stage 5 "drag-and-drop overlay" (dropping links/files onto the window to add downloads) and issue #1 are a separate feature and unaffected.
 
-Still unanswered: 11, 12, 13 (UI wording and "Start now" on a queued row; none block B1-B4).
+11. **Add download dialog has three ways to add.** *Start now*: adds to the Main queue and starts it immediately (Main has no schedule). *Schedule*: the user schedules the download for later. *Add to queue*: pick an existing queue or create one, scheduled or not; the download follows that queue's rules. Open implementation detail for B3/B7: Schedule is assumed to be backed by an auto-created run-once queue (answer 1); confirm that this is what the UI should show (hidden vs. visible in the Scheduler list) when building it.
+12. **Queued row status depends on why it waits:** "Waiting for a free slot" (queue open but full), "Starts Wed 01:00" (queue closed), "Queue is off" (queue disabled). The status-bar "1 queued" counts all three.
+13. **"Start now" on a queued row starts immediately**, ignoring the queue's schedule and its own cap, but still counting against the global cap (if that is full it is next in line).
+
+OS commands for B4 (proposed, verify on each OS when built): Quit = normal shutdown path; Shut down = Linux `systemctl poweroff`, Windows `shutdown /s /t 0`, macOS `osascript -e 'tell app "System Events" to shut down'`; Sleep = Linux `systemctl suspend`, Windows `rundll32 powrprof.dll,SetSuspendState 0,1,0` (may hibernate instead if hibernation is enabled), macOS `pmset sleepnow`.
