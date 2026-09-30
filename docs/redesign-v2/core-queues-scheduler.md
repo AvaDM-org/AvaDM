@@ -1,6 +1,6 @@
 # Core track B: named queues + recurring scheduler (plan only, not started)
 
-Status: **planned, no code**. Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
+Status: **planned, no code** (tracking issue #44; decisions 1-5 and 8 answered below). Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
 
 ## Target (from the mockup)
 - Scheduler window: queue list on the left (name, summary like "Mon-Fri · 01:00 to 07:00", on/off switch, "Default" badge on Main queue, "New queue"), editor on the right, "Delete queue".
@@ -59,4 +59,12 @@ Two-bucket limiter starvation; recurring timers vs system sleep; DST; migrating 
 12. Status-bar counts ("1 queued") and the Queued row text "Waiting for a free slot" assume a queued download waits on a slot; with closed queues it may instead wait for the next run ("Starts Wed 01:00"). Confirm the wording per case.
 13. "Start now" on a queued row needs a new manager call; confirm it bypasses the queue's limit or just moves to the front.
 
-Answers: _(none yet; record each under its number here)_
+Answers (owner, 2026-09-30):
+1. **Fold into queues.** Remove `Scheduled`; "run once at X" is a queue with no repeat days. Existing `Scheduled` rows need a migration (into a run-once queue).
+2. **Global cap plus per-queue cap.** Several queues can run at once; each has its own "Simultaneous downloads", and the Settings global cap is a ceiling that is never exceeded.
+3. **Main queue is always on, no schedule, not deletable.** Downloads with no explicit queue go to Main. "Start now" bypasses the queue's open/closed state but still counts against the global cap.
+4. Follows from 3: "Add to queue" on a closed queue waits for its next run; "Start now" ignores the schedule.
+5. **Stop time:** running downloads pause and return to the queue for the next run; their slots free up for other open queues.
+8. **Missed runs:** late start if AvaDM launches inside an open window; a window that fully passed is skipped.
+
+Still unanswered: 6, 7, 9, 10, 11, 12, 13 (none block B1).
