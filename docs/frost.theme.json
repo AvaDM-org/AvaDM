@@ -1,0 +1,34 @@
+{
+  "formatVersion": 1,
+  "id": "frost",
+  "name": "Frost",
+  "variant": "Light",
+  "colorOrder": "AARRGGBB (Avalonia order: alpha first, unlike CSS #RRGGBBAA)",
+  "solidFallback": {
+    "Glass": "#FFF3F7FA"
+  },
+  "colors": {
+    "Glass": "#9EFFFFFF",
+    "Edge": "#BFFFFFFF",
+    "Fg": "#FF14212B",
+    "Fg2": "#CC14212B",
+    "Fg3": "#9E14212B",
+    "Hair": "#1A14212B",
+    "Line": "#2414212B",
+    "LineStrong": "#6114212B",
+    "Field": "#B2FFFFFF",
+    "Surface": "#BFFFFFFF",
+    "Sel": "#1F1F7A99",
+    "Hover": "#0A14212B",
+    "Bar": "#66FFFFFF",
+    "Panel": "#1214212B",
+    "Track": "#1A14212B",
+    "Accent": "#FF1F7A99",
+    "OnAccent": "#FFFFFFFF",
+    "Ok": "#FF147A4E",
+    "Warn": "#FF9A6100",
+    "Bad": "#FFB3261E",
+    "Menu": "#EBFFFFFF",
+    "Scrim": "#80E2EBF3"
+  }
+}
