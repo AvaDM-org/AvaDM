@@ -29,3 +29,13 @@ on any number). Original brief: `prompt.md`. Session pickup: read `STATUS.md` fi
 - [ ] **Stage 6 - theme import, final glass polish**.
 
 Stages 2-6 get a detailed task list here once the previous stage is reviewed.
+
+## Core tracks (plans in this folder, not started)
+- Track A: `core-global-speed-limit.md` - global limit beside per-download; owner decisions pending.
+- Track B: `core-queues-scheduler.md` - named queues, recurrence, stop time, when-finished action; owner decisions pending.
+- Track C (from Stage 0 decisions): persist finish time + connection count for finished downloads (detail panel), needs its own issue.
+
+### Sequencing (proposal, owner to confirm)
+Stage 1 (tokens, themes, font, base styles, glass) touches no core code and can proceed first. Tracks A and C are small and should land
+before Stage 2 (status-bar limit chip, detail panel stats). Track B is large: Stage 2 can ship without the Scheduler window or queue UI,
+and B1-B6 can run in parallel with Stages 3-5; B7 (UI) comes after. Until B lands, Add download keeps today's "Schedule for later".

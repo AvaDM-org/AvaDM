@@ -17,3 +17,7 @@
 
 ## Owner decisions recorded (DESIGN.md section 13.6)
 Remove/Delete files split; settings apply immediately with per-field validation; repository path read-only; persist finish time + connection count in core (separate issue, before Stage 2 detail panel); upload speed dropped.
+
+## Core planning (written, not started)
+`core-global-speed-limit.md` and `core-queues-scheduler.md` hold the audit, open owner decisions and task lists. Next: owner answers the
+decisions listed in each, then file issues per track. Sequencing proposal is at the end of PLAN.md.
