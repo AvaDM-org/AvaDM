@@ -1,10 +1,10 @@
 # Core track B: named queues + recurring scheduler (plan only, not started)
 
-Status: **planned, no code** (tracking issue #44; decisions 1-5 and 8 answered below). Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
+Status: **planned, no code** (tracking issue #44; decisions 1-10 answered below). Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
 
 ## Target (from the mockup)
 - Scheduler window: queue list on the left (name, summary like "Mon-Fri · 01:00 to 07:00", on/off switch, "Default" badge on Main queue, "New queue"), editor on the right, "Delete queue".
-- Per queue: name; repeat days (chips + Every day / Weekdays / Weekends); start time; stop time ("Downloads still running at 07:00 pause and continue at the next run"); simultaneous downloads; optional speed limit; when the queue finishes: do nothing / quit AvaDM / shut down; "Next run: Wed, Sep 30 at 01:00 · 3 downloads waiting".
+- Per queue: name; repeat days (chips + Every day / Weekdays / Weekends); start time; stop time ("Downloads still running at 07:00 pause and continue at the next run"); simultaneous downloads; ~~optional speed limit~~ (dropped, see answer 9); when the queue finishes: do nothing / quit AvaDM / shut down; "Next run: Wed, Sep 30 at 01:00 · 3 downloads waiting".
 - Add download: "Add to queue" with queue picker, next run time and "Manage queues…" (DESIGN.md section 5).
 
 ## Current state (audit, `src/AvaDM.Core`)
@@ -19,13 +19,13 @@ Status: **planned, no code** (tracking issue #44; decisions 1-5 and 8 answered b
 - Known hazards: the three races in memory note "download-queue-feature" (register handle under the admission lock; persist Running before creating the handle; await `_pendingFinalizations` before writing a different state over a stopped handle). Reorder is two non-atomic UPDATEs outside the lock. Fire-and-forget `_ = AdmitQueuedDownloadsAsync()` swallows errors. `GetAllAsync` orders by CreatedAt. No "queue finished" event.
 
 ## Gaps to close in core
-1. `Queues` table (id, name, enabled, is_default, days mask, start time, stop time, max concurrent, speed limit, when-finished action, created order) + `Downloads.QueueId`; `PRAGMA user_version` migration with a default "Main queue" backfill of all existing rows.
+1. `Queues` table (id, name, enabled, is_default, days mask, start time, stop time, max concurrent, when-finished action, created order) + `Downloads.QueueId`; `PRAGMA user_version` migration with a default "Main queue" backfill of all existing rows.
 2. Order-within-queue (`QueueOrder` scoped per queue) and a move-between-queues operation.
 3. Per-queue admission (limit and lock per queue, or global cap + per-queue cap; see questions), with `_activeHandles` knowing each handle's queue.
 4. Recurrence engine in **local time** with `TimeZoneInfo` and DST handling; one process-wide wake loop computing next open/close per queue; survive wall-clock jumps and sleep/resume (not one long `Task.Delay`).
 5. Queue open/close semantics (stop time: pause running downloads in that queue and return them to the queue for the next run, following the `_pendingFinalizations` rule).
 6. Queue finished event -> when-finished action; quit/shutdown executed by the UI/host through a callback (core must not shut the machine down itself).
-7. Per-queue speed limit (third bucket, after track A) and persisted per-download options.
+7. Persisted per-download options (no per-queue speed limit, see answer 9).
 8. Eager initialization: the scheduler must start at app launch, not on the first manager call.
 9. Decide the fate of the one-shot per-download `Scheduled` state.
 
@@ -47,7 +47,7 @@ Status: **planned, no code** (tracking issue #44; decisions 1-5 and 8 answered b
 - [ ] B2 Per-queue admission and ordering, `MoveToQueue`, per-queue concurrency (tests: extend the existing queue tests; keep races guarded)
 - [ ] B3 Recurrence engine (pure, `TimeProvider`-driven, DST tests) and queue open/close, stop-time pause/requeue, eager start
 - [ ] B4 Queue finished event + when-finished callback
-- [ ] B5 Per-queue speed limit (after track A)
+- [x] ~~B5 Per-queue speed limit~~ dropped (answer 9)
 - [ ] B6 Console commands to drive and test it (`queue add/list/...`)
 - [ ] B7 UI: Scheduler window, Add download "Add to queue", queue column/menu items (redesign stages 2-3)
 
@@ -67,4 +67,9 @@ Answers (owner, 2026-09-30):
 5. **Stop time:** running downloads pause and return to the queue for the next run; their slots free up for other open queues.
 8. **Missed runs:** late start if AvaDM launches inside an open window; a window that fully passed is skipped.
 
-Still unanswered: 6, 7, 9, 10, 11, 12, 13 (none block B1).
+6. **When-finished action** fires when every item in the queue is completed or failed. Actions: do nothing, quit AvaDM, shut down, sleep, lock, and any other action that makes sense, on all three OSes (Linux, Windows, macOS). Always preceded by a **cancellable countdown**; the duration is configurable in Settings, default 1 minute. Core raises the event; the UI/host runs the OS action (core never powers off the machine).
+7. **Process lifetime:** acceptable as is (recurrence only works while AvaDM runs; the tray keeps it alive). No OS wake/autostart hint required.
+9. **No per-queue speed limit.** Only the per-download and global limits (track A: both apply, lowest wins) stay. Queue schema and B5 drop the speed limit.
+10. **No drag and drop** for queue ordering or cross-queue moves; use the context menu ("Move to queue", Move up/down). Note: PLAN.md Stage 5 "drag-and-drop overlay" (dropping links/files onto the window to add downloads) and issue #1 are a separate feature and unaffected.
+
+Still unanswered: 11, 12, 13 (UI wording and "Start now" on a queued row; none block B1-B4).
