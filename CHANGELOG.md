@@ -9,6 +9,25 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
+## [3.2.0] - Unreleased
+
+### Added
+
+- A global speed limit that bounds all downloads combined. It applies on top of any per-download
+  limit (the tighter one wins), takes effect immediately on running downloads, and is also
+  available from the console harness as `globalspeed <bytesPerSec|off>`.
+
+### Changed
+
+- Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a
+  default applied to each new download) is now a cap on all downloads together, and is no longer
+  copied into each download's own limit.
+
+### Fixed
+
+- A speed limit lower than the read size (for example a few KB/s) could stall a download
+  forever instead of throttling it.
+
 ## [3.1.0] - 2026-09-24
 
 ### Added

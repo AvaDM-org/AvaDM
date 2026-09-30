@@ -89,11 +89,11 @@
                 </Button>
                 <StackPanel IsVisible="{Binding IsAdvancedExpanded}" Spacing="{StaticResource SpaceSm}" Margin="{StaticResource RowPadding}">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Connections" VerticalAlignment="Center" FontSize="{StaticResource BodyMdFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" Width="90" />
+                        <TextBlock Grid.Column="0" Text="Connections" VerticalAlignment="Center" FontSize="{StaticResource BodyMdFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" Width="140" />
                         <TextBox Grid.Column="1" Text="{Binding ChunkCountInput}" PlaceholderText="{Binding ConnectionsPlaceholder}" />
                     </Grid>
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Speed limit" VerticalAlignment="Center" FontSize="{StaticResource BodyMdFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" Width="90" />
+                        <TextBlock Grid.Column="0" Text="Limit this download" VerticalAlignment="Center" FontSize="{StaticResource BodyMdFontSize}" Foreground="{DynamicResource TextSecondaryBrush}" Width="140" />
                         <controls:SpeedLimitEditor Grid.Column="1"
                                                     SpeedLimitBytesPerSecond="{Binding SpeedLimitBytesPerSecond}"
                                                     HorizontalAlignment="Left" />

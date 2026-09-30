@@ -87,6 +87,48 @@ public sealed class DownloadManagerTests : IDisposable
     }
 
     [Fact]
+    public void SetGlobalSpeedLimit_UpdatesGetterSettingsAndRaisesEvent()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        long? raised = -1;
+        manager.GlobalSpeedLimitChanged += (_, limit) => raised = limit;
+
+        manager.SetGlobalSpeedLimit(123_456);
+        Assert.Equal(123_456, manager.GlobalSpeedLimitBytesPerSecond);
+        Assert.Equal(123_456, raised);
+
+        manager.SetGlobalSpeedLimit(null);
+        Assert.Null(manager.GlobalSpeedLimitBytesPerSecond);
+        Assert.Null(raised);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => manager.SetGlobalSpeedLimit(0));
+    }
+
+    /// <summary>The global limit throttles a real transfer and, unlike the old per-download
+    /// default, doesn't show up as the download's own limit.</summary>
+    [Fact]
+    public async Task GlobalSpeedLimit_ThrottlesADownload_WithoutBecomingItsPerDownloadLimit()
+    {
+        var payload = CreatePayload(40_000);
+        await using var server = await LocalHttpServer.StartAsync(payload, holdBody: false);
+        var destination = Path.Combine(_tempDirectory, "throttled.bin");
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        manager.SetGlobalSpeedLimit(20_000);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var added = await manager.AddDownloadAsync(server.Uri, destination);
+        Assert.True(added.Success);
+        Assert.Null(added.Handle!.SpeedLimitBytesPerSecond);
+        await added.Handle.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+
+        // 40_000 bytes at 20_000 B/s, less the one-second burst the bucket may allow.
+        Assert.True(sw.Elapsed > TimeSpan.FromSeconds(0.8), $"finished too fast: {sw.Elapsed}");
+        Assert.Equal(payload, await File.ReadAllBytesAsync(destination));
+    }
+
+    [Fact]
     public async Task RemoveDownloadAsync_ActiveHandle_CancelsDownloadAndRemovesIndex()
     {
         var payload = CreatePayload(512 * 1024);

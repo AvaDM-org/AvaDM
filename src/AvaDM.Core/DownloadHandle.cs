@@ -48,8 +48,8 @@ public record DownloadOptions
     /// <see cref="DownloadSettings.DefaultChunkCount"/>.</summary>
     public int? ChunkCount { get; init; }
 
-    /// <summary>Speed limit in bytes per second. <c>null</c> means use
-    /// <see cref="DownloadSettings.DefaultSpeedLimitBytesPerSecond"/>.</summary>
+    /// <summary>This download's own speed limit in bytes per second; <c>null</c> means none. It is
+    /// applied in addition to the global limit (<see cref="DownloadManager.SetGlobalSpeedLimit"/>).</summary>
     public long? InitialSpeedLimitBytesPerSecond { get; init; }
 }
 

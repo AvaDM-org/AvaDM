@@ -1,6 +1,6 @@
 # Core track A: global speed limit (plan only, not started)
 
-Status: **planned, no code**. Needed by: the status-bar "Speed limit" chip (DESIGN.md section 4) and queue speed limits (track B).
+Status: **in progress** (issue #40, PR 1-2: core + console; UI later). Needed by: the status-bar "Speed limit" chip (DESIGN.md section 4) and queue speed limits (track B).
 Owner intent: a global limit alongside the per-download one, per-download takes precedence over global.
 
 ## Current state (audit, `src/AvaDM.Core`)
@@ -20,7 +20,12 @@ Owner intent: a global limit alongside the per-download one, per-download takes 
 5. **Status-bar "Speed limit" chip** (redesign): assumed to show the global limit ("Off" or e.g. "5 MB/s") and open an editor for it. Confirm.
 6. Settings > Downloads "Limit speed" row: is it the global limit (assumed) or the per-download default?
 
-Answers: _(none yet; record here)_
+Answers (owner, 2026-09-30):
+1. **(b) Both apply (min).** Per-download is a cap inside the global cap.
+2. `DefaultSpeedLimitBytesPerSecond` **becomes the global limit**; the stored `Settings.SpeedLimitBytesPerSecond` key is reinterpreted as global. The merge into per-download options at start (Downloader.cs:46) is removed.
+3-6. Plan assumptions accepted: persisted and live; chip and Settings row edit the same value; first-come fairness.
+
+Extra finding: `SpeedLimiter` caps the bucket at 1 s of tokens, so a read larger than the limit can never acquire and loops forever. Fix: clamp a request to bucket capacity.
 
 ## Proposed design (pending answers above)
 - Manager-owned global `SpeedLimiter`, passed into `Downloader.StartDownload` / `DownloadHandle`; `DownloadManager.SetGlobalSpeedLimit(long?)` + getter + change event for the UI.

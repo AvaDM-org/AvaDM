@@ -49,41 +49,78 @@ internal sealed class SpeedLimiter
         }
     }
 
-    public async Task WaitForTokensAsync(int byteCount, CancellationToken cancellationToken = default)
+    public Task WaitForTokensAsync(int byteCount, CancellationToken cancellationToken = default) =>
+        WaitForTokensAsync(this, null, byteCount, cancellationToken);
+
+    /// <summary>
+    /// Waits until <paramref name="byteCount"/> bytes may be transferred under <em>both</em> the
+    /// per-download limiter and the optional global one (the tighter of the two wins). Tokens are
+    /// taken from both buckets in a single atomic step, and only when both can cover the request:
+    /// a caller blocked on one bucket never drains the other. Locks are always taken global-first,
+    /// so concurrent callers can't deadlock.
+    /// </summary>
+    public static async Task WaitForTokensAsync(
+        SpeedLimiter perDownload, SpeedLimiter? global, int byteCount, CancellationToken cancellationToken = default)
     {
         while (true)
         {
-            TimeSpan? delay = TryConsumeOrGetDelay(byteCount);
+            TimeSpan? delay = TryConsumeOrGetDelay(perDownload, global, byteCount);
             if (delay is null)
                 return;
 
             await Task.Delay(delay.Value, cancellationToken);
-            // Loop back and re-check: the limit may have changed (or been lifted) during the delay.
+            // Loop back and re-check: a limit may have changed (or been lifted) during the delay.
         }
     }
 
-    private TimeSpan? TryConsumeOrGetDelay(int byteCount)
+    private static TimeSpan? TryConsumeOrGetDelay(SpeedLimiter perDownload, SpeedLimiter? global, int byteCount)
     {
-        lock (_lock)
+        if (global is null)
         {
-            if (_bytesPerSecond is not { } limit)
-                return null; // Unlimited - proceed immediately, no wait.
-
-            var now = Stopwatch.GetTimestamp();
-            var elapsed = Stopwatch.GetElapsedTime(_lastRefillTimestamp, now);
-            _lastRefillTimestamp = now;
-            // Cap the bucket at one second's worth of allowance so a long idle/unlimited
-            // stretch can't accumulate an unbounded burst once a limit is (re)applied.
-            _availableTokens = Math.Min(limit, _availableTokens + elapsed.TotalSeconds * limit);
-
-            if (_availableTokens >= byteCount)
-            {
-                _availableTokens -= byteCount;
-                return null;
-            }
-
-            var deficit = byteCount - _availableTokens;
-            return TimeSpan.FromSeconds(deficit / limit);
+            lock (perDownload._lock)
+                return TryConsumeLocked(perDownload, null, byteCount);
         }
+
+        lock (global._lock)
+        lock (perDownload._lock)
+            return TryConsumeLocked(perDownload, global, byteCount);
+    }
+
+    // Caller holds every lock involved.
+    private static TimeSpan? TryConsumeLocked(SpeedLimiter perDownload, SpeedLimiter? global, int byteCount)
+    {
+        var now = Stopwatch.GetTimestamp();
+        var wait1 = perDownload.RefillAndGetWaitLocked(now, byteCount, out var need1);
+        var need2 = 0.0;
+        var wait2 = global?.RefillAndGetWaitLocked(now, byteCount, out need2) ?? 0;
+
+        var wait = Math.Max(wait1, wait2);
+        if (wait > 0)
+            return TimeSpan.FromSeconds(wait);
+
+        perDownload._availableTokens -= need1;
+        if (global is not null)
+            global._availableTokens -= need2;
+        return null;
+    }
+
+    /// <summary>Refills the bucket and returns how many seconds until <paramref name="byteCount"/>
+    /// bytes are available (0 = available now, or unlimited). <paramref name="needed"/> is the
+    /// token cost, clamped to the bucket's capacity: the bucket holds at most one second of
+    /// allowance, so a read bigger than that could otherwise never be satisfied.</summary>
+    private double RefillAndGetWaitLocked(long now, int byteCount, out double needed)
+    {
+        needed = 0;
+        if (_bytesPerSecond is not { } limit)
+            return 0;
+
+        var elapsed = Stopwatch.GetElapsedTime(_lastRefillTimestamp, now);
+        _lastRefillTimestamp = now;
+        // Cap the bucket at one second's worth of allowance so a long idle/unlimited
+        // stretch can't accumulate an unbounded burst once a limit is (re)applied.
+        _availableTokens = Math.Min(limit, _availableTokens + elapsed.TotalSeconds * limit);
+
+        needed = Math.Min(byteCount, limit);
+        return _availableTokens >= needed ? 0 : (needed - _availableTokens) / limit;
     }
 }

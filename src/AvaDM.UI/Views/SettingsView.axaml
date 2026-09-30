@@ -125,12 +125,12 @@
                     CornerRadius="{StaticResource RadiusCard}"
                     Padding="{StaticResource PanelPadding}">
                 <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Speed Limit"
+                    <TextBlock Text="Total Speed Limit"
                                FontSize="{StaticResource HeadingSmFontSize}"
                                FontWeight="{StaticResource HeadingSmFontWeight}"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Speed limit"
+                        <TextBlock Grid.Column="0" Text="Limit total speed"
                                    FontSize="{StaticResource BodyMdFontSize}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    VerticalAlignment="Center" />

@@ -24,9 +24,11 @@ public sealed class DownloadSettings
     public int DefaultChunkCount { get; set; } = 5;
 
     /// <summary>
-    /// Speed limit (bytes per second) applied to new downloads when the caller didn't specify
-    /// <see cref="DownloadOptions.InitialSpeedLimitBytesPerSecond"/> explicitly. <c>null</c>
-    /// means no limit.
+    /// Global speed limit (bytes per second) shared by all downloads combined; <c>null</c> means
+    /// no limit. Applies on top of any per-download limit (the tighter one wins). Read once when
+    /// a <see cref="DownloadManager"/> is created; change it while running through
+    /// <see cref="DownloadManager.SetGlobalSpeedLimit"/>. (Name kept from when this was a
+    /// per-download default.)
     /// </summary>
     public long? DefaultSpeedLimitBytesPerSecond { get; set; }
 
