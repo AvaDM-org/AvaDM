@@ -53,3 +53,10 @@ Status: **planned, no code**. Owner wants the UX of the Scheduler board (`docs/d
 
 ## Open risks
 Two-bucket limiter starvation; recurring timers vs system sleep; DST; migrating live user databases (back up before migrating, test on a copy); unobserved fire-and-forget admission exceptions; reorder atomicity.
+
+## Questions carried from the Stage 0 audit
+11. The Add download dialog's Start control (Start now / Add to queue / Schedule…) depends on answers 1, 3 and 4 above; UI is not built until they are settled.
+12. Status-bar counts ("1 queued") and the Queued row text "Waiting for a free slot" assume a queued download waits on a slot; with closed queues it may instead wait for the next run ("Starts Wed 01:00"). Confirm the wording per case.
+13. "Start now" on a queued row needs a new manager call; confirm it bypasses the queue's limit or just moves to the front.
+
+Answers: _(none yet; record each under its number here)_

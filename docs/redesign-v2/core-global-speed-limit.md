@@ -17,6 +17,10 @@ Owner intent: a global limit alongside the per-download one, per-download takes 
 2. Does `DownloadSettings.DefaultSpeedLimitBytesPerSecond` (today a per-download default applied at start) stay, become the global limit, or go away? Migration of the stored `Settings.SpeedLimitBytesPerSecond` value depends on this.
 3. Is the global limit persisted and applied live to running downloads (assumed yes), and does the status-bar chip edit it?
 4. Fairness between downloads sharing the global bucket: simple first-come token waiting is assumed; fair sharing only if needed.
+5. **Status-bar "Speed limit" chip** (redesign): assumed to show the global limit ("Off" or e.g. "5 MB/s") and open an editor for it. Confirm.
+6. Settings > Downloads "Limit speed" row: is it the global limit (assumed) or the per-download default?
+
+Answers: _(none yet; record here)_
 
 ## Proposed design (pending answers above)
 - Manager-owned global `SpeedLimiter`, passed into `Downloader.StartDownload` / `DownloadHandle`; `DownloadManager.SetGlobalSpeedLimit(long?)` + getter + change event for the UI.

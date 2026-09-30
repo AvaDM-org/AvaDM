@@ -35,7 +35,8 @@ Stages 2-6 get a detailed task list here once the previous stage is reviewed.
 - Track B: `core-queues-scheduler.md` - named queues, recurrence, stop time, when-finished action; owner decisions pending.
 - Track C (from Stage 0 decisions): persist finish time + connection count for finished downloads (detail panel), needs its own issue.
 
-### Sequencing (proposal, owner to confirm)
-Stage 1 (tokens, themes, font, base styles, glass) touches no core code and can proceed first. Tracks A and C are small and should land
-before Stage 2 (status-bar limit chip, detail panel stats). Track B is large: Stage 2 can ship without the Scheduler window or queue UI,
-and B1-B6 can run in parallel with Stages 3-5; B7 (UI) comes after. Until B lands, Add download keeps today's "Schedule for later".
+### Sequencing (owner decision)
+The owner implements the core tracks **before** continuing the redesign, using the current UI, one track at a time (A, C, then B, unless the owner
+says otherwise). After each track completes, the redesign continues from where it stopped. Each track's open questions live in its own file
+(`core-*.md`); answer them there. Stage 1 (foundation) needs no core code and is next when the redesign resumes; before starting it, ask the owner
+whether they are on Rider for the Avalonia screenshot tool. Stage 2 consumes tracks A and C; the Scheduler window / "Add to queue" consume track B (B7).
