@@ -90,6 +90,25 @@ public sealed class DownloadManager
         _scheduler = new DownloadScheduler(OnScheduledDueAsync, timeProvider);
     }
 
+    /// <summary>Global speed limit in bytes per second shared by all downloads; <c>null</c> = off.</summary>
+    public long? GlobalSpeedLimitBytesPerSecond => _downloader.GlobalSpeedLimiter.CurrentLimitBytesPerSecond;
+
+    /// <summary>Raised after <see cref="SetGlobalSpeedLimit"/> with the new limit.</summary>
+    public event EventHandler<long?>? GlobalSpeedLimitChanged;
+
+    /// <summary>Sets (or clears, with <c>null</c>) the global limit. Applies immediately to every
+    /// running download and is combined with each download's own limit (the tighter wins). Also
+    /// mirrored into <see cref="DownloadSettings.DefaultSpeedLimitBytesPerSecond"/>.</summary>
+    public void SetGlobalSpeedLimit(long? bytesPerSecond)
+    {
+        if (bytesPerSecond is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(bytesPerSecond), "Limit must be positive, or null for no limit.");
+
+        _settings.DefaultSpeedLimitBytesPerSecond = bytesPerSecond;
+        _downloader.GlobalSpeedLimiter.SetLimit(bytesPerSecond);
+        GlobalSpeedLimitChanged?.Invoke(this, bytesPerSecond);
+    }
+
     /// <summary>Resolves the destination path the same way <see cref="AddDownloadAsync"/> would,
     /// and reports whether an index row already exists for it - without starting anything. Useful
     /// for a caller that wants to ask the user before committing to a resolution.</summary>

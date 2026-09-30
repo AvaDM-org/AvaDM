@@ -35,7 +35,12 @@ public class Downloader
     {
         _client = client;
         _settings = settings;
+        GlobalSpeedLimiter = new SpeedLimiter(settings.DefaultSpeedLimitBytesPerSecond);
     }
+
+    /// <summary>Bucket shared by every download this engine runs; each chunk read must also clear
+    /// its own download's <see cref="DownloadHandle.SpeedLimiter"/> (the tighter limit wins).</summary>
+    internal SpeedLimiter GlobalSpeedLimiter { get; }
 
     public DownloadHandle StartDownload(Uri uri, string? destinationPath, DownloadOptions? options = null)
     {
@@ -43,7 +48,6 @@ public class Downloader
         var mergedOptions = options with
         {
             ChunkCount = options.ChunkCount ?? _settings.DefaultChunkCount,
-            InitialSpeedLimitBytesPerSecond = options.InitialSpeedLimitBytesPerSecond ?? _settings.DefaultSpeedLimitBytesPerSecond,
         };
         var resolvedPath = ResolveDestinationPath(uri, destinationPath);
         var handle = new DownloadHandle(uri, resolvedPath, mergedOptions);
@@ -514,7 +518,7 @@ public class Downloader
                             if (bytesRead == 0)
                                 break;
 
-                            await handle.SpeedLimiter.WaitForTokensAsync(bytesRead, ct);
+                            await SpeedLimiter.WaitForTokensAsync(handle.SpeedLimiter, GlobalSpeedLimiter, bytesRead, ct);
 
                             await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, bytesRead), currentOffset, ct);
                             currentOffset += bytesRead;
@@ -591,7 +595,7 @@ public class Downloader
                                 break;
                             }
 
-                            await handle.SpeedLimiter.WaitForTokensAsync(bytesRead, ct);
+                            await SpeedLimiter.WaitForTokensAsync(handle.SpeedLimiter, GlobalSpeedLimiter, bytesRead, ct);
 
                             await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, bytesRead), offset, ct);
                             offset += bytesRead;
@@ -668,7 +672,7 @@ public class Downloader
                                 break;
                             }
 
-                            await handle.SpeedLimiter.WaitForTokensAsync(bytesRead, ct);
+                            await SpeedLimiter.WaitForTokensAsync(handle.SpeedLimiter, GlobalSpeedLimiter, bytesRead, ct);
 
                             await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, bytesRead), offset, ct);
                             offset += bytesRead;
