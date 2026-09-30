@@ -2,7 +2,8 @@
 
 - Current stage: **0 (audit)** - branch `docs/38-redesign-v2-stage-0-audit`
 - Done: issue #38 opened; design files, themes, DESIGN.md and CLAUDE.md UI rules committed.
-- Next: run audit sub-agents -> `audit/*.md`; consolidate; update DESIGN.md; report to owner; STOP.
+- Done: 3 audit reports in `audit/`; DESIGN.md section 13 added (answers Q1-Q4, feature placement, conflicts).
+- Next: owner answers section 13.6 questions -> record in DESIGN.md; open Stage 0 PR; STOP until go-ahead for Stage 1 (ask about Rider before it).
 
 ## Decisions (from the owner)
 - Git flow: one tracking issue (#38), one branch + PR per stage.
@@ -11,4 +12,4 @@
 - Figtree: OK to download from github.com/google/fonts (OFL) into `src/AvaDM.UI/Assets` with its license.
 
 ## Open questions for the owner
-(none yet)
+See DESIGN.md section 13.6 (schedule, remove vs delete, settings apply, repository path, finished-download stats, speed-limit chip).
