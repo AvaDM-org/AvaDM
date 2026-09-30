@@ -115,6 +115,7 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowProgressBar))]
     [NotifyPropertyChangedFor(nameof(CanOpenDownload))]
     [NotifyPropertyChangedFor(nameof(IsSizeUnknown))]
+    [NotifyPropertyChangedFor(nameof(CanEditSpeedLimit))]
     [NotifyCanExecuteChangedFor(nameof(PauseCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResumeCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
@@ -139,6 +140,7 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowProgressBar))]
     [NotifyPropertyChangedFor(nameof(CanOpenDownload))]
     [NotifyPropertyChangedFor(nameof(IsSizeUnknown))]
+    [NotifyPropertyChangedFor(nameof(CanEditSpeedLimit))]
     [NotifyCanExecuteChangedFor(nameof(PauseCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResumeCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
@@ -187,9 +189,9 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
     private decimal _lastLimitMegabytes = 1m;
 
     /// <summary>Speed-limit for this download, in bytes/sec (<c>null</c> = unlimited). Edited from
-    /// the Speed column cell and applied to the live handle immediately on change (see
-    /// <see cref="OnSpeedLimitBytesPerSecondChanged"/>), since <see cref="DownloadHandle.SetSpeedLimit"/>
-    /// is cheap to call repeatedly.</summary>
+    /// the Speed column cell and saved through <see cref="DownloadManager.SetDownloadSpeedLimitAsync"/>
+    /// on change (see <see cref="OnSpeedLimitBytesPerSecondChanged"/>), which persists it in the
+    /// download's record and applies it to the live handle if there is one.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpeedLimitDisplayText))]
     [NotifyPropertyChangedFor(nameof(SpeedLimitUnlimited))]
@@ -260,6 +262,7 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
         _state = record.State;
         _bytesDownloaded = record.BytesDownloaded;
         _totalBytes = record.TotalBytes;
+        _speedLimitBytesPerSecond = record.SpeedLimitBytesPerSecond;
 
         if (handle is not null)
             AttachHandle(handle);
@@ -423,7 +426,7 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
         _handle = handle;
         HasActiveHandle = true;
         State = handle.State;
-        SpeedLimitBytesPerSecond = handle.SpeedLimitBytesPerSecond;
+        LoadSpeedLimit(handle.SpeedLimitBytesPerSecond);
 
         // A freshly started handle is "hot" (see DownloadHandle.Start) - it starts running in the
         // background and is returned here before its own HEAD request/.avadm-footer read have
@@ -593,7 +596,44 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanReorderInQueue))]
     private Task MoveDownInQueue() => _downloadManager.MoveQueuedDownloadDownAsync(Id);
 
-    partial void OnSpeedLimitBytesPerSecondChanged(long? value) => _handle?.SetSpeedLimit(value);
+    /// <summary>Whether the Speed cell offers the limit editor: a live download, or one waiting to
+    /// start (its saved limit applies when it does). Finished/failed rows just show the text.</summary>
+    public bool CanEditSpeedLimit =>
+        HasActiveHandle || State is DownloadState.Queued or DownloadState.QueuedPaused or DownloadState.Scheduled;
+
+    /// <summary>Set while the limit is being loaded from the model (record/handle) rather than
+    /// edited by the user, so that load isn't written straight back.</summary>
+    private bool _loadingSpeedLimit;
+
+    /// <summary>Saves run one after another so rapid edits can't land in the database out of order.</summary>
+    private Task _speedLimitSaves = Task.CompletedTask;
+
+    private void LoadSpeedLimit(long? value)
+    {
+        _loadingSpeedLimit = true;
+        try { SpeedLimitBytesPerSecond = value; }
+        finally { _loadingSpeedLimit = false; }
+    }
+
+    partial void OnSpeedLimitBytesPerSecondChanged(long? value)
+    {
+        if (_loadingSpeedLimit)
+            return;
+
+        _speedLimitSaves = _speedLimitSaves.ContinueWith(
+            async _ =>
+            {
+                try
+                {
+                    await _downloadManager.SetDownloadSpeedLimitAsync(Id, value);
+                }
+                catch (Exception ex)
+                {
+                    Dispatcher.UIThread.Post(() => _onLogMessage($"Could not save the speed limit: {ex.Message}"));
+                }
+            },
+            TaskScheduler.Default).Unwrap();
+    }
 
     [RelayCommand]
     private void Remove() => _onRemoveRequested(this);

@@ -17,6 +17,10 @@ fail fast if its version has no section here**. Add the entry before pushing the
   limit (the tighter one wins), takes effect immediately on running downloads, and is also
   available from the console harness as `globalspeed <bytesPerSec|off>`.
 
+- A download's own speed limit is now saved with the download, so it survives being queued,
+  scheduled, resumed, or the app restarting. Queued and scheduled rows can have their limit edited
+  from the Speed column too.
+
 ### Changed
 
 - Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a

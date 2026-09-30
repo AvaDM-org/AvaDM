@@ -21,7 +21,8 @@ public sealed record DownloadRecord(
     DateTime CreatedAt,
     DateTime? LastModifiedAt,
     int QueueOrder,
-    DateTime? ScheduledStartAtUtc);
+    DateTime? ScheduledStartAtUtc,
+    long? SpeedLimitBytesPerSecond = null);
 
 public sealed record ConflictCheckResult(bool HasConflict, DownloadRecord? ExistingRecord);
 
@@ -67,6 +68,32 @@ public sealed class DownloadRepository(string dbPath)
         await connection.ExecuteAsync(command);
         await MigrateQueueOrderColumnAsync(connection, ct);
         await MigrateScheduledStartAtUtcColumnAsync(connection, ct);
+        await MigrateSpeedLimitColumnAsync(connection, ct);
+    }
+
+    /// <summary>Adds the <c>SpeedLimitBytesPerSecond</c> column to a database created before
+    /// per-download limits were persisted, following <see cref="MigrateScheduledStartAtUtcColumnAsync"/>'s
+    /// pattern. Nullable, <c>NULL</c> (= no own limit) for every existing row.</summary>
+    private static async Task MigrateSpeedLimitColumnAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        var columns = await connection.QueryAsync<string>(
+            new CommandDefinition("SELECT name FROM pragma_table_info('Downloads')", cancellationToken: ct));
+        if (columns.Contains("SpeedLimitBytesPerSecond"))
+            return;
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            "ALTER TABLE Downloads ADD COLUMN SpeedLimitBytesPerSecond INTEGER",
+            cancellationToken: ct));
+    }
+
+    /// <summary>Sets (or clears, with <c>null</c>) only the per-download limit column. Touches no
+    /// other column, so it can't clobber - or be clobbered by - the state/progress writes.</summary>
+    public async Task UpdateSpeedLimitAsync(Guid id, long? bytesPerSecond)
+    {
+        using var connection = OpenConnection();
+        await connection.ExecuteAsync(
+            "UPDATE Downloads SET SpeedLimitBytesPerSecond = @Limit WHERE Id = @Id",
+            new { Id = id.ToString(), Limit = bytesPerSecond });
     }
 
     /// <summary>Adds the <c>QueueOrder</c> column to a database created before the download queue
@@ -121,15 +148,15 @@ public sealed class DownloadRepository(string dbPath)
     /// <summary>Inserts a new row, assigning it the next <c>QueueOrder</c> (one past the current
     /// maximum) in the same statement as the insert itself - so two inserts on the same
     /// connection can never race each other into computing the same "next" value.</summary>
-    public async Task<DownloadRecord> InsertAsync(Guid id, string uri, string destinationPath, DownloadState state, long totalBytes)
+    public async Task<DownloadRecord> InsertAsync(Guid id, string uri, string destinationPath, DownloadState state, long totalBytes, long? speedLimitBytesPerSecond = null)
     {
         var createdAt = DateTime.UtcNow;
         using var connection = OpenConnection();
         var queueOrder = await connection.QuerySingleAsync<int>(
             """
-            INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder)
+            INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder, SpeedLimitBytesPerSecond)
             VALUES (@Id, @Uri, @DestinationPath, @State, @TotalBytes, 0, @CreatedAt, NULL,
-                (SELECT COALESCE(MAX(QueueOrder), 0) + 1 FROM Downloads))
+                (SELECT COALESCE(MAX(QueueOrder), 0) + 1 FROM Downloads), @SpeedLimit)
             RETURNING QueueOrder
             """,
             new
@@ -140,9 +167,10 @@ public sealed class DownloadRepository(string dbPath)
                 State = (int)state,
                 TotalBytes = totalBytes,
                 CreatedAt = createdAt.ToString("O"),
+                SpeedLimit = speedLimitBytesPerSecond,
             });
 
-        return new DownloadRecord(id, uri, destinationPath, state, totalBytes, 0, createdAt, null, queueOrder, null);
+        return new DownloadRecord(id, uri, destinationPath, state, totalBytes, 0, createdAt, null, queueOrder, null, speedLimitBytesPerSecond);
     }
 
     /// <summary>Inserts a new <see cref="DownloadState.Scheduled"/> row. Unlike
@@ -150,14 +178,14 @@ public sealed class DownloadRepository(string dbPath)
     /// assigned the next position - a scheduled item shouldn't occupy or compete for a queue slot
     /// until it's actually due (see <see cref="PromoteScheduledToQueuedAsync"/>, which assigns the
     /// real position at that point instead).</summary>
-    public async Task<DownloadRecord> InsertScheduledAsync(Guid id, string uri, string destinationPath, DateTime scheduledStartAtUtc)
+    public async Task<DownloadRecord> InsertScheduledAsync(Guid id, string uri, string destinationPath, DateTime scheduledStartAtUtc, long? speedLimitBytesPerSecond = null)
     {
         var createdAt = DateTime.UtcNow;
         using var connection = OpenConnection();
         await connection.ExecuteAsync(
             """
-            INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder, ScheduledStartAtUtc)
-            VALUES (@Id, @Uri, @DestinationPath, @State, 0, 0, @CreatedAt, NULL, 0, @ScheduledStartAtUtc)
+            INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder, ScheduledStartAtUtc, SpeedLimitBytesPerSecond)
+            VALUES (@Id, @Uri, @DestinationPath, @State, 0, 0, @CreatedAt, NULL, 0, @ScheduledStartAtUtc, @SpeedLimit)
             """,
             new
             {
@@ -167,9 +195,10 @@ public sealed class DownloadRepository(string dbPath)
                 State = (int)DownloadState.Scheduled,
                 CreatedAt = createdAt.ToString("O"),
                 ScheduledStartAtUtc = scheduledStartAtUtc.ToString("O"),
+                SpeedLimit = speedLimitBytesPerSecond,
             });
 
-        return new DownloadRecord(id, uri, destinationPath, DownloadState.Scheduled, 0, 0, createdAt, null, 0, scheduledStartAtUtc);
+        return new DownloadRecord(id, uri, destinationPath, DownloadState.Scheduled, 0, 0, createdAt, null, 0, scheduledStartAtUtc, speedLimitBytesPerSecond);
     }
 
     /// <summary>The due-time transition for a <see cref="DownloadState.Scheduled"/> row: flips it
@@ -203,18 +232,19 @@ public sealed class DownloadRepository(string dbPath)
     /// <c>CreatedAt</c> as before; size/progress reset to 0 and <c>QueueOrder</c> left untouched
     /// (unused while <see cref="DownloadState.Scheduled"/>, and reassigned by
     /// <see cref="PromoteScheduledToQueuedAsync"/> once due regardless of its current value).</summary>
-    public async Task<DownloadRecord> ResetForScheduleAsync(Guid id, DateTime scheduledStartAtUtc)
+    public async Task<DownloadRecord> ResetForScheduleAsync(Guid id, DateTime scheduledStartAtUtc, long? speedLimitBytesPerSecond)
     {
         using var connection = OpenConnection();
         var lastModifiedAt = DateTime.UtcNow;
         await connection.ExecuteAsync(
-            "UPDATE Downloads SET State = @State, TotalBytes = 0, BytesDownloaded = 0, LastModifiedAt = @LastModifiedAt, ScheduledStartAtUtc = @ScheduledStartAtUtc WHERE Id = @Id",
+            "UPDATE Downloads SET State = @State, TotalBytes = 0, BytesDownloaded = 0, LastModifiedAt = @LastModifiedAt, ScheduledStartAtUtc = @ScheduledStartAtUtc, SpeedLimitBytesPerSecond = @SpeedLimit WHERE Id = @Id",
             new
             {
                 Id = id.ToString(),
                 State = (int)DownloadState.Scheduled,
                 LastModifiedAt = lastModifiedAt.ToString("O"),
                 ScheduledStartAtUtc = scheduledStartAtUtc.ToString("O"),
+                SpeedLimit = speedLimitBytesPerSecond,
             });
 
         var row = await GetByIdAsync(id)
@@ -233,19 +263,22 @@ public sealed class DownloadRepository(string dbPath)
     /// <c>NULL</c>: a row reaching this method is moving to <see cref="DownloadState.Running"/> or
     /// <see cref="DownloadState.Queued"/>, never back to <see cref="DownloadState.Scheduled"/>, so
     /// a stale schedule timestamp left over from a previous <see cref="DownloadState.Scheduled"/>
-    /// row at this same identity would be misleading if ever surfaced.</summary>
-    public async Task<DownloadRecord> ResetForRestartAsync(Guid id, DownloadState state, long totalBytes)
+    /// row at this same identity would be misleading if ever surfaced. The per-download limit is
+    /// replaced by <paramref name="speedLimitBytesPerSecond"/> (callers pass the effective value,
+    /// which is the existing one unless the caller chose a new one).</summary>
+    public async Task<DownloadRecord> ResetForRestartAsync(Guid id, DownloadState state, long totalBytes, long? speedLimitBytesPerSecond)
     {
         using var connection = OpenConnection();
         var lastModifiedAt = DateTime.UtcNow;
         await connection.ExecuteAsync(
-            "UPDATE Downloads SET State = @State, TotalBytes = @TotalBytes, BytesDownloaded = 0, LastModifiedAt = @LastModifiedAt, ScheduledStartAtUtc = NULL WHERE Id = @Id",
+            "UPDATE Downloads SET State = @State, TotalBytes = @TotalBytes, BytesDownloaded = 0, LastModifiedAt = @LastModifiedAt, ScheduledStartAtUtc = NULL, SpeedLimitBytesPerSecond = @SpeedLimit WHERE Id = @Id",
             new
             {
                 Id = id.ToString(),
                 State = (int)state,
                 TotalBytes = totalBytes,
                 LastModifiedAt = lastModifiedAt.ToString("O"),
+                SpeedLimit = speedLimitBytesPerSecond,
             });
 
         var row = await GetByIdAsync(id)
@@ -340,6 +373,7 @@ public sealed class DownloadRepository(string dbPath)
         public string? LastModifiedAt { get; init; }
         public int QueueOrder { get; init; }
         public string? ScheduledStartAtUtc { get; init; }
+        public long? SpeedLimitBytesPerSecond { get; init; }
 
         public DownloadRecord ToRecord() => new(
             Guid.Parse(Id),
@@ -351,6 +385,7 @@ public sealed class DownloadRepository(string dbPath)
             DateTime.Parse(CreatedAt).ToUniversalTime(),
             LastModifiedAt is null ? null : DateTime.Parse(LastModifiedAt).ToUniversalTime(),
             QueueOrder,
-            ScheduledStartAtUtc is null ? null : DateTime.Parse(ScheduledStartAtUtc).ToUniversalTime());
+            ScheduledStartAtUtc is null ? null : DateTime.Parse(ScheduledStartAtUtc).ToUniversalTime(),
+            SpeedLimitBytesPerSecond);
     }
 }

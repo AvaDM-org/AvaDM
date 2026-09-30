@@ -35,10 +35,10 @@ Extra finding: `SpeedLimiter` caps the bucket at 1 s of tokens, so a read larger
 - Check the bucket for reads larger than one second of tokens (audit flagged a possible no-consume path) and reset-to-zero on `SetLimit`.
 
 ## Tasks
-- [ ] A0 issue (enhancement) + owner answers to decisions 1-4
-- [ ] A1 tests first: `SpeedLimiter` unit tests (rate, live change, large reads), two-bucket precedence tests
-- [ ] A2 global limiter in core + manager API + event
-- [ ] A3 persist setting; migrate the old default-limit setting per decision 2
-- [ ] A4 persist per-download limit across queue/resume/restart
-- [ ] A5 console `globalspeed <bytesPerSec|off>` command
+- [x] A0 issue (enhancement) + owner answers to decisions 1-4
+- [x] A1 tests first: `SpeedLimiter` unit tests (rate, live change, large reads), two-bucket precedence tests
+- [x] A2 global limiter in core + manager API + event
+- [x] A3 persist setting; migrate the old default-limit setting per decision 2
+- [x] A4 persist per-download limit across queue/resume/restart (issue #42: nullable `SpeedLimitBytesPerSecond` column on `Downloads`; connections-per-download deliberately stays a global setting)
+- [x] A5 console `globalspeed <bytesPerSec|off>` command
 - [ ] A6 UI (belongs to redesign Stage 2 status-bar chip and Stage 4 Settings > Downloads "Limit speed")
