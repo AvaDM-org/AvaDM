@@ -13,6 +13,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Added
 
+- The Settings sidebar has a footer with the running version and icon links to GitHub, support (heart) and the
+  website.
+
 - The Glass effect setting is now a 0–100% slider instead of an on/off switch (#61), so the window can be
   anything from solid to the theme's full glass. An existing on/off choice carries over as 100% or 0%.
 

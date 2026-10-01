@@ -497,16 +497,31 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// <summary>The version of the build that's actually running.</summary>
     public string CurrentVersion => UpdateService.CurrentVersionDisplay;
 
+    /// <summary>Sidebar footer text: the product name and the running version.</summary>
+    public string CurrentVersionLabel => $"AvaDM {CurrentVersion}";
+
+    private const string ProjectUrl = "https://github.com/AvaDM-org/AvaDM";
+    private const string DonateUrl = ProjectUrl; // placeholder until a donation page exists
+    private const string WebsiteUrl = "https://mazdakparnian.com";
+
     [RelayCommand]
-    private void OpenGitHub()
+    private void OpenGitHub() => OpenLink(ProjectUrl);
+
+    [RelayCommand]
+    private void OpenDonate() => OpenLink(DonateUrl);
+
+    [RelayCommand]
+    private void OpenWebsite() => OpenLink(WebsiteUrl);
+
+    private static void OpenLink(string url)
     {
         try
         {
-            Process.Start(new ProcessStartInfo("https://github.com/AvaDM-org/AvaDM") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Could not open the project page");
+            Log.Warning(ex, "Could not open {Url}", url);
         }
     }
 

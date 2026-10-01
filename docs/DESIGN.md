@@ -333,6 +333,7 @@ A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surfac
 | About & updates | Update card | See "Update flow" |
 | About & updates | Check for updates on launch | Switch, default on |
 | About & updates | Check now | Button |
+| Sidebar footer | Version, GitHub, support, website | Pinned to the bottom of the Settings navigation under a `hairTop` rule: "AvaDM x.y.z" (`helper`) on the left, three 28px `iconSm ghost` buttons (GitHub, heart, globe) on the right, each with a tooltip and `AutomationProperties.Name`. Heart opens the repo until a donation page exists; globe opens mazdakparnian.com |
 | About & updates | Version, project page | Read-only value, "Open GitHub" button |
 
 Download settings are persisted by the core (`DownloadSettings`). UI preferences (close to tray, double-click action, check for updates, theme, list layout) live in a key-value table in the same SQLite file. The theme default when nothing is stored is Dark (`App.axaml` sets `RequestedThemeVariant="Dark"`). The stored `ThemeVariant` preference overrides it.

@@ -15,6 +15,7 @@
     </Grid.ColumnDefinitions>
 
     <Border Classes="panel hairRight" WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid RowDefinitions="*,Auto">
       <StackPanel Margin="12,16,12,12" Spacing="{StaticResource Space4}">
         <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}" Margin="0,0,0,12">
           <Button Classes="iconSm" Command="{Binding CloseSettingsCommand}" AutomationProperties.Name="Back to downloads" ToolTip.Tip="Back to downloads">
@@ -35,6 +36,23 @@
           </ListBox.ItemTemplate>
         </ListBox>
       </StackPanel>
+      <Border Grid.Row="1" Classes="hairTop" Margin="12,0,12,16" Padding="0,12,0,0" Background="Transparent">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="helper" Text="{Binding CurrentVersionLabel}" Margin="12,0,0,0" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space4}">
+            <Button Classes="iconSm ghost" Command="{Binding OpenGitHubCommand}" AutomationProperties.Name="AvaDM on GitHub" ToolTip.Tip="AvaDM on GitHub">
+              <ctl:Icon Data="{StaticResource IconGithub}" Size="16" />
+            </Button>
+            <Button Classes="iconSm ghost" Command="{Binding OpenDonateCommand}" AutomationProperties.Name="Support AvaDM" ToolTip.Tip="Support AvaDM">
+              <ctl:Icon Data="{StaticResource IconHeart}" Size="16" />
+            </Button>
+            <Button Classes="iconSm ghost" Command="{Binding OpenWebsiteCommand}" AutomationProperties.Name="Website" ToolTip.Tip="Website">
+              <ctl:Icon Data="{StaticResource IconGlobe}" Size="16" />
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+      </Grid>
     </Border>
 
     <Grid Grid.Column="1" RowDefinitions="Auto,*">
