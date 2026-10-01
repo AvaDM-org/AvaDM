@@ -161,7 +161,11 @@ public partial class MainWindow : Window
         e.DragEffects = usable ? DragDropEffects.Copy : DragDropEffects.None;
     }
 
-    private void OnDragEnter(object? sender, DragEventArgs e) => ShowDropOverlay(e);
+    private void OnDragEnter(object? sender, DragEventArgs e)
+    {
+        DumpDrop(e.DataTransfer); // TEMP-DNDLOG
+        ShowDropOverlay(e);
+    }
 
     private void OnDragOver(object? sender, DragEventArgs e) => ShowDropOverlay(e);
 
