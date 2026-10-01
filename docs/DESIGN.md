@@ -9,9 +9,23 @@ Rules that apply to every UI change:
 3. Every icon-only button needs `AutomationProperties.Name`.
 4. Verify with the Avalonia MCP screenshot tool in Dark glass and Frost, with long file names, an empty list and a very long list.
 
+## Instructions for Claude Code
+
+Add this to `CLAUDE.md`:
+
+```
+## UI work
+Before changing any view, style, control or theme, read DESIGN.md.
+Use only the tokens, control styles and layout metrics it defines. Never hard-code colors, font sizes,
+spacing or corner radii in AXAML; reference resource keys. Check every UI change in both built-in themes
+and with the glass effect off. If DESIGN.md does not cover a case, extend it in the same commit.
+```
+
 ## Status of this document
 
 The mockups (a Claude design canvas called "AvaDM main window") were made in a browser, so widths and blur are approximations of what Avalonia will render. Where something is a proposal rather than something drawn in a mockup, it is marked **(proposed)**. Where the intent is unclear, it is listed under "Open questions" at the end. Anything the codebase can answer (units, existing settings, how notifications are delivered) is for Claude Code to settle by reading the code and then updating this file, not for asking the owner.
+
+**Reconciled with the code on 2026-10-01.** The old Stage 0 addendum has been folded into the sections it belongs to; section 13 now lists only the build gaps. **Where this file and the code disagree, the code wins, and this file must be corrected in the same change.** The mockup canvas now has 40 boards (20 screens in two themes) that match the core's queues, run-once queues, speed limits and download states.
 
 ## 1. Principles
 
@@ -34,19 +48,24 @@ Every screen is drawn twice, Dark glass on the left of the canvas and Frost on t
 | Status filter open | Filters | FiltersLight | Dropdown menu with counts |
 | Several downloads selected | Selection | SelectionLight | Toolbar switches to bulk actions |
 | Completed download selected | Completed | CompletedLight | Detail panel for a finished download, hover actions on another row |
+| Every display status | States | StatesLight | One row per status (section 4, status cell) |
+| Row context menu | ContextMenu | ContextMenuLight | Menu on a queued row |
+| Total speed limit popover | SpeedLimit | SpeedLimitLight | Opened from the status-bar chip |
 | Dragging a link over the window | Drop | DropLight | Blurred window plus dashed border |
 | Dragging something without a link | DropNoLink | DropNoLinkLight | Same, amber, nothing to import |
-| Add download | AddDownload | AddDownloadLight | Start now |
-| Add download, queue | AddDownloadScheduled | AddDownloadScheduledLight | "Add to queue" plus advanced options |
+| Add download, start now | AddDownload | AddDownloadLight | |
+| Add download, queued | AddDownloadScheduled | AddDownloadScheduledLight | "Add to queue", queue shown, advanced options open |
+| Add download, queue picker open | QueuePicker | QueuePickerLight | Queues plus "Run once" presets, opens upward |
 | Import downloads | ImportDownloads | ImportDownloadsLight | From clipboard, file or drop |
-| Scheduler window | Scheduler | SchedulerLight | **Deferred**, see section 9 |
+| Scheduler window | Scheduler | SchedulerLight | Queues, one-time queues, recurrence, stop time, cap, when-finished action (section 9) |
 | Settings, General | SettingsGeneral | SettingsGeneralLight | |
 | Settings, Downloads | SettingsDownloads | SettingsDownloadsLight | |
 | Settings, Appearance | SettingsAppearance | SettingsAppearanceLight | The selected theme card follows the board's theme |
+| Settings, Storage | SettingsStorage | SettingsStorageLight | Read-only paths with "Open folder" |
 | Settings, About & updates | SettingsAbout | SettingsAboutLight | Update download in progress |
 | Update available notification | UpdateNotice | UpdateNoticeLight | Toast with "Update now" |
 
-Storage settings page is not drawn.
+Not drawn: the Progress and Connections tabs of the detail panel, the tray menu (native), the confirmation dialogs (specified in section 4), the other updater states (section 6), the "Pick date and time…" popover, empty list and first run, the Type menu, filter empty states.
 
 ## 3. Tokens
 
@@ -87,7 +106,7 @@ Rules:
 
 ### Typography
 
-Font: Figtree (open license). Embed it as an Avalonia resource, fall back to the system sans-serif. Use tabular figures for anything numeric (sizes, speeds, percentages, dates) so columns don't jitter; check that `FontFeatures="+tnum"` works with the embedded font.
+Font: Figtree (open license). Embed it as an Avalonia resource, fall back to the system sans-serif. Avalonia has no text-transform, so write uppercase strings in uppercase in the resources, and `LetterSpacing` is in pixels (0.06em at 11px is about 0.66). Use tabular figures for anything numeric (sizes, speeds, percentages, dates) so columns don't jitter; check that `FontFeatures="+tnum"` works with the embedded font.
 
 | Role | Size / weight |
 |---|---|
@@ -107,7 +126,7 @@ Font: Figtree (open license). Embed it as an Avalonia resource, fall back to the
 - Spacing scale (px): 4, 6, 8, 10, 12, 14, 16, 20, 24, 28. Do not use other values.
 - Corner radius: 5 (checkbox), 8 (small buttons, segmented inner item, icon button in a row), 9–10 (buttons, fields, dropdown triggers, file tiles), 12 (list boxes, queue items, info bars), 14 (window, grouped settings, menus), 16 (large tiles, theme cards, detail-panel tile), 18 (dialogs).
 - Control heights: 36 (buttons, dropdown triggers, search, stepper), 38 (text fields), 32 (segmented item, inside a 3px padded frame), 30 (small text button), 28 (icon button inside a row or panel), 22 (status-bar chip).
-- Elevation: window shadow `0 30 80` at 45% black on Dark glass and `0 30 70` at 25% blue-grey (`#28 3C 5A`) on Frost. Menus, toasts and dialogs use the `Menu` color with a shadow of `0 18 50` at 35% black (dialogs `0 30 80` at 50% black) on Dark glass and the same offsets at 22% and 28% blue-grey on Frost. Shadows are not theme tokens: pick the dark or light set from the theme's `variant`. Dialog scrim is `Scrim` with a 12px blur; the drop overlay uses `Scrim` with a 21px blur. Glass windows, menus and toasts blur what is behind them by 45px.
+- Elevation: window shadow `0 30 80` at 45% black on Dark glass and `0 30 70` at 25% blue-grey (`#28 3C 5A`) on Frost. Menus, toasts and dialogs use the `Menu` color with a shadow of `0 18 50` at 35% black (dialogs `0 30 80` at 50% black) on Dark glass and the same offsets at 22% and 28% blue-grey on Frost. Shadows are not theme tokens: pick the dark or light set from the theme's `variant`. In the mockups the dialog scrim is `Scrim` with a 12px blur, the drop overlay uses 21px, and glass windows, menus and toasts blur what is behind them by 45px. **Avalonia cannot blur what is behind an element** (`BlurEffect` blurs the element it is on). In the app: window glass comes only from the OS (`TransparencyLevelHint`); menus, popovers and toasts use the translucent `Menu` color with no blur; the dialog and drop scrims blur the content layer beneath them with `BlurEffect`, only while the overlay is open (cost on long lists). The window shadow only works in a fully transparent borderless window and many Linux compositors ignore it, so it is optional.
 - Motion **(proposed)**: 120–160 ms ease-out for hover, selection and switches; 200 ms for overlays and dialogs; no motion when the OS asks for reduced motion.
 
 ### Glass
@@ -144,7 +163,7 @@ Padding 0 20, gap 12. Left to right:
 
 Removed from the old design: the "+" button and the inline link field. Adding a link happens through the Add download button, the clipboard icon, pasting a link anywhere in the window **(proposed)**, or dropping one on the window.
 
-**Status menu**: width 232, radius 14, title "Filter by status", items 36 high: All, Running, Paused, Queued, Failed, Completed. Each item has a check slot on the left, a colored dot (hollow for All and Queued), the label, and a right-aligned count. Single-select **(proposed)**. The Type menu follows the same pattern with All, Video, Audio, Archive, Disk image, Document, Other **(proposed)**.
+**Status menu**: width 232, radius 14, title "Filter by status", items 36 high: All, Running, Paused, Queued, Failed, Completed. Each item has a check slot on the left, a colored dot (hollow for All and Queued), the label, and a right-aligned count. Single-select **(proposed)**. The filter is a view-model feature, not a core query. Mapping from the core's states: **Running** = Pending + Running; **Paused** = Paused + QueuedPaused; **Queued** = Queued (including downloads waiting for a start time); **Failed**; **Completed**. **Interrupted** and **Cancelled** get their own items after Completed, shown only while at least one download is in that state (not drawn). The Type menu follows the same pattern with All, Video, Audio, Archive, Disk image, Document, Other, derived from the file extension **(proposed)**; the core has no categories.
 
 **Sort menu** values: Newest first (default), Name, Size, Status, Speed **(proposed list)**. Status order is Running, Paused, Queued, Failed, Completed. Clicking a column header also sorts, and the active header turns `Fg` with an arrow; the Sort trigger and header always agree.
 
@@ -156,7 +175,7 @@ When one or more rows are ticked, the search, filter and sort controls are repla
 
 `[mixed checkbox] N selected | Resume | Pause | Open folder | Remove (Bad text) | ..flexible.. | Clear selection | Add download | Settings`
 
-Resume and Pause are disabled (40% opacity) when nothing in the selection can use them. **Remove** takes the items out of the list and keeps the files. Deleting files is a separate, confirmed action **(proposed)**. Leaving selection mode restores the normal bar.
+Resume and Pause are disabled (40% opacity) when nothing in the selection can use them. **Remove** takes the items out of the list and keeps the files. Deleting files is a separate, confirmed action ("Delete files…" in the row menu and in the multi-select detail panel), see "Menus and confirmations". Leaving selection mode restores the normal bar.
 
 ### Column header and rows
 
@@ -166,37 +185,45 @@ Default columns are Name, Size, Status, Speed, Added. The old design also had Pr
 
 **Name cell**: a 34 x 34 file tile (radius 9) with the extension in 9.5 / 700, then the name (13.5 / 600) with the folder path under it (11.5, `Fg3`). Names truncate in the **middle**: keep the last 14 characters visible so part numbers and extensions never disappear. Long paths truncate at the end.
 
-**Status cell** by state:
+**Status cell** by display status. The core stores nine `DownloadState` values (Pending, Running, Paused, Completed, Failed, Cancelled, Queued, QueuedPaused, and the retired Scheduled) as raw integers, so new members only go at the end. A one-time scheduled download is now simply a Queued download in a run-once queue. The UI shows these display statuses; the `States` board draws all of them:
 
-| State | Line 1 | Line 2 |
-|---|---|---|
-| Running | 6px progress bar in `Accent` plus percentage | "Running" (`Accent`, 600) then "1m 12s left" |
-| Paused | 6px bar in `Fg3` plus percentage | "Paused" (`Warn`, 600) |
-| Queued | "Queued" (`Fg2`, 600) | "Waiting for a free slot" |
-| Failed | alert icon plus "Failed" (`Bad`, 600) | the reason, e.g. "Connection reset by peer" |
-| Completed | check icon plus "Completed" (`Ok`, 600) | none |
+| Display status | Core state | Line 1 | Line 2 |
+|---|---|---|---|
+| Running | Running | 6px bar in `Accent` plus percentage | "Running" (`Accent`, 600) then "1m 12s left" |
+| Starting | Pending | indeterminate 6px bar | "Starting…" (`Accent`, 600) |
+| Paused | Paused | 6px bar in `Fg3` plus percentage | "Paused" (`Warn`, 600) |
+| Paused, on hold | QueuedPaused | "Paused" (`Warn`, 600) | "On hold in Main queue" (the queue's name) |
+| Queued | Queued | "Queued" (`Fg2`, 600) | "Waiting for a free slot" |
+| Queued, with a start time | Queued in a run-once or timed queue | clock icon plus "Queued" (`Fg2`, 600) | "Starts Oct 2, 01:00", from the queue's date and start time |
+| Interrupted | Pending, Running, Paused or Queued with no live handle in this process (derived in the UI, not stored) | alert icon plus "Interrupted" (`Warn`, 600) | "Not running in this session" |
+| Failed | Failed | alert icon plus "Failed" (`Bad`, 600) | the reason, e.g. "Connection reset by peer" |
+| Cancelled | Cancelled | x icon plus "Cancelled" (`Fg3`, 600) | "Partial file kept" |
+| Completed | Completed | check icon plus "Completed" (`Ok`, 600) | none |
 
-Speed shows the current speed for running downloads, otherwise an em dash in `Fg3`.
+Speed shows the current speed for running downloads, otherwise an em dash in `Fg3`. When a limit is holding a running download back, a small gauge icon next to the speed has a tooltip ("Limited to 2 MB/s (this download)" or "Limited by the total speed limit") **(proposed, not drawn)**.
 
 **Row states**: default (transparent), hover (`Hover`), selected/focused (`Sel`, drives the detail panel), ticked (`Sel`, multi-select). Checkboxes are always visible in the first column.
 
 **Row actions** (28 x 28 icon buttons on a `Surface` background, right-aligned, visible only on hover or selection):
 
-| State | Actions |
+| Display status | Actions |
 |---|---|
-| Running | Pause, Cancel, Open folder (drawn) |
-| Paused | Resume, Cancel, Open folder **(proposed)** |
-| Queued | Start now, Cancel (drawn on a hovered queued row as play and x) |
-| Failed | Retry, Remove **(proposed)** |
-| Completed | Open folder, Remove (drawn) |
+| Running, Starting | Pause, Cancel, Open folder |
+| Paused | Resume, Cancel, Open folder |
+| Paused, on hold | Resume, Cancel |
+| Queued (with or without start time) | Start now, Cancel. Start now bypasses the queue's open/enabled state and its cap, never the global cap (`StartNowAsync`) |
+| Interrupted | Resume |
+| Failed | Retry (this is Resume on a failed row; a manual resume resets the automatic-resume count), Remove |
+| Cancelled | Resume, Remove |
+| Completed | Open folder, Remove |
 
-Double-clicking a completed row runs the user's setting (Open file or Open folder). Double-clicking any other row opens the detail panel **(proposed)**.
+Double-clicking a completed row runs the user's setting (Open file or Open containing folder). Double-clicking any other row opens the detail panel **(proposed)**.
 
 ### Detail panel
 
 176 high, top hairline, `Panel` background, closable. Tabs (40 high): General, Progress, Connections; only General is drawn, the others are **(proposed)** to hold the segment map and connection list.
 
-General layout: 64 x 64 tile (radius 16), then a column with title (16 / 700), a path line (folder icon, path, copy button, "·", source host), an 8px progress bar, and a row of stats (label 11 `Fg3`, value 13 / 600, gap 34). A 150-wide action column sits on the right.
+General layout: 64 x 64 tile (radius 16), then a column with title (16 / 700), a path line (folder icon, path, copy button, "·", source host), an 8px progress bar, and a row of stats (label 11 `Fg3`, value 13 / 600, gap 34). A 150-wide action column sits on the right. The core stores start time, finish time, connection count and active time per download, so Took, Average speed and Connections are real for finished downloads. The per-download speed limit is shown as a stat ("Limit: 2 MB/s" or "No limit") and edited from "Speed limit…" in the row menu.
 
 | Variant | Progress bar | Stats | Actions (top to bottom) |
 |---|---|---|---|
@@ -206,7 +233,34 @@ General layout: 64 x 64 tile (radius 16), then a column with title (16 / 700), a
 
 ### Status bar
 
-32 high. Left: download speed, upload speed, "Speed limit: Off" chip (opens the limit). Right: counts such as "1 running · 1 paused · 1 queued · 1 failed · 4 completed", or "3 of 8 selected" in selection mode.
+32 high, `Bar` background, top hairline. Left: download speed (the sum of running rows; there is no upload speed, the core does not measure it), then the **Speed limit** chip. The chip reads "Speed limit: Off" in `Fg2`, or "Speed limit: 5 MB/s" with an `Accent` border and `Sel` background while a total limit is on. It opens the **total speed limit popover** (`SpeedLimit` board, 320 wide, opens upward): title "Total speed limit", a switch, a MB/s field, and the line "Applies right away". While some downloads are interrupted, a second chip "N interrupted · Resume all" runs the existing "Resume all interrupted" action (not drawn). Right: counts such as "1 running · 1 paused · 1 queued · 1 failed · 4 completed", or "3 of 8 selected" in selection mode.
+
+### Speed limits
+
+There are two limits and they combine; **the tighter one wins**.
+
+- **Total limit** (status-bar chip and Settings > Downloads > "Limit total speed"): one shared limiter for every download (`DownloadManager.SetGlobalSpeedLimit`), applied live and persisted. Stored in bytes/s, edited in MB/s (1 MB = 1,048,576 bytes, 0.1 to 10000). Tokens are handed out first come, first served; there is no fairness logic, so never promise an even split between downloads.
+- **Per-download limit** (Add download > Advanced options > "Limit this download", and "Speed limit…" in the row menu): one token bucket per download, shared by all its connections (it limits the download's speed, not each connection). It is a cap inside the total limit: it can be lower than the total but never raises it. It can be changed while the download runs.
+- There is no per-queue speed limit and no per-queue folder.
+- The two are named differently everywhere: "Limit total speed" and "Limit this download".
+
+### Menus and confirmations
+
+**Header context menu** (right-click on the column header): Move left, Move right, Show columns (per-column toggles; Name is pinned). Columns can also be dragged, resized by an edge grip, and sorted by clicking. Order, visibility and sort are saved as JSON; widths are not.
+
+**Row context menu** (`ContextMenu` board; `Menu` panel, 244 wide, items 36 high; show only items that apply to the row): Start now (queued rows), Pause or Resume, Open file (completed rows), Open containing folder, Copy download link, Speed limit…, Move up in queue and Move down in queue (queued rows only), Cancel schedule (rows waiting for a start time), then a divider, **Remove** (right hint "Del") and **Delete files…** (`Bad`). The Delete key removes the selection.
+
+**Tray menu** (native, unchanged): Open AvaDM; "Update available: X" (only when an update exists); each in-progress download as a submenu with live progress and Pause/Resume; "No downloads in progress" when empty; Exit (a real shutdown).
+
+**Confirmations** use the dialog shell (section 5), 480 wide:
+- *Cancel download*: "Keep downloading" and "Cancel download" (danger). The partial `.avadm` file is kept.
+- *Remove*: takes the download out of the list and keeps the files. With several selected, list the names. No delete-files option here (this replaces today's "Also delete the downloaded file" checkbox).
+- *Delete files…*: its own dialog, "Delete N files from disk? This can't be undone." with Cancel and "Delete files" (danger), for one or many.
+- *Delete queue* (Scheduler): ask what happens to its downloads: Move to Main queue (default), Remove from list, Remove and delete files.
+
+### Selection and keyboard
+
+Multi-select with click, Ctrl, Shift, the checkbox or select-all. Delete removes the selection. Search is debounced at 250 ms and matches URLs as well as names. Esc, Enter and Ctrl+Enter work in dialogs.
 
 ### Drag and drop
 
@@ -227,10 +281,13 @@ Header has an **Import list** menu (from clipboard, from file). Fields, in order
 1. **Link**, with a paste-from-clipboard icon inside. After a link is entered the app probes it and shows a check line: "file name · size · Supports resume". If the probe fails, show the reason in `Bad`.
 2. **Save as**, prefilled from the link.
 3. **Save to**, the folder path with a **folder icon inside the field** that opens the folder picker, and the free space as the label hint. This replaces the old Browse button, which overflowed the dialog.
-4. **Start**: segmented control **Start now / Add to queue**. Add to queue shows a queue picker, the next run time and a "Manage queues…" link (see section 9).
-5. **Advanced options** (collapsed by default): Connections stepper (default 5) and Limit speed switch with a MB/s field.
+4. **Start**: segmented control **Start now / Add to queue**. "Add to queue" shows a **queue picker** (a dropdown, `QueuePicker` board; it opens upward so the dialog does not clip it), the next run time, and a "Manage queues…" link that opens the Scheduler. The picker has two groups:
+   - *Queues*: every named queue (Main queue, which is always on, and each user queue), with its schedule as helper text.
+   - *Run once*: presets that create a one-time queue for this download: "In 1 hour", "Tonight" (01:00), "Tomorrow morning" (08:00), each with its date and time on the right, and "Pick date and time…" (a date and time popover, not drawn). A run-once queue is named `Scheduled: <file>` and deletes itself once its run has passed and nothing in it is unfinished.
+5. **Advanced options** (collapsed by default): Connections stepper (default 5) and "Limit this download" switch with a MB/s field.
+6. **Conflict panel** (only when the file already exists): an inline warning block above the footer with Resume / Overwrite / Rename & retry, as today.
 
-Primary button says "Start download", or "Add to queue" when a queue is chosen.
+Primary button says "Start download", or "Add to queue" when the Start control is on queue. The header **Import list** menu replaces the old import buttons. Probe line, free-space hint and per-link "expired (404)" need helpers that do not exist yet (section 13).
 
 ### Import downloads (640 wide)
 
@@ -242,30 +299,33 @@ Layout: left navigation (232 wide, `Panel` background) with a back button and th
 
 A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surface`, 1px `Hair` border) of rows. A row (min height 52, padding 8 18, hairline between rows) has a 13.5 / 600 title and an optional 12 `Fg3` description on the left and its control on the right.
 
-**Settings apply immediately.** There is no Save button.
+**Settings apply immediately** (owner decision). There is no Save button. Today the Downloads fields are staged behind a Save button with validation (directory required, delay and timeout > 0, concurrency >= 1) and, on save, a queue re-admit (`EnforceConcurrencyLimitAsync`, `AdmitQueuedDownloadsAsync`). Live apply must keep both: an invalid value is shown inline and not applied, and the re-admit runs when the concurrency setting changes.
 
 | Page | Setting | Control |
 |---|---|---|
-| General | Launch when I log in | Switch |
-| General | Resume unfinished downloads | Switch |
-| General | Applications menu shortcut | Button "Add to applications menu" |
-| General | Close the window | Segmented: Minimize to tray / Quit AvaDM |
-| General | Double-click a finished download | Segmented: Open file / Open folder |
-| Downloads | Download folder | Text field, 320 wide, with a folder icon inside that opens the folder picker (same pattern as the dialogs) |
-| Downloads | Connections per download | Stepper, default 5 |
-| Downloads | Simultaneous downloads | Stepper, default 1 |
-| Downloads | Limit speed | MB/s field (disabled while off) plus switch |
-| Downloads | Retry attempts | Stepper, default 5 |
-| Downloads | Delay before retrying | Stepper with "s", default 1 |
-| Downloads | Give up after no data for | Stepper with "s", default 30 |
-| Downloads | Retry failed downloads automatically | Stepper, default 10 |
+| General | Launch when I log in | Switch. Not stored; reads the OS autostart entry live. Starts minimized to tray (`--minimized`), say so in the description |
+| General | Resume interrupted downloads | Switch, default off. Description: "Restart downloads that were running when AvaDM closed." Also backs the manual "Resume all interrupted" action (`AutoResumeDownloadsOnStartup`) |
+| General | Applications menu shortcut | Linux only. One button that toggles between "Add to applications menu" and "Remove from applications menu" |
+| General | Close the window | Segmented: Minimize to tray / Quit AvaDM. Default **Minimize to tray** |
+| General | Double-click a finished download | Segmented: Open file / Open folder. Default Open file |
+| Downloads | Download folder | Text field, 320 wide, folder icon inside that opens the picker. Default `~/Downloads` |
+| Downloads | Connections per download | Stepper, default 5, range 1–64 |
+| Downloads | Simultaneous downloads | Stepper, default **10**, range 1–100 |
+| Downloads | Limit total speed | Switch plus MB/s field (disabled while off). Description: "Caps all downloads together. A single download can still be limited lower." Default off |
+| Downloads | Retry attempts | Stepper, default 5, range 0–20. Description: "Per chunk. Connection errors, stalls and HTTP 408, 429 and 5xx." |
+| Downloads | Delay before first retry | Stepper with "s", default 1, decimals allowed, > 0. Later retries back off exponentially with jitter |
+| Downloads | Give up after no data for | Stepper with "s", default 30, > 0. Resets on every byte received; it is not a cap on total time |
+| Downloads | Automatically resume failed downloads | Stepper, default 10, range 0–100, 0 turns it off. Description: "Times AvaDM automatically resumes a download that has failed. 0 turns it off." It is a plain count, not per chunk; a manual resume, cancel or remove resets it. A resumable download continues from its `.avadm` footer, a non-resumable one restarts from byte 0 |
 | Appearance | Theme | Theme cards plus "Import theme…" card |
 | Appearance | Glass effect | Switch |
-| Storage **(not drawn)** | Repository path, Log folder | Text field, "Open" button |
-| About & updates | Update download | Card with progress bar, Pause / Resume, Cancel (see "Update flow") |
-| About & updates | Check for updates on launch | Switch |
+| Storage | Repository path | **Read-only** field plus "Open folder". It locates the database itself, so it cannot be saved in it |
+| Storage | Log folder | Read-only field plus "Open folder" |
+| About & updates | Update card | See "Update flow" |
+| About & updates | Check for updates on launch | Switch, default on |
 | About & updates | Check now | Button |
 | About & updates | Version, project page | Read-only value, "Open GitHub" button |
+
+Download settings are persisted by the core (`DownloadSettings`). UI preferences (close to tray, double-click action, check for updates, theme, list layout) live in a key-value table in the same SQLite file. The theme default when nothing is stored is Dark (`App.axaml` sets `RequestedThemeVariant="Dark"`). The stored `ThemeVariant` preference overrides it.
 
 ### Update flow
 
@@ -278,10 +338,26 @@ This already works in the app and must keep working. Only its look changes.
 
 New look:
 
-- **Notification** (`UpdateNotice` board): a toast at the bottom right of the window, 344 wide, 20px from the right edge and 20px above the status bar, radius 14, `Menu` color, blurred. It has a 36px accent icon tile, the title "Update available" (13.5 / 700), a line such as "AvaDM 3.2.0 is ready to download" (12.5, `Fg2`), a close button, and a primary **Update now** button (32 high) aligned right. Keep whatever notification mechanism exists today. If it is a system notification, keep it and only style what the app itself draws.
+- **Notification** (`UpdateNotice` board): a toast at the bottom right of the window, 344 wide, 20px from the right edge and 20px above the status bar, radius 14, `Menu` color (translucent, no backdrop blur in Avalonia). It has a 36px accent icon tile, the title "Update available" (13.5 / 700), a line such as "AvaDM 3.2.0 is ready to download" (12.5, `Fg2`), a close button, and a primary **Update now** button (32 high) aligned right. It is an in-app toast, as today.
 - **Settings destination**: Settings > About & updates (`SettingsAbout` board).
 - **Update card** at the top of that page: `Surface` fill, radius 14, padding 18. A 44px accent tile, the title "Downloading AvaDM 3.2.0" (14 / 700), a line "12.4 MB of 32.6 MB · 2.1 MB/s · about 10 s left" (12.5, `Fg3`), and on the right **Pause** (becomes **Resume** while paused) and **Cancel** (danger style). Under it an 8px `Accent` progress bar with the percentage at its right end. The card exists only while there is an update to show.
-- Only the downloading state is drawn. Read the current updater for its other states (for example up to date, finished and ready to install, failed) and give each one the same card treatment, then record them here.
+- Only the downloading state is drawn. The updater today is a set of booleans plus free-text status strings in `SettingsViewModel`; it should become one state enum: Idle, Checking (manual), Up to date (manual), Available, Check failed (manual), Downloading, Paused, Verifying, Installing, Restarting, Finish manually, Cancelled, Failed. Every state uses the same `Surface` card (radius 14, padding 18, 44px tile, 14 / 700 title, 12.5 `Fg3` line, buttons right, 8px bar only while transferring). Idle and Up to date need no card.
+
+| State | Title / line | Buttons |
+|---|---|---|
+| Available | "AvaDM 3.2.0 is available" / "You have 3.1.0 · 32.6 MB" | **Update now** (.deb and unknown channel: **Open release page**) |
+| Downloading | as drawn; unknown total: "Downloading…" with an indeterminate bar | Pause, Cancel (danger) |
+| Paused | "Download paused" / "12.4 MB of 32.6 MB", bar in `Fg3` | Resume, Cancel |
+| Verifying | "Verifying download…" / "Checking the checksum", indeterminate | Cancel |
+| Installing | "Installing AvaDM 3.2.0…" / "AvaDM will restart in a moment", full bar | Cancel, disabled once the file swap starts |
+| Finish manually | "Finish updating" / the existing instruction text, success tile | Done |
+| Failed | danger tile, "Update failed" / the error (2 lines) | Try again, Dismiss |
+| Cancelled | back to Available, no message | |
+
+- Per channel: Windows, Linux portable and AppImage download, verify against `SHA256SUMS.txt`, swap files, then relaunch. macOS has no progress or pause (indeterminate bar, Cancel only). The .deb and unknown channels only open the release page.
+- A manual check failure is a `Bad` text line next to **Check now**, not a card.
+- The view model must add bytes text, speed, ETA and an error field (today only the percent is kept). Keep `InstallUpdateCommand`, `PauseUpdateCommand`, `ResumeUpdateCommand`, `CancelUpdateCommand`, `CheckForUpdatesCommand` and the `UpdateService.ApplyUpdateAsync` contract; the UI layer does not touch the single-instance lock or the relaunch handshake.
+- The notice is an **in-app toast**, not an OS notification. It is raised only by the silent startup check, is never auto-dismissed, and "Update now" goes to Settings and starts the download. The native tray item "Update available: X" stays. Generic info and error toasts ("AvaDM is already running.", file-open failures, download log messages) use the same style without the action button.
 - The update settings moved from General to About & updates so the whole update story lives on one page.
 
 ## 7. Theme system
@@ -317,6 +393,8 @@ Style tree **(proposed)**: `Themes/` holds one resource dictionary per theme wit
 | Setting row and section | see section 6 |
 | Theme card | 236 wide, 8 padding, 128px live preview, radius 16, `Accent` ring when selected |
 | Day chip (scheduler) | 56 x 40, radius 10, selected uses `Accent` fill |
+| Popover | `Menu` fill, radius 14, 320 wide for the speed popover, opens upward from the status bar and from the queue picker |
+| Queue list item (scheduler) | 52 high, radius 12, name plus schedule line, `Sel` when selected, "Default" badge on Main queue |
 | Icons | One stroke icon set, 24px grid, 1.8 stroke, rendered at 12–16px; keep to a single set |
 
 Implementation notes:
@@ -325,19 +403,47 @@ Implementation notes:
 - **List performance**: virtualize the list. Row heights are fixed on purpose.
 - **Long names**: middle truncation needs a custom text control (head with ellipsis, fixed tail). Do not use a single `TextTrimming` setting.
 
-## 9. Scope and staging
+## 9. Queues and the Scheduler
+
+The Scheduler is no longer deferred: the core has queues, recurrence, stop times, caps and when-finished actions; only the UI is missing. The `Scheduler` board is a separate window (980 x 640) with the `Bar` background on header and footer and `Panel` behind the queue list.
+
+### Queue model (from the core)
+
+- **Main queue** (`MainQueueId`): the default. Always enabled, no schedule, cannot be deleted or switched off. A download with no explicit queue goes there. Every download belongs to exactly one queue, in a per-queue order (Move up and Move down).
+- **Per-queue fields** (`QueueRecord`): name; enabled; repeat days (Mon–Sun flags, plus Weekdays, Weekends, Everyday); start time; optional stop time (overnight windows work); optional `MaxConcurrent` (null means no cap); when-finished action (Do nothing, Quit, Shut down, Sleep); sort order; and a run-once date, which makes it a one-time queue.
+- **Not per queue**: speed limit and download folder.
+- **Admission order**: a download starts only if the global cap has room, its queue is enabled and open, and the queue's own cap has room. Across queues the order is start-now requests, then queue list order, then position in the queue.
+- **Schedule behavior**: with no stop time, the queue opens at its start time on each repeat day and closes once it has nothing left. At the stop time, or when a queue is disabled, its running downloads go back to Queued (progress kept), except ones started with Start now.
+- **Deleting a queue**: Move to Main queue (default), Remove from list, or Remove and delete files.
+- **When-finished action**: the core only raises the `QueueFinished` event. The countdown ("Shutting down in 30 s, Cancel") and the OS action (quit, sleep, shut down) are host work and not built. Sleep is new compared with the earlier design.
+
+### Run-once queues (replaces the old Scheduled state and "Schedule for later")
+
+"Add to queue" with a run-once preset calls `ScheduleDownloadAsync`, which creates one queue per call, named `Scheduled: <file>`, with a date and a start time, and deletes it once the run has passed and nothing in it is unfinished. The old `Scheduled` state and `ScheduledStartAtUtc` column are retired (a schema migration turned old rows into Queued, and the queue table gained a date column).
+
+**Decision, design side:** run-once queues are **visible** in the Scheduler, in a "One-time" group under the named queues (row: file name, "Fri, Oct 2 · 01:00 · 1 download"). They share the same editor with the Runs control set to Once and a date field instead of day chips. Hiding them would make "Cancel schedule" and "why did this not start" impossible to answer from the UI. The owner can still choose to hide them.
+
+### Window layout
+
+- **Left list** (`Panel`): group *Queues* (Main queue with "Always on" and a Default badge, no switch; each user queue with an on/off switch), group *One-time*. "New queue" button at the bottom.
+- **Right editor**: Queue name; **Runs** segmented (Weekly / Once); day chips with Every day, Weekdays and Weekends shortcuts (Weekly) or a date field (Once); **Start at**; optional **Stop at** (switch plus time, hint "Running downloads go back to the queue at this time"); **Cap this queue at** (switch plus stepper, default 2, helper "The global limit of 10 still applies"); **When finished** segmented (Do nothing / Quit AvaDM / Sleep / Shut down); a **Next run** line. Changes apply immediately like the settings pages. Main queue shows only the cap and the when-finished action.
+- **Footer** (`Bar`): "Delete queue" (danger) on the left, "Done" on the right.
+
+### Timed starts while AvaDM is closed
+
+Timed starts only happen while the app runs. `StartScheduling()` runs at launch and every evaluation recomputes from the current clock. A recurring queue that is launched inside its window starts waiting downloads late (a start within the previous 24 hours counts as late); a window that fully passed while closed is skipped. A run-once queue whose start passed still runs, unless it has a stop time that has also passed: then it is closed, the download stays Queued until it is moved or removed, and the queue is not deleted while it holds an unfinished download (inferred from the code, untested). The loop wakes at least once a minute so clock jumps and sleep self-correct; the UI should call `EvaluateSchedulesAsync()` after a system resume.
+
+## 9a. Scope and staging
 
 Suggested order for Claude Code:
 
 1. Tokens, theme loading and the two built-in themes.
 2. Base control styles (section 8).
 3. Main window: top bar, list, selection mode, detail panel, status bar.
-4. Add download and Import downloads.
-5. Settings pages.
+4. Add download (with the queue picker) and Import downloads.
+5. Settings pages, then the Scheduler window.
 6. Drag-and-drop overlay.
 7. Glass effect with automatic solid fallback, theme import.
-
-**Scheduler (deferred).** The mockup shows a separate Scheduler window: queues on the left (each with an on/off switch), and on the right the queue name, days of the week (with Every day, Weekdays and Weekends shortcuts), start time, stop time, simultaneous downloads, an optional speed limit, and a when-finished action (do nothing, quit AvaDM, shut down), plus a "Next run" line. It needs real core support: queues with recurrence rules, a stop time, and a when-finished action. Until that exists, ship Add download without the "Add to queue" option and without the Scheduler window; the design stays here for later.
 
 ### Existing behavior to preserve
 
@@ -346,16 +452,16 @@ The redesign changes how things look, not what the app does. Before removing or 
 - The update flow in section 6.
 - The header context menu on the download list: Move left, Move right, Show columns.
 - The double-click action on finished downloads, minimize to tray or quit on close, start with the system, resume on startup, single-instance enforcement.
-- Import from clipboard and from a file, per-download connections and speed limit, retry and timeout settings.
+- Import from clipboard and from a file, per-download connections and speed limit, retry and timeout settings, the conflict panel in Add download, the Linux desktop shortcut (add and remove), the log folder shortcut, toasts for download log messages, the 1-second reconciliation poll, minimize to tray, `--minimized` autostart, and the single-instance lock ("AvaDM is already running" toast).
 - Anything else found in the code that these mockups do not show. Add each such item to this file with its place in the new design.
 
 ## 10. Copy and formatting
 
 - Sentence case. No exclamation marks. Actions that need more input end with an ellipsis ("Import theme…", "Manage queues…").
-- Status words: Running, Paused, Queued, Failed, Completed.
+- Status words: Running, Starting, Paused, Queued, Interrupted, Failed, Cancelled, Completed.
 - Dates: "Today, 22:59", "Yesterday, 20:19", then "Sep 24, 14:50". 24-hour time.
 - Sizes with one decimal ("365.5 MB"), speeds like "2.8 MB/s", remaining time like "1m 12s".
-- Destructive actions say what they do: "Remove" (from the list), "Delete files" (from disk).
+- Destructive actions say what they do: "Remove" (from the list), "Delete files" (from disk). Name the speed limits "Limit total speed" and "Limit this download".
 
 ## 11. Accessibility
 
@@ -364,118 +470,59 @@ The redesign changes how things look, not what the app does. Before removing or 
 - Icon-only buttons have accessible names. Status is always text as well as color. Switches expose on/off state; the segmented control exposes which item is selected.
 - Row icon buttons are 28 px on desktop; keep at least 4px between them.
 
-## 12. Open questions
+## 12. Open questions and decisions
 
-For Claude Code: settle these from the code, then update this file. Do not ask the owner.
+Decisions made by the owner (final):
 
-1. ~~Auto-retry failed downloads~~ **Answered in section 13.1.**
-2. ~~Updater states~~ **Answered in section 13.2.**
-3. ~~System notification or in-app?~~ **In-app toast** (section 13.2).
-4. ~~Missing settings and features~~ **Listed and placed in section 13.3.**
+1. Settings apply immediately, validated per field.
+2. Remove (keeps files) and Delete files (separate confirmation) are split.
+3. Storage > Repository path is read-only with an Open button.
+4. Finish time and connection count are persisted (schema v3), so Took, Average speed and Connections are real.
+5. The per-download speed limit is a cap inside the global one; the tighter wins (2026-09-30).
+6. One-time scheduling is a run-once queue, not a state. No per-queue speed limit.
+7. Upload speed is dropped.
 
 Decided by default; the owner can change these:
 
-5. Folder pickers use a folder icon inside the field everywhere (Add download, Import downloads and Settings > Downloads). There is no separate Browse button anywhere; the mockups now match.
-6. The Glass effect setting is new; it was added by the design.
-7. The status filter is single-select; multi-select is possible.
-8. Not designed yet: Type menu contents, filter empty states, empty list and first run, the Storage page, the Progress and Connections tabs, context menu on rows, tray menu, delete-files confirmation, the Scheduler.
-9. Shortcuts shown in the mockups (Ctrl K, Ctrl+Enter) are proposals.
+8. Folder pickers use a folder icon inside the field everywhere; there is no Browse button.
+9. The Glass effect setting is new, added by the design.
+10. The status filter is single-select.
+11. Run-once queues are visible in the Scheduler in a "One-time" group.
+12. Shortcuts shown in the mockups (Ctrl K, Ctrl+Enter) are proposals.
 
-## 13. Stage 0 audit addendum
+Still open or unverified (for Claude Code to check in the code and record here):
 
-Findings from reading the code (Stage 0, issue #38). Details and file:line references are in `docs/redesign-v2/audit/`. Items marked **(owner)** wait for an owner decision and are not final.
+13. *Checked 2026-10-01.* There is no status bar and no speed-limit chip in the UI yet (`StatusChip` is the per-row status pill). The total limit is only set from Settings > Downloads (`SpeedLimitEditor`), and `SettingsViewModel` calls `SetGlobalSpeedLimit` on Save, so it is not applied live. The Remove / Delete files split is **not built**: the single and bulk remove confirmations (`RemoveConfirmationViewModel`, `BulkRemoveConfirmationViewModel`) still have one "delete files" checkbox passed to `RemoveDownloadAsync(id, deleteFile)`.
+14. *Resolved.* The default is Dark: `App.axaml` sets `RequestedThemeVariant="Dark"`, and the stored `ThemeVariant` preference (`"Dark"` or `"Light"`) overrides it at startup. Only the two variants exist today; there are no theme files, Frost or Glass setting yet.
+15. What the "Pick date and time…" popover and the Cancel-schedule flow look like (not drawn).
+16. Not designed yet: Type menu contents, filter empty states, empty list and first run, the Progress and Connections tabs, the confirmation dialogs as boards, the when-finished countdown.
+17. Fairness between downloads under a total limit is not implemented; decide if it is wanted.
 
-### 13.1 Setting labels and units (answers Q1)
+## 13. Build gaps and conflicts with the code or Avalonia
 
-- **Automatically resume failed downloads**: plain count, default 10, 0 turns it off (range 0-100). After a download ends Failed, AvaDM resumes it automatically up to this many times in a row; a manual resume, cancel or remove resets the count. It is not per chunk. A resumable download continues from its `.avadm` footer; a non-resumable one restarts from byte 0. Helper text: "Times AvaDM automatically resumes a download that has failed. 0 turns it off."
-- **Retry attempts**: default 5 (0-20), retries of one failed chunk or whole-file attempt for connection errors, I/O errors, stalls and HTTP 408/429/5xx.
-- **Delay before retrying**: seconds before the *first* retry (default 1, decimals allowed, > 0); later retries back off exponentially with jitter. Label it "Delay before first retry".
-- **Give up after no data for**: seconds with zero bytes received (default 30, > 0). Reset on every byte; it is not a cap on total time.
-- **Connections per download**: default 5, range 1-64.
-- **Simultaneous downloads**: code default is **10** (range 1-100), not 1 as section 6 says. Use the real default.
-- **Limit speed**: stored as bytes/s (null = off), edited in MB/s with 1 MB = 1,048,576 bytes, min 0.1, max 10000.
-
-### 13.2 Update flow facts (answers Q2, Q3)
-
-- The notice is an **in-app toast** (not an OS notification), bottom right, created for the silent startup check only, never auto-dismissed. "Update now" navigates to Settings and starts the download, as section 6 describes. A native tray item "Update available: X" also exists and stays.
-- Updater states (today a set of booleans plus free-text phase strings, to become one state enum in the view model): Idle, Checking (manual), Up to date (manual), Available, Check failed (manual), Downloading, Paused, Verifying, Installing, Restarting, Finish manually (macOS dmg, .deb, unknown channel), Cancelled, Failed. macOS has no progress or pause; .deb and unknown channels only open the release page.
-- Card treatment, all on the same `Surface` card (radius 14, padding 18, 44px tile, 14 / 700 title, 12.5 `Fg3` line, buttons right, 8px bar only while transferring). Idle and Up to date need no card.
-
-| State | Title / line | Buttons |
-|---|---|---|
-| Available | "AvaDM 3.2.0 is available" / "You have 3.1.0 · 32.6 MB" | **Update now** (.deb, unknown: **Open release page**) |
-| Downloading | as drawn; unknown total: "Downloading…" with an indeterminate bar; macOS: indeterminate bar, Cancel only | Pause, Cancel (danger) |
-| Paused | "Download paused" / "12.4 MB of 32.6 MB", bar in `Fg3` | Resume, Cancel |
-| Verifying | "Verifying download…" / "Checking the checksum", indeterminate | Cancel |
-| Installing | "Installing AvaDM 3.2.0…" / "AvaDM will restart in a moment", full bar | Cancel, disabled once the file swap starts |
-| Finish manually | "Finish updating" / the existing instruction text, success tile | Done |
-| Failed | danger tile, "Update failed" / the error (2 lines) | Try again, Dismiss |
-| Cancelled | back to Available, no message | |
-
-- Manual check failure is a `Bad` text line next to **Check now**, not a card.
-- Update settings: only "Check for updates on launch" exists (default on); it becomes one switch row on About & updates.
-- The view model must add bytes text, speed, ETA and an error field (today only percent is kept). Keep `InstallUpdateCommand`, `PauseUpdateCommand`, `ResumeUpdateCommand`, `CancelUpdateCommand`, `CheckForUpdatesCommand` and the `UpdateService.ApplyUpdateAsync` contract; the UI layer does not touch the single-instance lock or relaunch handshake.
-- Toast: keep it in-app, restyled per section 6. Generic info and error toasts (already used for "AvaDM is already running.", file-open failures and non-error download log messages) use the same style without the action button.
-
-### 13.3 Existing features DESIGN.md does not show, and where they go
-
-| Existing feature | Proposed place |
-|---|---|
-| Search also matches the URL (250 ms debounce) | Keep in the new Search field |
-| Quick-add link box and the "+" button | Dropped by the design; replaced by Add download, the clipboard button and paste |
-| "Resume all interrupted downloads" button | Status-bar chip "N interrupted · Resume all", shown only when there are interrupted rows |
-| Delete key removes the selection | Keep |
-| Header context menu, column resize grips, persisted order/visibility/sort | Keep (widths still not persisted) |
-| Row statuses Interrupted, Scheduled, Cancelled | Add to the status table: Interrupted (`Warn`, line 2 "Not running in this session", action Resume); Scheduled (`Fg2`, line 2 "Starts Sep 24, 14:50", clock icon); Cancelled (`Fg3`) |
-| Resume on a Failed row acts as Retry | Keep |
-| Row context menu: Open file, Open containing folder, Copy download link, Move up/down in queue, Cancel schedule, Remove | Keep as a `Menu` with the same items; add "Speed limit…" |
-| Per-download speed limit flyout | Detail panel stat plus the row menu item "Speed limit…" |
-| Conflict panel in Add download (Resume / Overwrite / Rename & retry) | Inline warning block above the dialog footer |
-| Schedule for later (date and time picker, exists today) | **(owner)** see 13.6 |
-| Import buttons in the Add dialog | The header "Import list" menu (design) |
-| Remove confirmation with "Also delete the downloaded file" checkbox | **(owner)** see 13.6 |
-| Cancel confirmation ("Keep downloading" / "Cancel download") | Keep, restyled with the dialog shell |
-| Log folder and repository path | Storage page; repository path is not persisted today, see 13.5 |
-| Linux desktop shortcut: Add **and Remove** | General page, button toggles between the two |
-| Start with system (starts minimized to tray) | General, switch; description keeps the tray note |
-| GitHub logo link | About & updates, "Open GitHub" button |
-| Tray menu (Open AvaDM, update item, per-download Pause/Resume with live progress, Exit) | Native menu, unchanged |
-
-### 13.4 Things in the design that have no backing in the code
+Things in the design with no backing in the code yet:
 
 | Design item | Status |
 |---|---|
-| Status and Type filters with counts | New filter state and counts in the list view model; Type needs categories (today only the extension) |
+| Status and Type filters with counts | New filter state and counts in the list view model; Type needs categories (only the extension exists) |
 | Sort menu | Bind to the existing column sort; status order needs a custom comparer |
-| Upload speed in the status bar | No core support. **Dropped**; show download speed only (sum of running rows) |
-| "Speed limit: Off" chip | The global default limit exists in settings but there is no live global limiter; the chip opens that setting **(owner)** |
-| Detail panel: Average speed, Took, Connections for a finished download | Finish time and chunk count are not stored; needs core changes or those stats are hidden for finished downloads **(owner)** |
-| Start now on a queued row | No manager call yet (queued rows can be paused, cancelled, reordered) |
-| Probe line in Add download ("name · size · Supports resume"), free space hint | No public probe API and no free-space helper; new core/UI helpers |
-| Import preview host, size, "Link expired (404)" per link | Needs a per-link probe that does not exist |
-| Theme cards, Glass effect, Import theme | New (Stage 1 and 6) |
-| Drag-and-drop | Nothing exists (Stage 5) |
+| Probe line in Add download ("name · size · Supports resume"), free-space hint | No public probe API and no free-space helper |
+| Import preview host, size, "Link expired (404)" per link | Needs a per-link probe |
+| Queue and Scheduler UI, when-finished countdown and OS action | Core exists (queues, `QueueFinished` event); UI and host actions are not built |
+| Detail panel | Not built; stats exist in the core |
+| Status bar and total speed limit chip | Not built. The total limit is only editable in Settings and applies on Save, not live |
+| Separate Remove / Delete files actions | Not built. Remove confirmations still carry one "delete files" checkbox |
+| Theme cards, Glass effect, Import theme | New |
+| Drag-and-drop | Nothing exists |
 | Ctrl K, Esc, Enter / Ctrl+Enter, paste anywhere | All new |
+| Gauge icon on limited rows, "N interrupted · Resume all" chip | New, not drawn |
 
-### 13.5 Conflicts with the code or with Avalonia
+Conflicts:
 
-- **Settings apply immediately.** Today the Downloads fields are staged and saved by a Save button, with validation (directory required, delay and timeout > 0, concurrency >= 1) and, on save, a queue re-admit (`EnforceConcurrencyLimitAsync`, `AdmitQueuedDownloadsAsync`). Live apply must keep validation and the re-admit.
-- **Repository path is not persisted** (it locates the database, so it cannot live in it). The Storage field has no effect after a restart. Treat it as a read-only value with an "Open" button unless a bootstrap file is added **(owner)**.
-- **Backdrop blur does not exist in Avalonia.** `BlurEffect` blurs the element it is on, not what is behind it. Menus and toasts cannot blur the window behind them; they use the translucent `Menu` color. Real glass comes only from the OS (`TransparencyLevelHint`). Dialog and drop scrims blur the content layer beneath with `BlurEffect`, only while the overlay is open (cost on long lists).
-- **Window shadow** (`0 30 80`) only works in a fully transparent borderless window and Linux compositors often ignore it. Optional.
-- **Title bar as top bar.** Extending into the decorations works on Windows and macOS; on Linux it depends on the compositor (X11 window managers, Wayland client-side decorations), so custom caption buttons and a fallback to system decorations are needed. Interacts with the existing `--minimized` first-render workaround.
-- **Linux glass** is honoured only by some compositors; the automatic solid fallback and the Glass switch (hint `None`) are required, as section 3 says.
-- **Uppercase and letter-spacing:** Avalonia has no text-transform and `LetterSpacing` is in pixels (0.06em at 11px is about 0.66).
-- **Fixed 52px rows** need a row-layout rewrite (rows today are content height, with a nested items control of cells). User-resizable column widths are kept and are not in the design.
-- **Icons:** current icons are filled Material-style geometries; the design wants one 1.8-stroke outline set on a 24 grid. A new icon set is part of Stage 1. Missing: search, chevron, check, alert, link, copy, clock.
-- **Existing tokens and metrics** (Dark.axaml, Light.axaml, Metrics.axaml) do not match DESIGN.md (radii 4/6, sizes 20/15/13/11, spacing 4/8/12/20). They are replaced, not extended.
-- **Section 9 is wrong about scheduling.** The core already has a Scheduled state (one-shot date and time) and queue reordering. What it lacks is named queues, recurrence, stop time and when-finished actions. The deferred part is unchanged: no Scheduler window and no named "Add to queue".
-
-### 13.6 Owner decisions
-
-1. **Schedule for later / queues / Scheduler: undecided.** The owner wants to discuss queues and the scheduler first and may implement core changes before the UI. Until then the Add download dialog keeps today's "Schedule for later" behavior unchanged, and the Start segmented control is not built.
-2. **Remove and Delete files are split as in the design.** Remove takes the item out of the list and keeps the files, with no file-delete option. Delete files is a separate action with its own confirmation. (Replaces today's "Also delete the downloaded file" checkbox.)
-3. **Settings apply immediately**, validated per field: an invalid value is shown inline and not applied. The queue re-admit (`EnforceConcurrencyLimitAsync`, `AdmitQueuedDownloadsAsync`) runs when the concurrency setting changes.
-4. **Storage > Repository path is read-only** with an Open button.
-5. **Persist finish time and connection count** in core so the detail panel can show Took, Average speed and Connections for finished downloads. This is a core/database change made before or with Stage 2 (needs its own issue/PR).
-6. Still open: what the status-bar "Speed limit" chip does without a global live limiter.
+- **Backdrop blur does not exist in Avalonia.** See section 3, Spacing and shape. The mockups' blur is only an approximation.
+- **Title bar as top bar.** Extending into the decorations works on Windows and macOS; on Linux it depends on the compositor (X11 window managers, Wayland client-side decorations), so custom caption buttons and a fallback to system decorations are needed. It interacts with the existing `--minimized` first-render workaround.
+- **Linux glass** is honored only by some compositors; the automatic solid fallback and the Glass switch (hint `None`) are required.
+- **Fixed 52px rows** need a row-layout rewrite (rows today are content height with a nested items control of cells). User-resizable column widths are kept.
+- **Icons:** current icons are filled Material-style geometries; the design wants one 1.8-stroke outline set on a 24 grid. Missing: search, chevron, check, alert, link, copy, clock, gauge, retry.
+- **Existing tokens and metrics** (Dark.axaml, Light.axaml, Metrics.axaml) do not match this file (radii 4/6, sizes 20/15/13/11, spacing 4/8/12/20). They are replaced, not extended.
+- **UI state names the core does not have:** Interrupted is derived in the UI, Starting is Pending, and the status filter is a UI concept.

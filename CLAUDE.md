@@ -84,7 +84,6 @@ Use only the tokens, control styles and layout metrics it defines. Never hard-co
 spacing or corner radii in AXAML; reference resource keys. Check every UI change in both built-in themes
 and with the glass effect off. If DESIGN.md does not cover a case, extend it in the same commit.
 
-
 ## Console harness
 
 The console app uses Terminal.Gui 2.x rather than the old hand-rolled cursor-positioning panel. It displays aggregate and per-chunk progress, logs, and an interactive command field. Supported commands include:

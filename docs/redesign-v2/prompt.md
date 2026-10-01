@@ -1,34 +1,47 @@
-We're redesigning AvaDM's UI. Read DESIGN.md fully first, then dark-glass.theme.json and
-frost.theme.json. DESIGN.md is the source of truth for tokens, layout metrics, copy and behavior.
-The attached screenshots in design-files are only a visual reference; if they disagree with DESIGN.md on a number, DESIGN.md wins.
+We're starting the UI redesign. Stage 0 (audit) is done and DESIGN.md has been reconciled with the code.
 
-This is a reskin plus a few new UI pieces. The app's behavior must not change. Section 9 of
-DESIGN.md lists behavior that has to survive, including the update flow.
+Read first, in this order: CLAUDE.md, DESIGN.md (all of it), then the attached screenshots.
+The screenshots are Dark glass and Frost boards of the new design. They are a visual check only.
+If a screenshot and DESIGN.md disagree on a number, DESIGN.md wins. The mockups are browser
+approximations: Avalonia has no backdrop blur, so menus/toasts use the translucent Menu color
+(DESIGN.md section 3 and 13).
 
-Work in stages and stop after each one so I can review. Do NOT do everything in one pass.
+Scope: Stage 1 only (DESIGN.md section 9a, steps 1 and 2). Do not touch AvaDM.Core and do not
+redesign any screen yet.
 
-for this redesign, first specify your tasks and plans in the redesign-v2 directory to allow for continous development in multiple sessions and easy pickup in every session to not distrupt the flow. 
+1. Tokens and themes
+   - Replace Dark.axaml, Light.axaml and Metrics.axaml with one resource dictionary per built-in
+     theme (Dark glass, Frost) holding every token from section 3, using the values in
+     dark-glass.theme.json and frost.theme.json. Keys are the token names, used via DynamicResource.
+   - Add the spacing scale, radii, control heights and typography from section 3 as shared
+     resources (not theme-specific).
+   - Theme loading: parse a theme JSON into the same dynamic resources so switching is instant;
+     built-ins ship embedded. User theme import and the Glass switch are Stage 7. Do not build them,
+     but do not design yourself into a corner (solidFallback.Glass, variant -> RequestedThemeVariant).
+   - Keep the stored ThemeVariant preference working ("Dark"/"Light"). Dark stays the default.
+2. Fonts and icons
+   - Embed Figtree, fall back to system sans-serif. Check that FontFeatures="+tnum" works.
+   - One 1.8-stroke outline icon set on a 24 grid. Start with the icons the redesign needs
+     (DESIGN.md section 13 lists the missing ones: search, chevron, check, alert, link, copy, clock,
+     gauge, retry, plus the existing ones). Replace the old filled geometries as controls adopt them.
+3. Base control styles in Styles/ (one ControlTheme per row of the component table in section 8):
+   buttons (primary, secondary, danger, text), icon button, text field with trailing icon button,
+   dropdown trigger, menu, stepper, segmented control, switch, checkbox, progress bar, file tile,
+   popover, day chip. Every icon-only button gets AutomationProperties.Name.
+4. Proof, not screens: add a debug-only "Style gallery" window (hidden behind a DEBUG flag or a
+   --gallery argument) that shows every control in every state. Use it for the screenshots below.
+   Do not wire the new styles into the real views yet, except what is needed so nothing breaks.
 
-Stage 0, audit (no code changes):
-- Map the current views, styles, themes and resource dictionaries to the screens in DESIGN.md section 2.
-- List every existing setting, control, menu and feature that DESIGN.md does not show, and say where
-  you propose to put each one. Add them to DESIGN.md.
-- Answer the open questions in section 12 that the code can answer (updater states, how the update
-  notice is delivered, units, existing settings).
-- Tell me anything in DESIGN.md that conflicts with the code or with Avalonia's limits.
+Rules: no raw colors, sizes or radii in views; everything from Themes/ and Styles/. Follow
+DESIGN.md's component specs exactly (heights, radii, fonts). If a spec is missing or wrong,
+fix DESIGN.md in the same commit and say so.
 
-Stage 1, foundation:
-- Create the token resources in Themes/, with Dark glass and Frost loaded from the two JSON files
-  (#AARRGGBB order). Include the new Bar token and the per-theme Scrim.
-- Theme switching at runtime, with a fallback to Dark glass for any missing token.
-- Embed Figtree and check that tabular numbers work.
-- Base control styles in Styles/ from section 8.
-- Glass with TransparencyLevelHint and a fallback list, switching to the solid look when
-  ActualTransparencyLevel is None, plus the Glass effect setting.
-- Screenshot both themes, glass on and off, and show me.
-
-Then stop and wait for my go-ahead before Stage 2 (main window), and continue through the
-order in DESIGN.md section 9.
-
-Skip the Scheduler window and the "Add to queue" option, as section 9 says.
-Follow the UI work rules at the top of DESIGN.md, and keep CLAUDE.md as I updated it.
+Process:
+- Work on a branch. First reply with a short plan (files you'll add/remove, anything in DESIGN.md
+  that looks wrong or impossible in Avalonia). Then implement without waiting.
+- Verify with the Avalonia MCP screenshot tool: the gallery in Dark glass and Frost, glass on and
+  glass off, and compare against the attached boards (the AddDownload and SettingsDownloads controls).
+  Check Fg2/Fg3 contrast on both Glass and the solid fallback.
+- Build and run the existing tests. The app must still start and behave as before.
+- Stop at the end of Stage 1. Report: what's done, what differs from the mockups and why, and any
+  DESIGN.md changes. Do not start Stage 2.
