@@ -20,7 +20,7 @@ public sealed class ThemeManager
     private readonly Application _app;
     private readonly string? _userThemesDirectory;
     private readonly List<ThemeDefinition> _themes = [];
-    private bool _glassRequested = true;
+    private double _glassStrength = 1;
     private bool _osTransparency = true;
 
     public ThemeManager(Application app, string? userThemesDirectory)
@@ -37,15 +37,15 @@ public sealed class ThemeManager
     public string? UserThemesDirectory => _userThemesDirectory;
     public ThemeDefinition Current { get; private set; }
 
-    /// <summary>The user's Glass effect setting.</summary>
-    public bool GlassEnabled => _glassRequested;
+    /// <summary>The user's Glass effect setting: 0 = the theme's solid look, 1 = its full translucent Glass.</summary>
+    public double GlassStrength => _glassStrength;
 
     /// <summary>True when the window should draw the translucent Glass token (setting on and the OS
     /// actually provides transparency); false means the solid look.</summary>
     /// <summary>Whether the OS gives the window any transparency (<c>ActualTransparencyLevel</c> is not None).</summary>
     public bool OsTransparency => _osTransparency;
 
-    public bool IsGlassActive => _glassRequested && _osTransparency;
+    public bool IsGlassActive => _glassStrength > 0 && _osTransparency;
 
     public event Action? Changed;
 
@@ -104,14 +104,24 @@ public sealed class ThemeManager
 
     /// <summary>Glass effect setting plus what the OS reports (<c>false</c> when
     /// <c>ActualTransparencyLevel</c> came back as None).</summary>
-    public void SetGlass(bool enabled, bool osTransparency)
+    public void SetGlass(double strength, bool osTransparency)
     {
-        if (_glassRequested == enabled && _osTransparency == osTransparency)
+        strength = Math.Clamp(strength, 0, 1);
+        if (_glassStrength == strength && _osTransparency == osTransparency)
             return;
 
-        _glassRequested = enabled;
+        _glassStrength = strength;
         _osTransparency = osTransparency;
         Publish();
+    }
+
+    /// <summary>The window colour for a glass strength: the theme's solid colour at 0, its translucent
+    /// Glass at 1, a straight per-channel blend between. Never more transparent than the theme defines.</summary>
+    public static Color BlendGlass(Color glass, Color solid, double strength)
+    {
+        strength = Math.Clamp(strength, 0, 1);
+        byte Mix(byte from, byte to) => (byte)Math.Round(from + (to - from) * strength);
+        return Color.FromArgb(Mix(solid.A, glass.A), Mix(solid.R, glass.R), Mix(solid.G, glass.G), Mix(solid.B, glass.B));
     }
 
     private void Publish()
@@ -119,7 +129,7 @@ public sealed class ThemeManager
         var res = _app.Resources;
         foreach (var (token, color) in Current.Colors)
         {
-            var effective = token == "Glass" && !IsGlassActive ? Current.SolidGlass : color;
+            var effective = token == "Glass" ? BlendGlass(color, Current.SolidGlass, _osTransparency ? _glassStrength : 0) : color;
             res[token + "Color"] = effective;
             res[token] = new SolidColorBrush(effective);
         }

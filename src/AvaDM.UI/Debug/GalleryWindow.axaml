@@ -26,7 +26,8 @@
         <TextBlock Classes="pageTitle" Text="Style gallery" VerticalAlignment="Center" />
         <Button Name="DarkButton" Content="Dark glass" Classes="small" />
         <Button Name="FrostButton" Content="Frost" Classes="small" />
-        <ToggleSwitch Name="GlassSwitch" IsChecked="True" Content="Glass effect" />
+        <TextBlock Classes="fg3" Text="Glass" VerticalAlignment="Center" />
+        <Slider Name="GlassSlider" Width="{StaticResource WidthSlider}" Minimum="0" Maximum="100" Value="100" />
       </StackPanel>
 
       <TextBlock Classes="sectionHeading h" Text="BUTTONS" />

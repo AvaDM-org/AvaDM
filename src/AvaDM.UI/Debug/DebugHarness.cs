@@ -34,7 +34,7 @@ public static class DebugHarness
     public static void ApplyLook(ThemeManager themes, string[] args)
     {
         if (Arg(args, "--theme") is { } id && themes.Find(id) is { } t) themes.Apply(t);
-        if (args.Contains("--no-glass")) themes.SetGlass(false, osTransparency: true);
+        if (args.Contains("--no-glass")) themes.SetGlass(0, osTransparency: true);
     }
 
     public static void ApplySize(Window w, string[] args)

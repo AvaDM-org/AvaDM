@@ -96,4 +96,28 @@ public sealed class ThemeTests
 
         Assert.Empty(ContrastReport.WindowFailures(theme));
     }
+
+    [Theory]
+    [InlineData(0, 0xFF, 0x12, 0x16, 0x1E)]
+    [InlineData(1, 0x99, 0x10, 0x14, 0x1C)]
+    [InlineData(0.5, 0xCC, 0x11, 0x15, 0x1D)]
+    public void BlendGlass_InterpolatesFromSolidToGlass(double strength, byte a, byte r, byte g, byte b)
+    {
+        var glass = Color.FromArgb(0x99, 0x10, 0x14, 0x1C);
+        var solid = Color.FromArgb(0xFF, 0x12, 0x16, 0x1E);
+
+        var blended = ThemeManager.BlendGlass(glass, solid, strength);
+
+        Assert.Equal(Color.FromArgb(a, r, g, b), blended);
+    }
+
+    [Fact]
+    public void BlendGlass_ClampsOutOfRangeStrength()
+    {
+        var glass = Color.FromArgb(0x99, 0x10, 0x14, 0x1C);
+        var solid = Color.FromArgb(0xFF, 0x12, 0x16, 0x1E);
+
+        Assert.Equal(glass, ThemeManager.BlendGlass(glass, solid, 2));
+        Assert.Equal(solid, ThemeManager.BlendGlass(glass, solid, -1));
+    }
 }

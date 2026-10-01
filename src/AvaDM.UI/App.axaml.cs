@@ -206,6 +206,17 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
+    /// <summary>Stored glass strength as 0-1. Falls back to the legacy on/off pref (on = 1, off = 0), then to full glass.</summary>
+    private static double ReadGlassStrength(UiPreferencesRepository uiPreferences)
+    {
+        var strength = uiPreferences.GetValueAsync(UiPreferencesRepository.GlassStrengthKey).GetAwaiter().GetResult();
+        if (int.TryParse(strength, out var percent))
+            return Math.Clamp(percent, 0, 100) / 100.0;
+
+        var legacy = uiPreferences.GetValueAsync(UiPreferencesRepository.GlassEnabledKey).GetAwaiter().GetResult();
+        return !bool.TryParse(legacy, out var enabled) || enabled ? 1 : 0;
+    }
+
     /// <summary>Builds the <see cref="Theming.ThemeManager"/> and applies the theme the user last chose
     /// (Settings > Appearance), read synchronously before the window is created so there's no flash of
     /// the wrong theme. Falls back to Dark glass; an old stored <c>ThemeVariant</c> of "Light" maps to Frost.</summary>
@@ -222,8 +233,7 @@ public partial class App : Application
                 id = legacy == "Light" ? "frost" : ThemeManager.DefaultThemeId;
             }
 
-            var glass = uiPreferences.GetValueAsync(UiPreferencesRepository.GlassEnabledKey).GetAwaiter().GetResult();
-            manager.SetGlass(!bool.TryParse(glass, out var parsedGlass) || parsedGlass, osTransparency: true);
+            manager.SetGlass(ReadGlassStrength(uiPreferences), osTransparency: true);
             manager.Apply(manager.Find(id) ?? manager.Find(ThemeManager.DefaultThemeId)!);
         }
         catch

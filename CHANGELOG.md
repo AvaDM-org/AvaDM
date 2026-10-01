@@ -13,6 +13,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Added
 
+- The Glass effect setting is now a 0–100% slider instead of an on/off switch (#61), so the window can be
+  anything from solid to the theme's full glass. An existing on/off choice carries over as 100% or 0%.
+
 - Tooltips throughout the app (#60): column headers explain sorting, moving and resizing; file names,
   folders, links, hosts, status details and errors show their full value on hover; filters, the speed
   limit chip and the detail panel buttons say what they do. Long tips wrap instead of overflowing.

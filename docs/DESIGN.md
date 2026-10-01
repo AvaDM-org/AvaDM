@@ -133,7 +133,7 @@ Font: Figtree (open license). Embed it as an Avalonia resource, fall back to the
 
 - Window background is `Glass` with a blur behind it. In Avalonia set `TransparencyLevelHint` to acrylic/blur with a fallback list, then read `ActualTransparencyLevel`: if it comes back as none, switch to the solid look automatically.
 - Solid look: replace `Glass` with the theme's `solidFallback.Glass` value. The other translucent tokens sit on top of it and stay valid.
-- The user can turn glass off (Settings > Appearance > Glass effect). On Linux, blur depends on the compositor, so glass must never be required for the UI to be readable.
+- The user sets the strength with a slider (Settings > Appearance > Glass effect): the window colour is a per-channel blend from `solidFallback.Glass` (0%) to the theme's `Glass` (100%), so it is never more transparent than the theme defines and the Fg2/Fg3 contrast rule still holds. 0% is the solid look. An old on/off setting migrates to 100 / 0. On Linux, blur depends on the compositor, so glass must never be required for the UI to be readable.
 
 ## 4. Main window
 
@@ -327,7 +327,7 @@ A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surfac
 | Downloads | Give up after no data for | Stepper with "s", default 30, > 0. Resets on every byte received; it is not a cap on total time |
 | Downloads | Automatically resume failed downloads | Stepper, default 10, range 0–100, 0 turns it off. Description: "Times AvaDM automatically resumes a download that has failed. 0 turns it off." It is a plain count, not per chunk; a manual resume, cancel or remove resets it. A resumable download continues from its `.avadm` footer, a non-resumable one restarts from byte 0 |
 | Appearance | Theme | Theme cards plus "Import theme…" card |
-| Appearance | Glass effect | Switch |
+| Appearance | Glass effect | Slider, 0–100%, default 100, with the value shown to its right. 0 is the solid look, 100 is the theme's full `Glass`. Applies live |
 | Storage | Repository path | **Read-only** field plus "Open folder". It locates the database itself, so it cannot be saved in it |
 | Storage | Log folder | Read-only field plus "Open folder" |
 | About & updates | Update card | See "Update flow" |

@@ -118,7 +118,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _startWithSystem = AutoStartService.IsEnabled();
         _hasDesktopShortcut = DesktopShortcutService.IsCreated();
         _autoUpdateEnabled = autoUpdateEnabled;
-        _glassEnabled = themes.GlassEnabled;
+        _glassStrength = Math.Round(themes.GlassStrength * 100);
         _loading = false;
 
         _applyTimer = new DispatcherTimer { Interval = ApplyDelay };
@@ -383,8 +383,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     // ===== Appearance =====
 
+    /// <summary>Glass strength in percent, 0 (solid) to 100 (the theme's full glass).</summary>
     [ObservableProperty]
-    private bool _glassEnabled;
+    private double _glassStrength;
 
     public ObservableCollection<ThemeCardViewModel> ThemeCards { get; } = new();
 
@@ -439,11 +440,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    partial void OnGlassEnabledChanged(bool value)
+    partial void OnGlassStrengthChanged(double value)
     {
         if (_loading) return;
-        _themes.SetGlass(value, _themes.OsTransparency);
-        _ = SavePreferenceAsync(UiPreferencesRepository.GlassEnabledKey, value ? "true" : "false");
+        var percent = (int)Math.Round(Math.Clamp(value, 0, 100));
+        _themes.SetGlass(percent / 100.0, _themes.OsTransparency);
+        _ = SavePreferenceAsync(UiPreferencesRepository.GlassStrengthKey, percent.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     // ===== Storage =====

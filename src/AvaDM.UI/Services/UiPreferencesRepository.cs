@@ -15,7 +15,10 @@ public sealed class UiPreferencesRepository(string dbPath)
     public const string ThemeVariantKey = "ThemeVariant";
     /// <summary>Id of the selected theme (a built-in id or the id inside an imported theme file).</summary>
     public const string ThemeIdKey = "ThemeId";
+    /// <summary>Legacy on/off glass pref; still read once to migrate to <see cref="GlassStrengthKey"/>.</summary>
     public const string GlassEnabledKey = "GlassEnabled";
+    /// <summary>Glass strength, an integer 0-100 (percent).</summary>
+    public const string GlassStrengthKey = "GlassStrength";
     public const string CloseToTrayKey = "CloseToTray";
     public const string DoubleClickActionKey = "DoubleClickAction";
     public const string AutoUpdateEnabledKey = "AutoUpdateEnabled";

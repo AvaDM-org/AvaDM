@@ -60,7 +60,7 @@ public partial class MainWindow : Window
 
         // Tell the theme what the OS actually provides (no-op when unchanged).
         if (Application.Current is App { ThemeManager: { } themes })
-            themes.SetGlass(themes.GlassEnabled, !opaque);
+            themes.SetGlass(themes.GlassStrength, !opaque);
     }
 
     // ----- drag and drop: links, text with links, .txt / .metalink files; .json themes on Settings > Appearance -----

@@ -51,6 +51,8 @@
   <x:Double x:Key="WidthSwitch">38</x:Double>
   <x:Double x:Key="HeightSwitch">22</x:Double>
   <x:Double x:Key="SizeSwitchKnob">16</x:Double>
+  <x:Double x:Key="WidthSlider">180</x:Double>
+  <x:Double x:Key="HeightSliderTrack">6</x:Double>
 
   <!-- Typography. Figtree is embedded; the system sans-serif is the fallback. Static instances
        per weight (400/500/600/700) so weights render exactly; "+tnum" gives tabular figures. -->

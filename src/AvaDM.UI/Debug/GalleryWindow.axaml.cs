@@ -25,8 +25,8 @@ public partial class GalleryWindow : Window
         _themes = themes;
         this.FindControl<Button>("DarkButton")!.Click += (_, _) => Switch("dark-glass");
         this.FindControl<Button>("FrostButton")!.Click += (_, _) => Switch("frost");
-        this.FindControl<ToggleSwitch>("GlassSwitch")!.IsCheckedChanged += (_, e) =>
-            _themes.SetGlass(((ToggleSwitch)e.Source!).IsChecked == true, osTransparency: false);
+        this.FindControl<Slider>("GlassSlider")!.ValueChanged += (_, e) =>
+            _themes.SetGlass(e.NewValue / 100, osTransparency: false);
         BuildIcons();
         Rebuild();
         themes.Changed += Rebuild;

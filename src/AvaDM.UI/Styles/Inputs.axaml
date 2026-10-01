@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ctl="using:AvaDM.UI.Controls">
 
-  <!-- TextBox, CheckBox, ToggleSwitch, ProgressBar (docs/DESIGN.md section 8). All colours are
+  <!-- TextBox, CheckBox, ToggleSwitch, Slider, ProgressBar (docs/DESIGN.md section 8). All colours are
        DynamicResource tokens; sizes come from Themes/Metrics.axaml. -->
   <Styles.Resources>
 
@@ -210,6 +210,64 @@
       <Style Selector="^:checked /template/ Panel#PART_SwitchKnob">
         <Setter Property="Margin" Value="19,0,0,0" />
       </Style>
+      <Style Selector="^:focus-visible /template/ Border#PART_Focus">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+      </Style>
+    </ControlTheme>
+
+    <!-- Slider (horizontal): a 6px ProgressBar (Track behind, Accent fill) under a 16px white knob, the same
+         knob as the switch. The Track's two buttons are transparent hit areas so a click jumps the knob;
+         focus ring around the whole control. -->
+    <ControlTheme x:Key="{x:Type Slider}" TargetType="Slider">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="MinHeight" Value="{StaticResource HeightSwitch}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid Background="{TemplateBinding Background}" MinHeight="{StaticResource HeightSwitch}">
+            <Border Name="PART_Focus" Margin="-4,0" CornerRadius="13" BorderThickness="2"
+                    BorderBrush="{DynamicResource Accent}" IsVisible="False" IsHitTestVisible="False" />
+            <ProgressBar Margin="8,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                         Height="{StaticResource HeightSliderTrack}"
+                         Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                         Value="{TemplateBinding Value}" />
+            <Track Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                   Value="{TemplateBinding Value, Mode=TwoWay}" IsDirectionReversed="{TemplateBinding IsDirectionReversed}"
+                   Orientation="Horizontal" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                   Height="{StaticResource SizeSwitchKnob}">
+              <Track.DecreaseButton>
+                <RepeatButton Name="PART_DecreaseButton" Focusable="False">
+                  <RepeatButton.Template>
+                    <ControlTemplate>
+                      <Border Background="Transparent" />
+                    </ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.DecreaseButton>
+              <Track.IncreaseButton>
+                <RepeatButton Name="PART_IncreaseButton" Focusable="False">
+                  <RepeatButton.Template>
+                    <ControlTemplate>
+                      <Border Background="Transparent" />
+                    </ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.IncreaseButton>
+              <Thumb Name="thumb" Width="{StaticResource SizeSwitchKnob}" Height="{StaticResource SizeSwitchKnob}">
+                <Thumb.Template>
+                  <ControlTemplate>
+                    <Border CornerRadius="8" Background="White" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1" BoxShadow="0 1 3 0 #59000000" />
+                  </ControlTemplate>
+                </Thumb.Template>
+              </Thumb>
+            </Track>
+          </Grid>
+        </ControlTemplate>
+      </Setter>
       <Style Selector="^:focus-visible /template/ Border#PART_Focus">
         <Setter Property="IsVisible" Value="True" />
       </Style>

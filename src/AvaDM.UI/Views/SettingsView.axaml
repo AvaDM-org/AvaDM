@@ -310,10 +310,14 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
               <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
               <TextBlock Classes="rowName" Text="Glass effect" />
-              <TextBlock Classes="helper" Text="Lets the desktop show through a blurred window. It falls back to a solid look when your system can't blur." TextWrapping="Wrap" MaxWidth="440" />
+              <TextBlock Classes="helper" Text="How much the desktop shows through a blurred window. All the way left is solid. It also falls back to a solid look when your system can't blur." TextWrapping="Wrap" MaxWidth="440" />
               </StackPanel>
               <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                <ToggleSwitch IsChecked="{Binding GlassEnabled, Mode=TwoWay}" AutomationProperties.Name="Glass effect" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
+                  <Slider Width="{StaticResource WidthSlider}" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding GlassStrength, Mode=TwoWay}" AutomationProperties.Name="Glass effect" />
+                  <TextBlock Classes="fg2" Width="40" TextAlignment="Right" VerticalAlignment="Center"
+                             Text="{Binding GlassStrength, StringFormat={}{0:0}%}" />
+                </StackPanel>
               </ContentControl>
             </Grid>
           </Border>
