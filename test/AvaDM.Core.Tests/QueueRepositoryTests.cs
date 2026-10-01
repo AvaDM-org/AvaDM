@@ -1,0 +1,231 @@
+using AvaDM.Core;
+using Dapper;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace AvaDM.Core.Tests;
+
+public sealed class QueueRepositoryTests : IDisposable
+{
+    private readonly string _tempDirectory = Directory.CreateTempSubdirectory("avadm-queue-tests-").FullName;
+    private string DatabasePath => Path.Combine(_tempDirectory, "avadm.db");
+
+    [Fact]
+    public async Task Initialize_FreshDatabase_SeedsMainQueue()
+    {
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+
+        var queues = await repository.GetQueuesAsync();
+
+        var main = Assert.Single(queues);
+        Assert.Equal(QueueRecord.MainQueueId, main.Id);
+        Assert.True(main.IsDefault);
+        Assert.True(main.Enabled);
+        Assert.Equal(QueueDays.None, main.Days);
+        Assert.Null(main.StartTime);
+        Assert.Null(main.StopTime);
+        Assert.Equal(1, await UserVersionAsync());
+    }
+
+    [Fact]
+    public async Task Initialize_CalledTwice_KeepsSingleMainQueue()
+    {
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+        await repository.InitializeAsync();
+
+        Assert.Single(await repository.GetQueuesAsync());
+        Assert.Equal(1, await UserVersionAsync());
+    }
+
+    [Fact]
+    public async Task Initialize_LegacyDatabase_BackfillsMainQueueAndKeepsRowsAndWritesBackup()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        await CreateLegacyDatabaseAsync(firstId, secondId);
+
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+
+        var rows = await repository.GetAllAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.Equal(QueueRecord.MainQueueId, r.QueueId));
+        Assert.Equal("http://x/a", rows.Single(r => r.Id == firstId).Uri);
+        Assert.Equal(1, await UserVersionAsync());
+
+        var backup = Directory.GetFiles(_tempDirectory, "avadm.db.bak-v0*").Single();
+        using var connection = new SqliteConnection($"Data Source={backup}");
+        Assert.Equal(2, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Downloads"));
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM pragma_table_info('Downloads') WHERE name = 'QueueId'"));
+    }
+
+    [Fact]
+    public async Task Initialize_FreshDatabase_WritesNoBackup()
+    {
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+
+        Assert.Empty(Directory.GetFiles(_tempDirectory, "*.bak-*"));
+    }
+
+    [Fact]
+    public async Task InsertQueue_RoundTripsScheduleAndAppendsSortOrder()
+    {
+        var repository = await InitializedAsync();
+        var night = NewQueue("Night", QueueDays.Weekdays, new TimeOnly(1, 0), new TimeOnly(7, 30), maxConcurrent: 2, QueueFinishedAction.Shutdown);
+
+        await repository.InsertQueueAsync(night);
+        await repository.InsertQueueAsync(NewQueue("Other"));
+
+        var loaded = await repository.GetQueueByIdAsync(night.Id);
+        Assert.NotNull(loaded);
+        Assert.Equal("Night", loaded.Name);
+        Assert.Equal(QueueDays.Weekdays, loaded.Days);
+        Assert.Equal(new TimeOnly(1, 0), loaded.StartTime);
+        Assert.Equal(new TimeOnly(7, 30), loaded.StopTime);
+        Assert.Equal(2, loaded.MaxConcurrent);
+        Assert.Equal(QueueFinishedAction.Shutdown, loaded.WhenFinished);
+        Assert.False(loaded.IsDefault);
+
+        var all = await repository.GetQueuesAsync();
+        Assert.Equal(["Main queue", "Night", "Other"], all.Select(q => q.Name).ToArray());
+        Assert.True(all[1].SortOrder < all[2].SortOrder);
+    }
+
+    [Fact]
+    public async Task UpdateQueue_ChangesFieldsOfNonDefaultQueue()
+    {
+        var repository = await InitializedAsync();
+        var queue = NewQueue("Night", QueueDays.Weekends, new TimeOnly(2, 0), new TimeOnly(6, 0));
+        await repository.InsertQueueAsync(queue);
+
+        await repository.UpdateQueueAsync(queue with { Name = "Late", Enabled = false, Days = QueueDays.Everyday, MaxConcurrent = 4 });
+
+        var loaded = await repository.GetQueueByIdAsync(queue.Id);
+        Assert.NotNull(loaded);
+        Assert.Equal("Late", loaded.Name);
+        Assert.False(loaded.Enabled);
+        Assert.Equal(QueueDays.Everyday, loaded.Days);
+        Assert.Equal(4, loaded.MaxConcurrent);
+    }
+
+    [Fact]
+    public async Task UpdateQueue_MainQueue_KeepsItAlwaysOnWithoutSchedule()
+    {
+        var repository = await InitializedAsync();
+        var main = (await repository.GetQueueByIdAsync(QueueRecord.MainQueueId))!;
+
+        await repository.UpdateQueueAsync(main with
+        {
+            Name = "Everything",
+            Enabled = false,
+            Days = QueueDays.Weekends,
+            StartTime = new TimeOnly(1, 0),
+            StopTime = new TimeOnly(2, 0),
+            MaxConcurrent = 3,
+            WhenFinished = QueueFinishedAction.Sleep,
+        });
+
+        var loaded = (await repository.GetQueueByIdAsync(QueueRecord.MainQueueId))!;
+        Assert.Equal("Everything", loaded.Name);
+        Assert.True(loaded.Enabled);
+        Assert.Equal(QueueDays.None, loaded.Days);
+        Assert.Null(loaded.StartTime);
+        Assert.Null(loaded.StopTime);
+        Assert.Equal(3, loaded.MaxConcurrent);
+        Assert.Equal(QueueFinishedAction.Sleep, loaded.WhenFinished);
+        Assert.True(loaded.IsDefault);
+    }
+
+    [Fact]
+    public async Task DeleteQueue_MainQueue_IsRefused()
+    {
+        var repository = await InitializedAsync();
+
+        Assert.False(await repository.DeleteQueueAsync(QueueRecord.MainQueueId));
+        Assert.NotNull(await repository.GetQueueByIdAsync(QueueRecord.MainQueueId));
+    }
+
+    [Fact]
+    public async Task DeleteQueue_MovesItsDownloadsToMain()
+    {
+        var repository = await InitializedAsync();
+        var queue = NewQueue("Night");
+        await repository.InsertQueueAsync(queue);
+        var downloadId = Guid.NewGuid();
+        await repository.InsertAsync(downloadId, "http://x/a", Path.Combine(_tempDirectory, "a"), DownloadState.Queued, 0, queueId: queue.Id);
+        Assert.Equal(queue.Id, (await repository.GetByIdAsync(downloadId))!.QueueId);
+
+        Assert.True(await repository.DeleteQueueAsync(queue.Id));
+
+        Assert.Null(await repository.GetQueueByIdAsync(queue.Id));
+        Assert.Equal(QueueRecord.MainQueueId, (await repository.GetByIdAsync(downloadId))!.QueueId);
+    }
+
+    [Fact]
+    public async Task DeleteQueue_Unknown_ReturnsFalse()
+    {
+        var repository = await InitializedAsync();
+
+        Assert.False(await repository.DeleteQueueAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task Insert_WithoutQueue_GoesToMain()
+    {
+        var repository = await InitializedAsync();
+        var id = Guid.NewGuid();
+
+        var record = await repository.InsertAsync(id, "http://x/a", Path.Combine(_tempDirectory, "a"), DownloadState.Queued, 0);
+
+        Assert.Equal(QueueRecord.MainQueueId, record.QueueId);
+        Assert.Equal(QueueRecord.MainQueueId, (await repository.GetByIdAsync(id))!.QueueId);
+    }
+
+    private async Task<DownloadRepository> InitializedAsync()
+    {
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+        return repository;
+    }
+
+    private static QueueRecord NewQueue(
+        string name,
+        QueueDays days = QueueDays.None,
+        TimeOnly? start = null,
+        TimeOnly? stop = null,
+        int? maxConcurrent = null,
+        QueueFinishedAction whenFinished = QueueFinishedAction.DoNothing) =>
+        new(Guid.NewGuid(), name, true, false, days, start, stop, maxConcurrent, whenFinished, 0);
+
+    private async Task<int> UserVersionAsync()
+    {
+        using var connection = new SqliteConnection($"Data Source={DatabasePath}");
+        return await connection.ExecuteScalarAsync<int>("PRAGMA user_version");
+    }
+
+    // The schema as it was before queues existed (oldest columns only; the column migrations add the rest).
+    private async Task CreateLegacyDatabaseAsync(Guid firstId, Guid secondId)
+    {
+        using var connection = new SqliteConnection($"Data Source={DatabasePath}");
+        await connection.ExecuteAsync(
+            """
+            CREATE TABLE Downloads (
+                Id TEXT PRIMARY KEY, Uri TEXT NOT NULL, DestinationPath TEXT NOT NULL, State INTEGER NOT NULL,
+                TotalBytes INTEGER NOT NULL, BytesDownloaded INTEGER NOT NULL DEFAULT 0, CreatedAt TEXT NOT NULL,
+                LastModifiedAt TEXT, UNIQUE(Uri, DestinationPath));
+            INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, CreatedAt)
+            VALUES (@first, 'http://x/a', '/tmp/a', 3, 10, '2026-01-01T00:00:00.0000000Z'),
+                   (@second, 'http://x/b', '/tmp/b', 6, 20, '2026-01-02T00:00:00.0000000Z');
+            """,
+            new { first = firstId.ToString(), second = secondId.ToString() });
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_tempDirectory, recursive: true); } catch { /* best effort */ }
+    }
+}

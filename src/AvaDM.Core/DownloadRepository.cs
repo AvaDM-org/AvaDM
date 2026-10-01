@@ -22,7 +22,12 @@ public sealed record DownloadRecord(
     DateTime? LastModifiedAt,
     int QueueOrder,
     DateTime? ScheduledStartAtUtc,
-    long? SpeedLimitBytesPerSecond = null);
+    long? SpeedLimitBytesPerSecond = null,
+    Guid QueueId = default)
+{
+    /// <summary>The queue this download belongs to; a default-constructed value reads as the Main queue.</summary>
+    public Guid QueueId { get; init; } = QueueId == default ? QueueRecord.MainQueueId : QueueId;
+}
 
 public sealed record ConflictCheckResult(bool HasConflict, DownloadRecord? ExistingRecord);
 
@@ -45,9 +50,18 @@ public sealed class DownloadRepository(string dbPath)
         return connection;
     }
 
+    /// <summary>Schema version this build writes (<c>PRAGMA user_version</c>). Version 1 = queues.
+    /// The older per-column migrations stay idempotent and run every start; new schema steps
+    /// are gated on this number instead.</summary>
+    private const int CurrentSchemaVersion = 1;
+
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         using var connection = OpenConnection();
+        var schemaVersion = await connection.ExecuteScalarAsync<int>(new CommandDefinition("PRAGMA user_version", cancellationToken: ct));
+        if (schemaVersion < 1 && await TableExistsAsync(connection, "Downloads", ct))
+            await BackUpBeforeMigrationAsync(connection, schemaVersion, ct);
+
         var command = new CommandDefinition(
             """
             PRAGMA journal_mode=WAL;
@@ -69,7 +83,148 @@ public sealed class DownloadRepository(string dbPath)
         await MigrateQueueOrderColumnAsync(connection, ct);
         await MigrateScheduledStartAtUtcColumnAsync(connection, ct);
         await MigrateSpeedLimitColumnAsync(connection, ct);
+        await MigrateToQueuesAsync(connection, ct);
     }
+
+    private static async Task<bool> TableExistsAsync(SqliteConnection connection, string table, CancellationToken ct) =>
+        await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @table", new { table }, cancellationToken: ct)) > 0;
+
+    /// <summary>Writes a consistent copy of the database next to it (<c>&lt;db&gt;.bak-v&lt;old&gt;</c>)
+    /// before the first migration past <paramref name="fromVersion"/>, so a bad migration can't cost
+    /// a user their download history. <c>VACUUM INTO</c> is used rather than a file copy because the
+    /// database is in WAL mode. An existing backup is kept: it is the older, more useful one.</summary>
+    private async Task BackUpBeforeMigrationAsync(SqliteConnection connection, int fromVersion, CancellationToken ct)
+    {
+        var backupPath = $"{dbPath}.bak-v{fromVersion}";
+        if (File.Exists(backupPath))
+            return;
+        await connection.ExecuteAsync(new CommandDefinition("VACUUM INTO @path", new { path = backupPath }, cancellationToken: ct));
+    }
+
+    /// <summary>Schema version 1: the <c>Queues</c> table, the well-known Main queue, and
+    /// <c>Downloads.QueueId</c> (every existing row backfilled to Main). One transaction, so a
+    /// failure leaves the database at its previous version rather than half migrated.</summary>
+    private static async Task MigrateToQueuesAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        var schemaVersion = await connection.ExecuteScalarAsync<int>(new CommandDefinition("PRAGMA user_version", cancellationToken: ct));
+        if (schemaVersion >= 1)
+            return;
+
+        var main = QueueRecord.MainQueueId.ToString();
+        using var transaction = connection.BeginTransaction();
+        await connection.ExecuteAsync(new CommandDefinition(
+            $"""
+            CREATE TABLE IF NOT EXISTS Queues (
+                Id TEXT PRIMARY KEY,
+                Name TEXT NOT NULL,
+                Enabled INTEGER NOT NULL DEFAULT 1,
+                IsDefault INTEGER NOT NULL DEFAULT 0,
+                Days INTEGER NOT NULL DEFAULT 0,
+                StartTime TEXT,
+                StopTime TEXT,
+                MaxConcurrent INTEGER,
+                WhenFinished INTEGER NOT NULL DEFAULT 0,
+                SortOrder INTEGER NOT NULL DEFAULT 0
+            );
+
+            INSERT OR IGNORE INTO Queues (Id, Name, Enabled, IsDefault, Days, WhenFinished, SortOrder)
+            VALUES ('{main}', 'Main queue', 1, 1, 0, 0, 0);
+            """,
+            transaction: transaction, cancellationToken: ct));
+
+        var columns = await connection.QueryAsync<string>(
+            new CommandDefinition("SELECT name FROM pragma_table_info('Downloads')", transaction: transaction, cancellationToken: ct));
+        if (!columns.Contains("QueueId"))
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                $"ALTER TABLE Downloads ADD COLUMN QueueId TEXT NOT NULL DEFAULT '{main}'",
+                transaction: transaction, cancellationToken: ct));
+        }
+
+        // PRAGMA doesn't take parameters; the value is a compile-time constant.
+        await connection.ExecuteAsync(new CommandDefinition(
+            $"PRAGMA user_version = {CurrentSchemaVersion}", transaction: transaction, cancellationToken: ct));
+        transaction.Commit();
+    }
+
+    public async Task<IReadOnlyList<QueueRecord>> GetQueuesAsync()
+    {
+        using var connection = OpenConnection();
+        var rows = await connection.QueryAsync<QueueRow>("SELECT * FROM Queues ORDER BY SortOrder, Name");
+        return rows.Select(r => r.ToRecord()).ToList();
+    }
+
+    public async Task<QueueRecord?> GetQueueByIdAsync(Guid id)
+    {
+        using var connection = OpenConnection();
+        var row = await connection.QuerySingleOrDefaultAsync<QueueRow>("SELECT * FROM Queues WHERE Id = @id", new { id = id.ToString() });
+        return row?.ToRecord();
+    }
+
+    /// <summary>Adds a non-default queue at the end of the list (its <see cref="QueueRecord.SortOrder"/>
+    /// and <see cref="QueueRecord.IsDefault"/> are ignored and assigned here).</summary>
+    public async Task InsertQueueAsync(QueueRecord queue)
+    {
+        using var connection = OpenConnection();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO Queues (Id, Name, Enabled, IsDefault, Days, StartTime, StopTime, MaxConcurrent, WhenFinished, SortOrder)
+            VALUES (@Id, @Name, @Enabled, 0, @Days, @StartTime, @StopTime, @MaxConcurrent, @WhenFinished,
+                (SELECT COALESCE(MAX(SortOrder), 0) + 1 FROM Queues))
+            """,
+            QueueParameters(queue));
+    }
+
+    /// <summary>Saves every editable field of a queue. The default queue stays always-on with no
+    /// schedule whatever is passed in - only its name, concurrency and when-finished action change.</summary>
+    public async Task UpdateQueueAsync(QueueRecord queue)
+    {
+        using var connection = OpenConnection();
+        await connection.ExecuteAsync(
+            """
+            UPDATE Queues SET
+                Name = @Name,
+                Enabled = CASE WHEN IsDefault = 1 THEN 1 ELSE @Enabled END,
+                Days = CASE WHEN IsDefault = 1 THEN 0 ELSE @Days END,
+                StartTime = CASE WHEN IsDefault = 1 THEN NULL ELSE @StartTime END,
+                StopTime = CASE WHEN IsDefault = 1 THEN NULL ELSE @StopTime END,
+                MaxConcurrent = @MaxConcurrent,
+                WhenFinished = @WhenFinished
+            WHERE Id = @Id
+            """,
+            QueueParameters(queue));
+    }
+
+    /// <summary>Deletes a queue and moves its downloads to Main, atomically. Returns <c>false</c>
+    /// (changing nothing) for the default queue or an unknown id.</summary>
+    public async Task<bool> DeleteQueueAsync(Guid id)
+    {
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var deleted = await connection.ExecuteAsync(
+            "DELETE FROM Queues WHERE Id = @id AND IsDefault = 0", new { id = id.ToString() }, transaction);
+        if (deleted == 0)
+            return false;
+
+        await connection.ExecuteAsync(
+            "UPDATE Downloads SET QueueId = @main WHERE QueueId = @id",
+            new { id = id.ToString(), main = QueueRecord.MainQueueId.ToString() }, transaction);
+        transaction.Commit();
+        return true;
+    }
+
+    private static object QueueParameters(QueueRecord queue) => new
+    {
+        Id = queue.Id.ToString(),
+        queue.Name,
+        Enabled = queue.Enabled ? 1 : 0,
+        Days = (int)queue.Days,
+        StartTime = queue.StartTime?.ToString("HH:mm"),
+        StopTime = queue.StopTime?.ToString("HH:mm"),
+        queue.MaxConcurrent,
+        WhenFinished = (int)queue.WhenFinished,
+    };
 
     /// <summary>Adds the <c>SpeedLimitBytesPerSecond</c> column to a database created before
     /// per-download limits were persisted, following <see cref="MigrateScheduledStartAtUtcColumnAsync"/>'s
@@ -148,15 +303,16 @@ public sealed class DownloadRepository(string dbPath)
     /// <summary>Inserts a new row, assigning it the next <c>QueueOrder</c> (one past the current
     /// maximum) in the same statement as the insert itself - so two inserts on the same
     /// connection can never race each other into computing the same "next" value.</summary>
-    public async Task<DownloadRecord> InsertAsync(Guid id, string uri, string destinationPath, DownloadState state, long totalBytes, long? speedLimitBytesPerSecond = null)
+    public async Task<DownloadRecord> InsertAsync(Guid id, string uri, string destinationPath, DownloadState state, long totalBytes, long? speedLimitBytesPerSecond = null, Guid? queueId = null)
     {
         var createdAt = DateTime.UtcNow;
+        var owningQueue = queueId ?? QueueRecord.MainQueueId;
         using var connection = OpenConnection();
         var queueOrder = await connection.QuerySingleAsync<int>(
             """
-            INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder, SpeedLimitBytesPerSecond)
+            INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder, SpeedLimitBytesPerSecond, QueueId)
             VALUES (@Id, @Uri, @DestinationPath, @State, @TotalBytes, 0, @CreatedAt, NULL,
-                (SELECT COALESCE(MAX(QueueOrder), 0) + 1 FROM Downloads), @SpeedLimit)
+                (SELECT COALESCE(MAX(QueueOrder), 0) + 1 FROM Downloads), @SpeedLimit, @QueueId)
             RETURNING QueueOrder
             """,
             new
@@ -168,9 +324,10 @@ public sealed class DownloadRepository(string dbPath)
                 TotalBytes = totalBytes,
                 CreatedAt = createdAt.ToString("O"),
                 SpeedLimit = speedLimitBytesPerSecond,
+                QueueId = owningQueue.ToString(),
             });
 
-        return new DownloadRecord(id, uri, destinationPath, state, totalBytes, 0, createdAt, null, queueOrder, null, speedLimitBytesPerSecond);
+        return new DownloadRecord(id, uri, destinationPath, state, totalBytes, 0, createdAt, null, queueOrder, null, speedLimitBytesPerSecond, owningQueue);
     }
 
     /// <summary>Inserts a new <see cref="DownloadState.Scheduled"/> row. Unlike
@@ -374,6 +531,7 @@ public sealed class DownloadRepository(string dbPath)
         public int QueueOrder { get; init; }
         public string? ScheduledStartAtUtc { get; init; }
         public long? SpeedLimitBytesPerSecond { get; init; }
+        public string QueueId { get; init; } = "";
 
         public DownloadRecord ToRecord() => new(
             Guid.Parse(Id),
@@ -386,6 +544,33 @@ public sealed class DownloadRepository(string dbPath)
             LastModifiedAt is null ? null : DateTime.Parse(LastModifiedAt).ToUniversalTime(),
             QueueOrder,
             ScheduledStartAtUtc is null ? null : DateTime.Parse(ScheduledStartAtUtc).ToUniversalTime(),
-            SpeedLimitBytesPerSecond);
+            SpeedLimitBytesPerSecond,
+            Guid.Parse(QueueId));
+    }
+
+    private sealed class QueueRow
+    {
+        public string Id { get; init; } = "";
+        public string Name { get; init; } = "";
+        public int Enabled { get; init; }
+        public int IsDefault { get; init; }
+        public int Days { get; init; }
+        public string? StartTime { get; init; }
+        public string? StopTime { get; init; }
+        public int? MaxConcurrent { get; init; }
+        public int WhenFinished { get; init; }
+        public int SortOrder { get; init; }
+
+        public QueueRecord ToRecord() => new(
+            Guid.Parse(Id),
+            Name,
+            Enabled != 0,
+            IsDefault != 0,
+            (QueueDays)Days,
+            StartTime is null ? null : TimeOnly.ParseExact(StartTime, "HH:mm"),
+            StopTime is null ? null : TimeOnly.ParseExact(StopTime, "HH:mm"),
+            MaxConcurrent,
+            (QueueFinishedAction)WhenFinished,
+            SortOrder);
     }
 }

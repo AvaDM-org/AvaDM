@@ -21,6 +21,11 @@ fail fast if its version has no section here**. Add the entry before pushing the
   scheduled, resumed, or the app restarting. Queued and scheduled rows can have their limit edited
   from the Speed column too.
 
+- The download database now has named queues under the hood: a `Queues` table with a built-in
+  "Main queue", and every download belongs to a queue. Existing downloads all move to Main, and a
+  backup of the database (`avadm.db.bak-v0`) is written next to it before the upgrade. Nothing
+  changes in how downloads behave yet; this is groundwork for scheduled queues (#44).
+
 ### Changed
 
 - Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a
