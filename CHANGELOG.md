@@ -49,6 +49,13 @@ fail fast if its version has no section here**. Add the entry before pushing the
   downloads don't hold it back, and a failed one waits for its automatic retries. Core only: the
   action itself arrives with the Scheduler screen (#44).
 
+- A download scheduled for later now waits in its own one-time queue instead of a special state:
+  the queue starts it at that date and time and is removed again once its run is over and
+  nothing in it is unfinished. Downloads scheduled by an earlier version are converted
+  automatically (the database is backed up as `avadm.db.bak-v1` first). Until the Scheduler
+  screen arrives such a download shows as plain "Queued", and the "Cancel schedule" menu item is
+  gone: use Remove instead (#44).
+
 ### Changed
 
 - Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a
