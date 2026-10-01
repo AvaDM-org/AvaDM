@@ -16,12 +16,15 @@ namespace AvaDM.UI.Controls;
 public class DialogShell : ContentControl
 {
     public static readonly StyledProperty<string?> TitleProperty = AvaloniaProperty.Register<DialogShell, string?>(nameof(Title));
+    public static readonly StyledProperty<object?> HeaderExtraProperty = AvaloniaProperty.Register<DialogShell, object?>(nameof(HeaderExtra));
     public static readonly StyledProperty<string?> HintProperty = AvaloniaProperty.Register<DialogShell, string?>(nameof(Hint));
     public static readonly StyledProperty<object?> FooterProperty = AvaloniaProperty.Register<DialogShell, object?>(nameof(Footer));
     public static readonly StyledProperty<ICommand?> CloseCommandProperty = AvaloniaProperty.Register<DialogShell, ICommand?>(nameof(CloseCommand));
     public static readonly StyledProperty<ICommand?> ConfirmCommandProperty = AvaloniaProperty.Register<DialogShell, ICommand?>(nameof(ConfirmCommand));
 
     public string? Title { get => GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
+    /// <summary>Content between the title and the close button (the Add download "Import list" menu).</summary>
+    public object? HeaderExtra { get => GetValue(HeaderExtraProperty); set => SetValue(HeaderExtraProperty, value); }
     public string? Hint { get => GetValue(HintProperty); set => SetValue(HintProperty, value); }
     public object? Footer { get => GetValue(FooterProperty); set => SetValue(FooterProperty, value); }
     public ICommand? CloseCommand { get => GetValue(CloseCommandProperty); set => SetValue(CloseCommandProperty, value); }

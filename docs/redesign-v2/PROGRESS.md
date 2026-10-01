@@ -15,7 +15,7 @@ A fresh session continues from this file + DESIGN.md alone.
 - [x] 1. Foundation (tokens, theme loader, Figtree, icons, ControlThemes, `--gallery`)
 - [x] 2. Main window
 - [x] 3. Detail panel + confirmations
-- [ ] 4. Add download + Import downloads
+- [x] 4. Add download + Import downloads
 - [ ] 5. Scheduler window
 - [ ] 6. Settings
 - [ ] 7. Drag and drop, Glass switch, theme cards, Import theme
@@ -49,5 +49,10 @@ single-instance lock. Tests: `dotnet run --project test/AvaDM.UI.Tests` (MTP run
 
 - Step 3: `DialogShell` control (Controls/DialogShell.cs) is the shared dialog shell: title + close, body, footer with hint and buttons; Esc closes, Enter / Ctrl+Enter confirms. Confirmations: `CancelConfirmationView`, `RemoveConfirmationView` (Remove keeps files; Delete files is its own danger dialog; names listed when several).
 - Step 3: detail panel (`DownloadDetailView`): General / Progress / Connections for one download, "Selection" summary for several; Took / Average speed / Connections come from the persisted record. Per-connection bars use `SegmentedProgressBar` (rewritten: one rounded bar per connection, 3px gaps).
+
+- Step 4: `LinkProbe` (HEAD, then a one-byte ranged GET) and `DiskSpace` are the probe + free-space helpers; the probe line states are Checking / Ok / Warn (can't resume) / Error (incl. not enough free space). Import downloads probes every link (4 at a time): unusable links (any HTTP status answer) are unticked, disabled and marked in Bad ("Link expired (404)"); network failures just leave the link as is. Probes live in the UI project; the core is untouched.
+- Step 4: queue picker = `Button.dropdown` + flyout with two pages (queues / Run once presets, then "Pick date and time…" swaps to a calendar page in the same flyout). Run once presets and picked times go through `ScheduleDownloadAsync`; a named queue through `AddDownloadAsync(..., queueId)`. The stock Avalonia `Calendar` could not be themed from the tokens, so `MonthCalendar` (own control, Monday-first) is used with Steppers for the time.
+- Step 4: with a flyout open over the dialog the Menu colour is translucent, so every menu/popover template now has an opaque `SolidGlass` layer under it (no backdrop blur in Avalonia means rows would otherwise show through).
+- "Manage queues…" calls `DownloadListViewModel.OpenScheduler` (wired in step 5).
 
 ## Open issues

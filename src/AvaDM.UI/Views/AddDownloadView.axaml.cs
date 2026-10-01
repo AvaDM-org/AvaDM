@@ -6,6 +6,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using AvaDM.UI.ViewModels;
+using AvaDM.UI.Services;
 
 namespace AvaDM.UI.Views;
 
@@ -35,6 +36,35 @@ public partial class AddDownloadView : UserControl
         if (folder?.TryGetLocalPath() is { } localPath)
             viewModel.SaveDirectory = localPath;
     }
+
+    private async void OnPasteLinkClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not AddDownloadViewModel viewModel)
+            return;
+
+        try
+        {
+            var text = await (TopLevel.GetTopLevel(this)?.Clipboard?.TryGetTextAsync() ?? System.Threading.Tasks.Task.FromResult<string?>(null));
+            if (BulkImportParser.Parse(text).FirstOrDefault() is { } uri)
+                viewModel.Url = uri.AbsoluteUri;
+            else if (!string.IsNullOrWhiteSpace(text))
+                viewModel.Url = text.Trim();
+        }
+        catch
+        {
+            // Clipboard unavailable.
+        }
+    }
+
+    /// <summary>The queue picker flyout starts on its list page.</summary>
+    private void OnPickerOpened(object? sender, EventArgs e)
+    {
+        if (DataContext is AddDownloadViewModel viewModel)
+            viewModel.IsPickingDate = false;
+    }
+
+    /// <summary>A queue, preset or picked time was chosen: close the picker flyout.</summary>
+    private void OnPickerChoiceClick(object? sender, RoutedEventArgs e) => PickerButton.Flyout?.Hide();
 
     private async void OnImportClipboardClick(object? sender, RoutedEventArgs e)
     {

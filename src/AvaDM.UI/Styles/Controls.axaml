@@ -178,10 +178,14 @@
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
-                  Padding="{TemplateBinding Padding}" BoxShadow="{DynamicResource ShadowMenu}">
+          <!-- An opaque layer under the translucent Menu colour, so what is behind a menu or popover (list
+               text, the dialog under the queue picker) doesn't show through: Avalonia has no backdrop blur. -->
+          <Border Background="{DynamicResource SolidGlass}" CornerRadius="{TemplateBinding CornerRadius}" BoxShadow="{DynamicResource ShadowMenu}">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                    Padding="{TemplateBinding Padding}">
             <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+            </Border>
           </Border>
         </ControlTemplate>
       </Setter>
@@ -199,10 +203,14 @@
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
-                  Padding="{TemplateBinding Padding}" BoxShadow="{DynamicResource ShadowMenu}">
+          <!-- An opaque layer under the translucent Menu colour, so what is behind a menu or popover (list
+               text, the dialog under the queue picker) doesn't show through: Avalonia has no backdrop blur. -->
+          <Border Background="{DynamicResource SolidGlass}" CornerRadius="{TemplateBinding CornerRadius}" BoxShadow="{DynamicResource ShadowMenu}">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                    Padding="{TemplateBinding Padding}">
             <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+            </Border>
           </Border>
         </ControlTemplate>
       </Setter>
@@ -221,11 +229,15 @@
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
-                  Padding="{TemplateBinding Padding}" BoxShadow="{DynamicResource ShadowMenu}">
+          <!-- An opaque layer under the translucent Menu colour, so what is behind a menu or popover (list
+               text, the dialog under the queue picker) doesn't show through: Avalonia has no backdrop blur. -->
+          <Border Background="{DynamicResource SolidGlass}" CornerRadius="{TemplateBinding CornerRadius}" BoxShadow="{DynamicResource ShadowMenu}">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                    Padding="{TemplateBinding Padding}">
             <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
                               ContentTemplate="{TemplateBinding ContentTemplate}" />
+            </Border>
           </Border>
         </ControlTemplate>
       </Setter>
@@ -240,9 +252,10 @@
         <ControlTemplate>
           <Border Classes="dialog" ClipToBounds="True">
             <Grid RowDefinitions="Auto,*,Auto">
-              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,20,16,0">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="24,20,16,0">
                 <TextBlock Classes="dialogTitle" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <Button Grid.Column="1" Classes="iconSm ghost" Command="{TemplateBinding CloseCommand}"
+                <ContentPresenter Grid.Column="1" Content="{TemplateBinding HeaderExtra}" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="iconSm ghost" Command="{TemplateBinding CloseCommand}"
                         AutomationProperties.Name="Close" ToolTip.Tip="Close (Esc)">
                   <ctl:Icon Data="{StaticResource IconClose}" Size="14" />
                 </Button>

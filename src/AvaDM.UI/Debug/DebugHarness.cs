@@ -51,7 +51,7 @@ public static class DebugHarness
     /// layer under its button, because a real popup is a separate surface that a window render doesn't include.</summary>
     public static void ShowFlyoutInline(Window window, string name)
     {
-        var buttonName = name switch { "status" => "StatusButton", "type" => "TypeButton", "sort" => "SortButton", "limit" => "LimitChip", _ => null };
+        var buttonName = name switch { "status" => "StatusButton", "type" => "TypeButton", "sort" => "SortButton", "limit" => "LimitChip", "picker" => "PickerButton", _ => null };
         if (buttonName is null) return;
         var button = window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == buttonName);
         if (button?.Flyout is not Flyout { Content: Control content } flyout) return;
@@ -101,7 +101,19 @@ public static class DebugHarness
         {
             var list = vm.DownloadListViewModel;
             if (int.TryParse(Arg(args, "--tab"), out var tab)) list.SetDetailTabCommand.Execute(tab.ToString());
-            if (Arg(args, "--dialog") is { } dialog && list.SelectedDownloads.FirstOrDefault() is { } row)
+            if (Arg(args, "--dialog") is "add" or "import")
+            {
+                if (Arg(args, "--dialog") == "add") list.AddDownloadCommand.Execute(null);
+                else list.AddFromText(string.Join('\n', SampleLinks()));
+                if (list.ActiveAddDownload is { } add)
+                {
+                    add.Url = SampleLinks()[0];
+                    if (Arg(args, "--startmode") is { } sm && int.TryParse(sm, out var smi)) add.StartModeIndex = smi;
+                    if (args.Contains("--advanced")) add.IsAdvancedExpanded = true;
+                    if (args.Contains("--pickdate")) add.IsPickingDate = true;
+                }
+            }
+            else if (Arg(args, "--dialog") is { } dialog && list.SelectedDownloads.FirstOrDefault() is { } row)
             {
                 switch (dialog)
                 {
@@ -109,6 +121,7 @@ public static class DebugHarness
                     case "remove": row.RemoveCommand.Execute(null); break;
                     case "delete": row.DeleteFilesCommand.Execute(null); break;
                     case "add": list.AddDownloadCommand.Execute(null); break;
+                    case "import": list.AddFromText(string.Join('\n', SampleLinks())); break;
                 }
             }
         }, TimeSpan.FromMilliseconds(1000));
@@ -117,6 +130,19 @@ public static class DebugHarness
         {
             if (Arg(args, "--show") is { } show) ShowFlyoutInline(window, show);
         }, TimeSpan.FromMilliseconds(1100));
+    }
+
+    private static string[] SampleLinks()
+    {
+        var b = $"http://127.0.0.1:{DemoData.Port}";
+        return
+        [
+            $"{b}/blender-5.2.2-linux-x64.tar.xz",
+            $"{b}/fedora-44-workstation-live.iso",
+            $"{b}/Udemy_Blender_Environment_Artist_Create_Realistic_Worlds_5.1.part2.rar",
+            $"{b}/expired/old-installer-2019.exe",
+            $"{b}/debian-13.1.0-amd64-netinst.iso",
+        ];
     }
 
     /// <summary>With --shot: after <c>--delay</c> ms (default 1500) saves the window and shuts down.</summary>

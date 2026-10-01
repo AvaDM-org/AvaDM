@@ -95,6 +95,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
     private readonly DownloadManager _downloadManager;
     private readonly DownloadSettings _settings;
     private readonly UiPreferencesRepository _uiPreferences;
+    private readonly LinkProbe _probe;
     private readonly Action _navigateToSettings;
     private readonly Func<DownloadDoubleClickAction> _getDoubleClickAction;
     private readonly Action<string> _showToast;
@@ -524,6 +525,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
         DownloadManager downloadManager,
         DownloadSettings settings,
         UiPreferencesRepository uiPreferences,
+        LinkProbe probe,
         Action navigateToSettings,
         Func<DownloadDoubleClickAction> getDoubleClickAction,
         Action<string> showToast)
@@ -531,6 +533,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
         _downloadManager = downloadManager;
         _settings = settings;
         _uiPreferences = uiPreferences;
+        _probe = probe;
         _navigateToSettings = navigateToSettings;
         _getDoubleClickAction = getDoubleClickAction;
         _showToast = showToast;
@@ -755,7 +758,8 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
         if (ActiveAddDownload is not null)
             return;
 
-        ActiveAddDownload = new AddDownloadViewModel(_downloadManager, _settings, OnAddDownloadSubmitted, OnAddDownloadCancelled, OnImportRequested)
+        ActiveAddDownload = new AddDownloadViewModel(
+            _downloadManager, _settings, _probe, OnAddDownloadSubmitted, OnAddDownloadCancelled, OnImportRequested, ManageQueues)
         {
             Url = url ?? string.Empty,
         };
@@ -775,8 +779,13 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
         if (links.Count == 1)
             OpenAdd(links[0].AbsoluteUri);
         else
-            OnImportRequested(links, null);
+            OnImportRequested(links, null, "clipboard");
     }
+
+    /// <summary>"Manage queues…" in the queue picker: opens the Scheduler window (set up by the host).</summary>
+    public Action? OpenScheduler { get; set; }
+
+    private void ManageQueues() => OpenScheduler?.Invoke();
 
     private void OnAddDownloadSubmitted(DownloadRecord record, DownloadHandle? handle)
     {
@@ -787,12 +796,14 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
     private void OnAddDownloadCancelled() => ActiveAddDownload = null;
 
     /// <summary>The import buttons found links: swap the Add dialog for the bulk-import dialog.</summary>
-    private void OnImportRequested(IReadOnlyList<Uri> links, string? saveDirectory)
+    private void OnImportRequested(IReadOnlyList<Uri> links, string? saveDirectory, string sourceName)
     {
         ActiveAddDownload = null;
         ActiveBulkImport = new BulkImportViewModel(
             _downloadManager,
+            _probe,
             links,
+            sourceName,
             saveDirectory ?? _settings.DefaultDownloadDirectory,
             (record, handle) => AddOrUpdateRow(record, handle),
             () => ActiveBulkImport = null);

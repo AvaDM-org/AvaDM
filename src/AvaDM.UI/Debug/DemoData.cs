@@ -12,6 +12,9 @@ namespace AvaDM.UI.Debug;
 /// </summary>
 public static class DemoData
 {
+    /// <summary>Port of the local throttled server once started (0 before).</summary>
+    public static int Port { get; private set; }
+
     private const long FileSize = 400L * 1024 * 1024;
 
     public static async Task SeedAsync(DownloadSettings settings)
@@ -62,6 +65,7 @@ public static class DemoData
     public static async Task StartLiveDownloadsAsync(DownloadManager manager, DownloadSettings settings)
     {
         var port = StartServer();
+        Port = port;
         var dir = Path.Combine(Path.GetTempPath(), "avadm-demo-downloads");
         Directory.CreateDirectory(dir);
 
@@ -106,6 +110,13 @@ public static class DemoData
         try
         {
             var response = ctx.Response;
+            if (ctx.Request.Url!.AbsolutePath.Contains("expired"))
+            {
+                response.StatusCode = 404;
+                response.Close();
+                return;
+            }
+
             response.AddHeader("Accept-Ranges", "bytes");
             long start = 0, end = FileSize - 1;
             if (ctx.Request.Headers["Range"] is { } range && range.StartsWith("bytes="))

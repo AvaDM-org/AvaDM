@@ -103,7 +103,7 @@ public partial class App : Application
 
             var mainWindowViewModel = new MainWindowViewModel(
                 downloadManager, settings, uiPreferences, closeToTray, doubleClickAction,
-                autoUpdateEnabled, autoResumeDownloadsOnStartup, updateService, () => desktop.Shutdown());
+                autoUpdateEnabled, autoResumeDownloadsOnStartup, updateService, new LinkProbe(_httpClient), () => desktop.Shutdown());
             var window = new MainWindow { DataContext = mainWindowViewModel };
 #if DEBUG
             if (AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []))

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using AvaDM.Core;
+using AvaDM.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -13,8 +14,17 @@ public sealed partial class BulkImportItemViewModel : ObservableObject
 
     public string Url => Uri.AbsoluteUri;
 
+    /// <summary>The name the file will get, shown middle-truncated.</summary>
+    public string FileName { get; }
+
+    public string Host => Uri.Host;
+
     [ObservableProperty]
     private bool _isSelected = true;
+
+    /// <summary>False for a link the probe found unusable: unticked, disabled and marked in Bad.</summary>
+    [ObservableProperty]
+    private bool _isAvailable = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -22,7 +32,15 @@ public sealed partial class BulkImportItemViewModel : ObservableObject
 
     public bool HasError => !string.IsNullOrEmpty(Error);
 
-    public BulkImportItemViewModel(Uri uri) => Uri = uri;
+    /// <summary>"365.5 MB" once probed, "Checking…" while it runs.</summary>
+    [ObservableProperty]
+    private string _sizeText = "Checking…";
+
+    public BulkImportItemViewModel(Uri uri)
+    {
+        Uri = uri;
+        FileName = Downloader.SuggestFileName(uri);
+    }
 }
 
 /// <summary>
@@ -37,11 +55,16 @@ public sealed partial class BulkImportItemViewModel : ObservableObject
 /// folder and try again. The dialog closes once every ticked link has been added; unticked links
 /// are simply dropped.
 /// </summary>
-public sealed partial class BulkImportViewModel : ViewModelBase
+public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
 {
     private readonly DownloadManager _downloadManager;
+    private readonly LinkProbe _probe;
     private readonly Action<DownloadRecord, DownloadHandle?> _onAdded;
     private readonly Action _onClosed;
+    private readonly CancellationTokenSource _probeCts = new();
+
+    /// <summary>"Found 12 links in your clipboard".</summary>
+    public string Header { get; }
 
     public ObservableCollection<BulkImportItemViewModel> Items { get; }
 
@@ -73,12 +96,15 @@ public sealed partial class BulkImportViewModel : ViewModelBase
 
     public BulkImportViewModel(
         DownloadManager downloadManager,
+        LinkProbe probe,
         IEnumerable<Uri> links,
+        string sourceName,
         string saveDirectory,
         Action<DownloadRecord, DownloadHandle?> onAdded,
         Action onClosed)
     {
         _downloadManager = downloadManager;
+        _probe = probe;
         _onAdded = onAdded;
         _onClosed = onClosed;
         _saveDirectory = saveDirectory;
@@ -86,7 +112,60 @@ public sealed partial class BulkImportViewModel : ViewModelBase
         Items = new ObservableCollection<BulkImportItemViewModel>(links.Select(l => new BulkImportItemViewModel(l)));
         foreach (var item in Items)
             item.PropertyChanged += OnItemPropertyChanged;
+
+        Header = $"Found {Items.Count} link{(Items.Count == 1 ? string.Empty : "s")} in your {sourceName}";
+        _ = ProbeAllAsync();
     }
+
+    /// <summary>Checks every link (four at a time): host answered, size, or why it's unusable ("Link expired (404)").
+    /// Unusable links are unticked and disabled. A probe that fails for a transient reason just leaves the link as is.</summary>
+    private async Task ProbeAllAsync()
+    {
+        using var gate = new SemaphoreSlim(4);
+        var tasks = Items.Select(async item =>
+        {
+            await gate.WaitAsync(_probeCts.Token);
+            try
+            {
+                var result = await _probe.ProbeAsync(item.Uri, _probeCts.Token);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (result.Ok)
+                    {
+                        item.SizeText = result.Size is { } size ? Converters.FormatHelpers.FormatBytes(size) : "Unknown size";
+                    }
+                    else if (result.StatusCode is not null)
+                    {
+                        item.IsAvailable = false;
+                        item.IsSelected = false;
+                        item.Error = result.Summary;
+                        item.SizeText = string.Empty;
+                    }
+                    else
+                    {
+                        item.SizeText = string.Empty;
+                    }
+                });
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                gate.Release();
+            }
+        });
+
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose() => _probeCts.Cancel();
 
     private void OnItemPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -97,7 +176,7 @@ public sealed partial class BulkImportViewModel : ViewModelBase
     [RelayCommand]
     private void SelectAll()
     {
-        foreach (var item in Items)
+        foreach (var item in Items.Where(i => i.IsAvailable))
             item.IsSelected = true;
     }
 
@@ -158,7 +237,10 @@ public sealed partial class BulkImportViewModel : ViewModelBase
             SelectionRevision++;
 
             if (failures == 0)
+            {
+                Dispose();
                 _onClosed();
+            }
             else if (failures > 0)
                 ErrorMessage = $"{failures} link{(failures == 1 ? " was" : "s were")} not added. Untick {(failures == 1 ? "it" : "them")} or change the folder and try again.";
         }
@@ -169,7 +251,11 @@ public sealed partial class BulkImportViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void Cancel() => _onClosed();
+    private void Cancel()
+    {
+        Dispose();
+        _onClosed();
+    }
 
     private bool CanStart() => !IsBusy && SelectedCount > 0;
 
