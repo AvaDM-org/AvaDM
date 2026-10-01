@@ -13,6 +13,10 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Added
 
+- Tooltips throughout the app (#60): column headers explain sorting, moving and resizing; file names,
+  folders, links, hosts, status details and errors show their full value on hover; filters, the speed
+  limit chip and the detail panel buttons say what they do. Long tips wrap instead of overflowing.
+
 - A global speed limit that bounds all downloads combined. It applies on top of any per-download
   limit (the tighter one wins), takes effect immediately on running downloads, and is also
   available from the console harness as `globalspeed <bytesPerSec|off>`.

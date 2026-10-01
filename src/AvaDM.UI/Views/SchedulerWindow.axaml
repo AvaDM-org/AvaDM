@@ -52,12 +52,12 @@
                         <DataTemplate x:DataType="vm:QueueItemViewModel">
                           <Grid ColumnDefinitions="*,Auto" Margin="12,0">
                             <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
-                              <TextBlock Classes="rowName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                              <TextBlock Classes="caption fg3" Text="{Binding SubText}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="rowName" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="caption fg3" Text="{Binding SubText}" ToolTip.Tip="{Binding SubText}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                             <Border Grid.Column="1" Classes="badge" IsVisible="{Binding IsDefault}" VerticalAlignment="Center"><TextBlock Text="Default" /></Border>
                             <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled, Mode=TwoWay}" IsVisible="{Binding CanToggle}"
-                                          VerticalAlignment="Center" AutomationProperties.Name="Queue on or off" />
+                                          VerticalAlignment="Center" AutomationProperties.Name="Queue on or off" ToolTip.Tip="Turn this queue on or off. While it is off, its downloads wait." />
                           </Grid>
                         </DataTemplate>
                       </ListBox.ItemTemplate>
@@ -76,11 +76,11 @@
                         <DataTemplate x:DataType="vm:QueueItemViewModel">
                           <Grid ColumnDefinitions="*,Auto" Margin="12,0">
                             <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
-                              <TextBlock Classes="rowName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                              <TextBlock Classes="caption fg3" Text="{Binding SubText}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="rowName" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="caption fg3" Text="{Binding SubText}" ToolTip.Tip="{Binding SubText}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled, Mode=TwoWay}" VerticalAlignment="Center"
-                                          AutomationProperties.Name="Queue on or off" />
+                                          AutomationProperties.Name="Queue on or off" ToolTip.Tip="Turn this queue on or off. While it is off, its downloads wait." />
                           </Grid>
                         </DataTemplate>
                       </ListBox.ItemTemplate>
@@ -173,7 +173,7 @@
                     <StackPanel Spacing="{StaticResource Space6}" Width="240">
                       <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Classes="label" Text="Stop at" />
-                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding EditStopEnabled, Mode=TwoWay}" AutomationProperties.Name="Use a stop time" />
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding EditStopEnabled, Mode=TwoWay}" AutomationProperties.Name="Use a stop time" ToolTip.Tip="Stop the queue's downloads at this time. They continue next time it opens." />
                       </Grid>
                       <TextBox Text="{Binding EditStopText, Mode=TwoWay}" IsEnabled="{Binding EditStopEnabled}" AutomationProperties.Name="Stop time">
                         <TextBox.InnerRightContent>

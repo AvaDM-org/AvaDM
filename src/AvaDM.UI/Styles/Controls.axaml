@@ -363,11 +363,18 @@
       <Setter Property="Padding" Value="10,6" />
       <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
       <Setter Property="FontSize" Value="{StaticResource FontSizeHelper}" />
+      <Setter Property="MaxWidth" Value="{StaticResource WidthTooltipMax}" />
       <Setter Property="Template">
         <ControlTemplate>
+          <!-- Text tips wrap at MaxWidth; a long unbroken value (a link, a path) breaks anywhere instead of overflowing. -->
           <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius8}"
                   Padding="{TemplateBinding Padding}">
+            <Border.Styles>
+              <Style Selector="TextBlock">
+                <Setter Property="TextWrapping" Value="Wrap" />
+              </Style>
+            </Border.Styles>
             <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                               TextElement.Foreground="{TemplateBinding Foreground}" />
           </Border>

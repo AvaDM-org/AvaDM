@@ -37,7 +37,7 @@
         <StackPanel Spacing="{StaticResource Space6}">
           <TextBlock Classes="label" Text="Link" />
           <TextBox x:Name="LinkBox" Text="{Binding Url, Mode=TwoWay}" PlaceholderText="https://example.com/file.zip"
-                   AutomationProperties.Name="Link">
+                   AutomationProperties.Name="Link" ToolTip.Tip="{Binding Url}">
             <TextBox.InnerRightContent>
               <Button Classes="iconSm ghost" Margin="0,0,5,0" Click="OnPasteLinkClick"
                       AutomationProperties.Name="Paste link from clipboard" ToolTip.Tip="Paste from clipboard">
@@ -49,14 +49,14 @@
             <ctl:Icon Glyph="Check" Size="14" Classes="ok" VerticalAlignment="Center" IsVisible="{Binding ProbeState, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Ok}" />
             <ctl:Icon Glyph="Alert" Size="14" Classes="warn" VerticalAlignment="Center" IsVisible="{Binding ProbeState, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Warn}" />
             <ctl:Icon Glyph="Alert" Size="14" Classes="bad" VerticalAlignment="Center" IsVisible="{Binding ProbeState, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Error}" />
-            <TextBlock Classes="secondary" Text="{Binding ProbeText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+            <TextBlock Classes="secondary" Text="{Binding ProbeText}" ToolTip.Tip="{Binding ProbeText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                        ctl:StyleClass.Value="{Binding ProbeState, Converter={x:Static ctl:ProbeClassConverter.Instance}}" />
           </StackPanel>
         </StackPanel>
 
         <StackPanel Spacing="{StaticResource Space6}">
           <TextBlock Classes="label" Text="Save as" />
-          <TextBox Text="{Binding FileName, Mode=TwoWay}" AutomationProperties.Name="Save as" />
+          <TextBox Text="{Binding FileName, Mode=TwoWay}" AutomationProperties.Name="Save as" ToolTip.Tip="The name the file will have on your computer" />
         </StackPanel>
 
         <StackPanel Spacing="{StaticResource Space6}">
@@ -64,7 +64,7 @@
             <TextBlock Classes="label" Text="Save to" />
             <TextBlock Grid.Column="1" Classes="label" Text="{Binding FreeSpaceText}" />
           </Grid>
-          <TextBox Text="{Binding SaveDirectory, Mode=TwoWay}" AutomationProperties.Name="Save to">
+          <TextBox Text="{Binding SaveDirectory, Mode=TwoWay}" AutomationProperties.Name="Save to" ToolTip.Tip="{Binding SaveDirectory}">
             <TextBox.InnerRightContent>
               <Button Classes="iconSm ghost" Margin="0,0,5,0" Click="OnBrowseClick"
                       AutomationProperties.Name="Choose folder" ToolTip.Tip="Choose folder">
@@ -92,7 +92,7 @@
             <Button x:Name="PickerButton" Classes="dropdown" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                     Height="{StaticResource HeightField}" AutomationProperties.Name="Queue">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding PickerSummary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding PickerSummary}" ToolTip.Tip="{Binding PickerSummary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <ctl:Icon Grid.Column="1" Data="{StaticResource IconChevronDown}" Size="16" VerticalAlignment="Center" />
               </Grid>
               <Button.Flyout>

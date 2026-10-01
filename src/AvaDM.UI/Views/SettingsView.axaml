@@ -134,7 +134,8 @@
               </StackPanel>
               <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                 <StackPanel Spacing="{StaticResource Space4}" Width="320">
-                  <TextBox Text="{Binding DownloadDirectory, Mode=TwoWay}" Classes.invalid="{Binding HasDirectoryError}" AutomationProperties.Name="Download folder">
+                  <TextBox Text="{Binding DownloadDirectory, Mode=TwoWay}" Classes.invalid="{Binding HasDirectoryError}" AutomationProperties.Name="Download folder"
+                           ToolTip.Tip="{Binding DownloadDirectory}">
                     <TextBox.InnerRightContent>
                       <Button Classes="iconSm ghost" Margin="0,0,5,0" Click="OnBrowseDirectoryClick" AutomationProperties.Name="Choose folder" ToolTip.Tip="Choose folder">
                         <ctl:Icon Data="{StaticResource IconFolder}" Size="15" />
@@ -333,7 +334,7 @@
               </StackPanel>
               <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-                  <TextBox Width="320" Text="{Binding RepositoryPath, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Repository path" />
+                  <TextBox Width="320" Text="{Binding RepositoryPath, Mode=OneWay}" ToolTip.Tip="{Binding RepositoryPath}" IsReadOnly="True" AutomationProperties.Name="Repository path" />
                   <Button Content="Open folder" Command="{Binding OpenRepositoryFolderCommand}" />
                 </StackPanel>
               </ContentControl>
@@ -346,7 +347,7 @@
               </StackPanel>
               <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-                  <TextBox Width="320" Text="{Binding LogDirectoryHint, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Log folder" />
+                  <TextBox Width="320" Text="{Binding LogDirectoryHint, Mode=OneWay}" ToolTip.Tip="{Binding LogDirectoryHint}" IsReadOnly="True" AutomationProperties.Name="Log folder" />
                   <Button Content="Open folder" Command="{Binding OpenLogFolderCommand}" />
                 </StackPanel>
               </ContentControl>
@@ -360,7 +361,7 @@
               </StackPanel>
               <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-                  <TextBox Width="320" Text="{Binding ThemesDirectory, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Themes folder" />
+                  <TextBox Width="320" Text="{Binding ThemesDirectory, Mode=OneWay}" ToolTip.Tip="{Binding ThemesDirectory}" IsReadOnly="True" AutomationProperties.Name="Themes folder" />
                   <Button Content="Open folder" Command="{Binding OpenThemesFolderCommand}" />
                 </StackPanel>
               </ContentControl>
@@ -417,7 +418,7 @@
               <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
                   <TextBlock Text="{Binding CheckStatusText}" IsVisible="{Binding HasCheckStatus}" VerticalAlignment="Center" Classes="secondary"
-                             ctl:StyleClass.Value="{Binding CheckStatusClass}" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+                             ctl:StyleClass.Value="{Binding CheckStatusClass}" ToolTip.Tip="{Binding CheckStatusText}" TextTrimming="CharacterEllipsis" MaxWidth="320" />
                   <Button Content="Check now" Command="{Binding CheckForUpdatesCommand}" />
                 </StackPanel>
               </ContentControl>

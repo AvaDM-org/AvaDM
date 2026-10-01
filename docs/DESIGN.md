@@ -258,6 +258,16 @@ There are two limits and they combine; **the tighter one wins**.
 - *Delete files…*: its own dialog, "Delete N files from disk? This can't be undone." with Cancel and "Delete files" (danger), for one or many.
 - *Delete queue* (Scheduler): ask what happens to its downloads: Move to Main queue (default), Remove from list, Remove and delete files.
 
+### Tooltips
+
+Audience is non-technical, so anything that is not self-explanatory or can be cut short explains itself on hover. One `ToolTip` theme (`Menu` fill, `Line` border, radius 8, wraps at `WidthTooltipMax` = 360) covers all of it.
+
+- **Truncated text shows its full value**: file names, folders (the full path, not the `~` form), source links (the full address on the host in the detail panel), status details, errors, queue names, probe lines and read-only paths. Only text that can be cut gets one; never repeat a value that is always fully visible.
+- **Column headers** say that the column sorts on click, moves by dragging and resizes from its right edge (the Name header only resizes); each resize grip says "Drag to resize this column".
+- **Controls that are not obvious** get one plain sentence saying what they do and what stays safe ("The files stay on your computer"): filters, sort, selection toolbar, status-bar chips, detail panel tabs and buttons, queue switches.
+- Icon-only buttons keep a short tip that matches their `AutomationProperties.Name`.
+- Plain language, no jargon, one or two sentences, no trailing period on a bare label.
+
 ### Selection and keyboard
 
 Multi-select with click, Ctrl, Shift, the checkbox or select-all. Delete removes the selection. Search is debounced at 250 ms and matches URLs as well as names. Esc, Enter and Ctrl+Enter work in dialogs.

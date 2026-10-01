@@ -56,6 +56,7 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FolderText))]
+    [NotifyPropertyChangedFor(nameof(FolderPath))]
     private string _destinationPath;
 
     [ObservableProperty]
@@ -197,6 +198,9 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
 
     /// <summary>The folder under the name; the user's home is shown as "~".</summary>
     public string FolderText => FormatHelpers.FormatFolder(Path.GetDirectoryName(DestinationPath));
+
+    /// <summary>The folder's full path (no "~" shortening), for tooltips on the truncated <see cref="FolderText"/>.</summary>
+    public string FolderPath => Path.GetDirectoryName(DestinationPath) ?? string.Empty;
 
     /// <summary>Host of the source link, for the detail panel.</summary>
     public string SourceHost

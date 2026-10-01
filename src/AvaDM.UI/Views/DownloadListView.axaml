@@ -47,13 +47,15 @@
                 <ctl:Icon Data="{StaticResource IconSearch}" Size="15" Classes="fg3" VerticalAlignment="Center" />
                 <TextBox x:Name="SearchBox" Grid.Column="1" Classes="bare" Text="{Binding SearchText, Mode=TwoWay}"
                          PlaceholderText="Search downloads" VerticalAlignment="Center"
-                         AutomationProperties.Name="Search downloads" />
+                         AutomationProperties.Name="Search downloads"
+                         ToolTip.Tip="Search by file name or web address (Ctrl K)" />
                 <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Center"><TextBlock Text="Ctrl K" /></Border>
               </Grid>
             </Border>
             <Rectangle Classes="vdivider" />
 
-            <Button x:Name="StatusButton" Classes="dropdown" AutomationProperties.Name="Filter by status">
+            <Button x:Name="StatusButton" Classes="dropdown" AutomationProperties.Name="Filter by status"
+                    ToolTip.Tip="Show only downloads that are running, paused, finished and so on">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
                 <TextBlock Classes="label" FontSize="{StaticResource FontSizeBody}" FontWeight="Medium" Text="Status" VerticalAlignment="Center" />
                 <TextBlock Classes="strong" Text="{Binding StatusFilterLabel}" VerticalAlignment="Center" />
@@ -86,7 +88,8 @@
               </Button.Flyout>
             </Button>
 
-            <Button x:Name="TypeButton" Classes="dropdown" AutomationProperties.Name="Filter by type">
+            <Button x:Name="TypeButton" Classes="dropdown" AutomationProperties.Name="Filter by type"
+                    ToolTip.Tip="Show only videos, music, documents and so on">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
                 <TextBlock Classes="label" FontSize="{StaticResource FontSizeBody}" FontWeight="Medium" Text="Type" VerticalAlignment="Center" />
                 <TextBlock Classes="strong" Text="{Binding TypeFilterLabel}" VerticalAlignment="Center" />
@@ -117,7 +120,8 @@
               </Button.Flyout>
             </Button>
 
-            <Button x:Name="SortButton" Classes="dropdown" AutomationProperties.Name="Sort downloads">
+            <Button x:Name="SortButton" Classes="dropdown" AutomationProperties.Name="Sort downloads"
+                    ToolTip.Tip="Choose how the list is ordered. You can also click a column title.">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
                 <ctl:Icon Data="{StaticResource IconSort}" Size="15" VerticalAlignment="Center" />
                 <TextBlock Classes="label" FontSize="{StaticResource FontSizeBody}" FontWeight="Medium" Text="Sort" VerticalAlignment="Center" />
@@ -153,25 +157,28 @@
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource Space12}"
                       VerticalAlignment="Center" IsVisible="{Binding HasSelection}">
             <CheckBox IsThreeState="True" IsChecked="{Binding SelectAllState, Mode=TwoWay}" VerticalAlignment="Center"
-                      AutomationProperties.Name="Select all" />
+                      AutomationProperties.Name="Select all" ToolTip.Tip="Select or deselect every download in the list" />
             <TextBlock Classes="strong" FontSize="14" Text="{Binding SelectionText}" VerticalAlignment="Center" MinWidth="84" />
             <Rectangle Classes="vdivider" />
-            <Button Command="{Binding ResumeSelectionCommand}" IsEnabled="{Binding CanResumeSelection}">
+            <Button Command="{Binding ResumeSelectionCommand}" IsEnabled="{Binding CanResumeSelection}"
+                    ToolTip.Tip="Continue the selected downloads">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
                 <ctl:Icon Data="{StaticResource IconPlay}" Size="15" /><TextBlock Text="Resume" Foreground="{Binding $parent[Button].Foreground}" />
               </StackPanel>
             </Button>
-            <Button Command="{Binding PauseSelectionCommand}" IsEnabled="{Binding CanPauseSelection}">
+            <Button Command="{Binding PauseSelectionCommand}" IsEnabled="{Binding CanPauseSelection}"
+                    ToolTip.Tip="Pause the selected downloads. You can resume them later.">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
                 <ctl:Icon Data="{StaticResource IconPause}" Size="15" /><TextBlock Text="Pause" Foreground="{Binding $parent[Button].Foreground}" />
               </StackPanel>
             </Button>
-            <Button Command="{Binding OpenFolderSelectionCommand}">
+            <Button Command="{Binding OpenFolderSelectionCommand}" ToolTip.Tip="Show the selected files in your file manager">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
                 <ctl:Icon Data="{StaticResource IconFolder}" Size="15" /><TextBlock Text="Open folder" Foreground="{Binding $parent[Button].Foreground}" />
               </StackPanel>
             </Button>
-            <Button Classes="danger" Command="{Binding RemoveSelectionCommand}">
+            <Button Classes="danger" Command="{Binding RemoveSelectionCommand}"
+                    ToolTip.Tip="Take the selected downloads out of the list. The files stay on your computer.">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
                 <ctl:Icon Data="{StaticResource IconTrash}" Size="15" /><TextBlock Text="Remove" Foreground="{Binding $parent[Button].Foreground}" />
               </StackPanel>
@@ -180,12 +187,12 @@
 
           <!-- Right cluster -->
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space12}" VerticalAlignment="Center">
-            <Button Classes="text" Content="Clear selection" Command="{Binding ClearSelectionCommand}" IsVisible="{Binding HasSelection}" />
+            <Button Classes="text" Content="Clear selection" ToolTip.Tip="Deselect everything (Esc)" Command="{Binding ClearSelectionCommand}" IsVisible="{Binding HasSelection}" />
             <Button Classes="icon" Click="OnPasteClick" IsVisible="{Binding !HasSelection}"
                     AutomationProperties.Name="Add link from clipboard" ToolTip.Tip="Add link from clipboard">
               <ctl:Icon Data="{StaticResource IconClipboard}" Size="16" />
             </Button>
-            <Button Classes="primary" Command="{Binding AddDownloadCommand}">
+            <Button Classes="primary" Command="{Binding AddDownloadCommand}" ToolTip.Tip="Add a new download from a web address">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
                 <ctl:Icon Data="{StaticResource IconPlus}" Size="16" />
                 <TextBlock Text="Add download" FontWeight="Bold" Foreground="{Binding $parent[Button].Foreground}" />
@@ -215,9 +222,10 @@
             <ColumnDefinition Width="96" />
           </Grid.ColumnDefinitions>
           <CheckBox Grid.Column="0" IsThreeState="True" IsChecked="{Binding SelectAllState, Mode=TwoWay}"
-                    VerticalAlignment="Center" AutomationProperties.Name="Select all" />
+                    VerticalAlignment="Center" AutomationProperties.Name="Select all" ToolTip.Tip="Select or deselect every download in the list" />
 
-          <Button x:Name="NameHeader" Grid.Column="1" Classes="columnHeader" DataContext="{Binding Columns.NameColumn}" Command="{Binding SortCommand}">
+          <Button x:Name="NameHeader" Grid.Column="1" Classes="columnHeader" DataContext="{Binding Columns.NameColumn}" Command="{Binding SortCommand}"
+                  ToolTip.Tip="Click to sort by name. Pull the right edge to resize this column. Right-click to choose which columns to show.">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}">
               <TextBlock Classes="columnHeader" Classes.sorted="{Binding IsSorted}" Text="{Binding Header}" VerticalAlignment="Center" />
               <ctl:Icon Glyph="{Binding SortGlyph}" Size="12" Classes="fg2" VerticalAlignment="Center" />
@@ -234,6 +242,7 @@
           </Button>
 
           <Border Grid.Column="1" Classes="colGrip" HorizontalAlignment="Right" DataContext="{Binding Columns.NameColumn}"
+                  ToolTip.Tip="Drag to resize this column"
                   PointerPressed="OnGripPressed" PointerMoved="OnGripMoved" PointerReleased="OnGripReleased">
             <Rectangle />
           </Border>
@@ -245,14 +254,15 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:DownloadColumnViewModel">
                 <Grid Width="{Binding Width}" ColumnDefinitions="*,Auto" Background="Transparent">
-                  <Button Grid.Column="0" Classes="columnHeader" Command="{Binding SortCommand}">
+                  <Button Grid.Column="0" Classes="columnHeader" Command="{Binding SortCommand}"
+                          ToolTip.Tip="Click to sort. Drag to move this column, pull its right edge to resize it. Right-click for more options.">
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}">
                       <TextBlock Classes="columnHeader" Classes.sorted="{Binding IsSorted}" Text="{Binding Header}"
                                  TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                       <ctl:Icon Glyph="{Binding SortGlyph}" Size="12" Classes="fg2" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
-                  <Border Grid.Column="1" Classes="colGrip" PointerPressed="OnGripPressed" PointerMoved="OnGripMoved"
+                  <Border Grid.Column="1" Classes="colGrip" ToolTip.Tip="Drag to resize this column" PointerPressed="OnGripPressed" PointerMoved="OnGripMoved"
                           PointerReleased="OnGripReleased">
                     <Rectangle />
                   </Border>
@@ -307,7 +317,7 @@
                   </ContextMenu>
                 </Grid.ContextMenu>
 
-                <CheckBox Grid.Column="0" VerticalAlignment="Center"
+                <CheckBox Grid.Column="0" VerticalAlignment="Center" ToolTip.Tip="Tick to select this download"
                           IsChecked="{Binding $parent[ListBoxItem].IsSelected, Mode=TwoWay}"
                           AutomationProperties.Name="Select download" />
 
@@ -315,10 +325,10 @@
                 <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space12}">
                   <Border Classes="tile" VerticalAlignment="Center"><TextBlock Text="{Binding TileText}" /></Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource Space4}" Margin="0,0,16,0">
-                    <ctl:MiddleTextBlock Text="{Binding FileName}" FontSize="{StaticResource FontSizeRowName}"
+                    <ctl:MiddleTextBlock Text="{Binding FileName}" ToolTip.Tip="{Binding FileName}" FontSize="{StaticResource FontSizeRowName}"
                                          FontWeight="SemiBold" FontFamily="{StaticResource AppFont}"
                                          Foreground="{DynamicResource Fg}" />
-                    <TextBlock Classes="caption fg3" Text="{Binding FolderText}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="caption fg3" Text="{Binding FolderText}" ToolTip.Tip="{Binding FolderPath}" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                 </Grid>
 
@@ -349,7 +359,7 @@
                             <TextBlock Classes="secondary" FontWeight="SemiBold" Text="{Binding StatusWord}" IsVisible="{Binding ShowBar}"
                                        ctl:StyleClass.Value="{Binding StatusWordClass}" />
                             <TextBlock Classes="secondary fg3" Text="{Binding StatusDetail}" IsVisible="{Binding HasStatusDetail}"
-                                       TextTrimming="CharacterEllipsis" />
+                                       ToolTip.Tip="{Binding StatusDetail}" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
                         </StackPanel>
                         </Panel>
@@ -364,8 +374,8 @@
 
                         <!-- Everything else -->
                         <StackPanel IsVisible="{Binding IsPlain}" VerticalAlignment="Center" Margin="0,0,12,0">
-                          <TextBlock Classes="secondary fg2" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Classes="caption fg3" Text="{Binding SubText}" IsVisible="{Binding HasSubText}" />
+                          <TextBlock Classes="secondary fg2" Text="{Binding Text}" ToolTip.Tip="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="caption fg3" Text="{Binding SubText}" ToolTip.Tip="{Binding SubText}" IsVisible="{Binding HasSubText}" />
                         </StackPanel>
                       </Panel>
                     </DataTemplate>
@@ -453,11 +463,12 @@
         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="20,0" ColumnSpacing="{StaticResource Space12}">
           <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}" VerticalAlignment="Center">
             <ctl:Icon Data="{StaticResource IconArrowDown}" Size="13" Classes="fg2" VerticalAlignment="Center" />
-            <TextBlock Classes="secondary fg2" Text="{Binding TotalSpeedText}" />
+            <TextBlock Classes="secondary fg2" Text="{Binding TotalSpeedText}" ToolTip.Tip="Combined speed of all running downloads" />
           </StackPanel>
 
           <Button x:Name="LimitChip" Grid.Column="1" Classes="chip" Classes.active="{Binding GlobalLimitEnabled}"
-                  Content="{Binding LimitChipText}" VerticalAlignment="Center" AutomationProperties.Name="Total speed limit">
+                  Content="{Binding LimitChipText}" VerticalAlignment="Center" AutomationProperties.Name="Total speed limit"
+                  ToolTip.Tip="Cap the combined speed of all downloads, for example to keep the internet usable for others">
             <Button.Flyout>
               <Flyout Placement="TopEdgeAlignedLeft" VerticalOffset="-6">
                 <Border Width="{StaticResource WidthPopover}" Padding="16">
@@ -489,11 +500,12 @@
           </Button>
 
           <Button Grid.Column="2" Classes="chip active" Content="{Binding InterruptedChipText}" VerticalAlignment="Center"
-                  Command="{Binding ResumeAllInterruptedCommand}" IsVisible="{Binding HasInterruptedDownloads}" />
+                  Command="{Binding ResumeAllInterruptedCommand}" IsVisible="{Binding HasInterruptedDownloads}"
+                  ToolTip.Tip="These downloads stopped when AvaDM last closed. Click to continue all of them." />
 
           <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Center">
             <TextBlock Classes="secondary fg3" Text="{Binding FilterNote}" IsVisible="{Binding IsFiltering}" />
-            <TextBlock Classes="secondary fg3" Text="{Binding SummaryText}" />
+            <TextBlock Classes="secondary fg3" Text="{Binding SummaryText}" ToolTip.Tip="{Binding SummaryText}" />
           </StackPanel>
         </Grid>
       </Border>

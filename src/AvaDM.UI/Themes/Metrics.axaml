@@ -82,6 +82,7 @@
   <x:Double x:Key="WidthMenuStatus">232</x:Double>
   <x:Double x:Key="WidthMenuRow">244</x:Double>
   <x:Double x:Key="WidthPopover">320</x:Double>
+  <x:Double x:Key="WidthTooltipMax">360</x:Double>
   <x:Double x:Key="WidthToast">344</x:Double>
   <x:Double x:Key="WidthSearch">250</x:Double>
   <x:Double x:Key="WidthSettingsNav">232</x:Double>

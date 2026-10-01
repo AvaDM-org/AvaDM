@@ -21,7 +21,7 @@
           <ItemsControl ItemsSource="{Binding FileNames}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">
-                <TextBlock Classes="secondary" Text="{Binding}" TextTrimming="CharacterEllipsis" Margin="0,2" />
+                <TextBlock Classes="secondary" Text="{Binding}" ToolTip.Tip="{Binding}" TextTrimming="CharacterEllipsis" Margin="0,2" />
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
