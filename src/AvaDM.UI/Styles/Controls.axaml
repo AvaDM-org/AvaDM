@@ -332,7 +332,7 @@
       <Style Selector="^:disabled">
         <Setter Property="Opacity" Value="0.4" />
       </Style>
-      <Style Selector="^:icon /template/ Panel#iconSlot, ^:checkbox /template/ Panel#iconSlot, ^:radio /template/ Panel#iconSlot">
+      <Style Selector="^:icon /template/ Panel#iconSlot, ^:toggle /template/ Panel#iconSlot, ^:radio /template/ Panel#iconSlot">
         <Setter Property="IsVisible" Value="True" />
       </Style>
       <Style Selector="^:checked /template/ ctl|Icon#check">

@@ -131,6 +131,9 @@
             <MenuItem Header="Open containing folder" />
             <MenuItem Header="Disabled item" IsEnabled="False" />
             <Separator />
+            <MenuItem Header="Checked toggle" ToggleType="CheckBox" IsChecked="True" StaysOpenOnClick="True" />
+            <MenuItem Header="Unchecked toggle" ToggleType="CheckBox" IsChecked="False" StaysOpenOnClick="True" />
+            <Separator />
             <MenuItem Header="Remove" InputGesture="Delete" />
             <MenuItem Classes="danger" Header="Delete files…" />
           </StackPanel>
