@@ -9,6 +9,15 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
+## [4.0.1] - Unreleased
+
+### Fixed
+
+- Dragging several selected buttons or links from a web page onto the window now finds all their
+  links (#64). Browsers put only the visible labels in the plain-text part of a multi-selection, so
+  nothing was found; the HTML part is now read too, picking up `href` and any other attribute that holds
+  a link.
+
 ## [4.0.0] - 2026-10-01
 
 ### Added

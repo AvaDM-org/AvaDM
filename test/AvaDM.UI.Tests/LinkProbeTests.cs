@@ -170,6 +170,24 @@ public sealed class LinkExtractorTests
         Assert.Single(LinkExtractor.Extract(xml), l => l.Host == "mirror.example.org");
     }
 
+    [Fact]
+    public void ExtractFromHtml_FindsLinksInAttributesOfSelectedButtons_DecodingEntities()
+    {
+        const string html = """
+            <button data-url="https://example.com/a.zip">A</button>
+            <a class="btn" href='https://example.com/get?id=1&amp;x=2'>B</a>
+            <form><button formaction=https://example.com/c.iso>C</button></form>
+            <span onclick="location.href='https://example.com/d.bin'">D</span>
+            <a href="https://example.com/a.zip">A again</a>
+            """;
+
+        var links = LinkExtractor.ExtractFromHtml(html);
+
+        Assert.Equal(
+            ["https://example.com/a.zip", "https://example.com/get?id=1&x=2", "https://example.com/c.iso", "https://example.com/d.bin"],
+            links.Select(l => l.AbsoluteUri));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

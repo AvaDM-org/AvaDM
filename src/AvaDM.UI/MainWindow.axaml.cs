@@ -93,11 +93,12 @@ public partial class MainWindow : Window
         {
             try
             {
-                var text = data.TryGetText();
-                if (text is not null)
+                var links = LinkExtractor.Extract(data.TryGetText()).Concat(LinkExtractor.ExtractFromHtml(ReadHtml(data)))
+                    .Select(l => l.AbsoluteUri).Distinct().Count();
+                if (links > 0 || data.TryGetText() is not null)
                 {
-                    count = LinkExtractor.Extract(text).Count;
-                    return (count > 0 || hasFile, count);
+                    count = links;
+                    return (links > 0 || hasFile, count);
                 }
             }
             catch
@@ -114,7 +115,38 @@ public partial class MainWindow : Window
         identifier.Contains("uri-list", StringComparison.OrdinalIgnoreCase)
         || identifier.Contains("x-moz-url", StringComparison.OrdinalIgnoreCase)
         || identifier.Contains("text/plain", StringComparison.OrdinalIgnoreCase)
+        || identifier.Contains("html", StringComparison.OrdinalIgnoreCase)
         || identifier.Contains("UniformResourceLocator", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The HTML flavour of a drag, where a browser keeps the real links of a multi-selection (its plain text is only the
+    /// visible labels). Read from whichever HTML format the source offers; some hand over bytes (UTF-8 or UTF-16) instead of a string.</summary>
+    private static string? ReadHtml(IDataTransfer data)
+    {
+        foreach (var format in data.Formats)
+        {
+            if (!format.Identifier.Contains("html", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            try
+            {
+                if (format is DataFormat<string> stringFormat && data.TryGetValue(stringFormat) is { } html)
+                    return html;
+
+                if (format is DataFormat<byte[]> bytesFormat && data.TryGetValue(bytesFormat) is { Length: > 0 } bytes)
+                {
+                    // UTF-16 payloads (Windows/X11 browsers) start with a BOM or alternate NUL bytes.
+                    var utf16 = bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] || (bytes.Length > 1 && bytes[1] == 0);
+                    return utf16 ? System.Text.Encoding.Unicode.GetString(bytes) : System.Text.Encoding.UTF8.GetString(bytes);
+                }
+            }
+            catch
+            {
+                // Not readable on this platform; fall through to the next format.
+            }
+        }
+
+        return null;
+    }
 
     private void ShowDropOverlay(DragEventArgs e)
     {
@@ -159,11 +191,14 @@ public partial class MainWindow : Window
         vm.IsDropActive = false;
         var text = new System.Text.StringBuilder();
         string? themeFile = null;
+        string? html = null;
 
         try
         {
             if (e.DataTransfer.Formats.Contains(DataFormat.Text) || e.DataTransfer.Formats.Any(f => IsTextLike(f.Identifier)))
                 text.AppendLine(e.DataTransfer.TryGetText());
+
+            html = ReadHtml(e.DataTransfer);
 
             if (e.DataTransfer.TryGetFiles() is { } files)
             {
@@ -195,7 +230,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        var links = LinkExtractor.Extract(text.ToString());
+        var links = LinkExtractor.Extract(text.ToString()).Concat(LinkExtractor.ExtractFromHtml(html))
+            .DistinctBy(l => l.AbsoluteUri).ToList();
         if (links.Count == 0)
         {
             vm.ShowToast("No download link found in that item.");
