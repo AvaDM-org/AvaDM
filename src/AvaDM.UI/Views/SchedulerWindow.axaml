@@ -1,0 +1,272 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AvaDM.UI.ViewModels"
+        xmlns:ctl="using:AvaDM.UI.Controls"
+        x:Class="AvaDM.UI.Views.SchedulerWindow"
+        x:DataType="vm:SchedulerViewModel"
+        Title="Scheduler"
+        Icon="/Assets/avadm-logo.ico"
+        Width="980" Height="640" CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="True">
+
+  <!-- The Scheduler (docs/DESIGN.md section 9): queue list on a Panel background, the editor on the right,
+       a Bar footer. Changes apply immediately; Done just closes. -->
+  <Window.Styles>
+    <Style Selector="Window.opaque Border#Shell"><Setter Property="CornerRadius" Value="0" /></Style>
+  </Window.Styles>
+
+  <Panel>
+    <Border x:Name="Shell" Classes="windowShell" CornerRadius="{StaticResource Radius14}" ClipToBounds="True">
+      <Panel>
+        <Grid RowDefinitions="Auto,*,Auto" Classes.blurred="{Binding IsDeleteDialogOpen}">
+
+          <!-- Header (title bar) -->
+          <Border Grid.Row="0" Classes="hairBottom" Height="{StaticResource HeightTopBar}" WindowDecorationProperties.ElementRole="TitleBar">
+            <Grid ColumnDefinitions="*,Auto" Margin="24,0,16,0">
+              <TextBlock Classes="dialogTitle" Text="Scheduler" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="iconSm" Command="{Binding DoneCommand}" AutomationProperties.Name="Close" ToolTip.Tip="Close (Esc)">
+                <ctl:Icon Data="{StaticResource IconClose}" Size="14" />
+              </Button>
+            </Grid>
+          </Border>
+
+          <Grid Grid.Row="1" ColumnDefinitions="340,*">
+            <!-- Queue list -->
+            <Border Classes="panel hairRight">
+              <Grid RowDefinitions="*,Auto" Margin="12">
+                <ScrollViewer>
+                  <StackPanel Spacing="{StaticResource Space4}">
+                    <TextBlock Classes="columnHeader" Text="QUEUES" Margin="12,8,12,6" />
+                    <ListBox x:Name="QueueList" ItemsSource="{Binding Queues}" SelectionChanged="OnQueueSelected">
+                      <ListBox.ItemContainerTheme>
+                        <ControlTheme TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                          <Setter Property="Height" Value="{StaticResource HeightRow}" />
+                          <Setter Property="CornerRadius" Value="{StaticResource Radius12}" />
+                          <Setter Property="Margin" Value="0,1" />
+                        </ControlTheme>
+                      </ListBox.ItemContainerTheme>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:QueueItemViewModel">
+                          <Grid ColumnDefinitions="*,Auto" Margin="12,0">
+                            <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+                              <TextBlock Classes="rowName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="caption fg3" Text="{Binding SubText}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Classes="badge" IsVisible="{Binding IsDefault}" VerticalAlignment="Center"><TextBlock Text="Default" /></Border>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled, Mode=TwoWay}" IsVisible="{Binding CanToggle}"
+                                          VerticalAlignment="Center" AutomationProperties.Name="Queue on or off" />
+                          </Grid>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <TextBlock Classes="columnHeader" Text="ONE-TIME" Margin="12,16,12,6" />
+                    <ListBox x:Name="OneTimeList" ItemsSource="{Binding OneTime}" SelectionChanged="OnOneTimeSelected">
+                      <ListBox.ItemContainerTheme>
+                        <ControlTheme TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                          <Setter Property="Height" Value="{StaticResource HeightRow}" />
+                          <Setter Property="CornerRadius" Value="{StaticResource Radius12}" />
+                          <Setter Property="Margin" Value="0,1" />
+                        </ControlTheme>
+                      </ListBox.ItemContainerTheme>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:QueueItemViewModel">
+                          <Grid ColumnDefinitions="*,Auto" Margin="12,0">
+                            <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+                              <TextBlock Classes="rowName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="caption fg3" Text="{Binding SubText}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled, Mode=TwoWay}" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Queue on or off" />
+                          </Grid>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </StackPanel>
+                </ScrollViewer>
+
+                <Button Grid.Row="1" Command="{Binding NewQueueCommand}" HorizontalAlignment="Stretch" Margin="0,12,0,0">
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                    <ctl:Icon Data="{StaticResource IconPlus}" Size="15" />
+                    <TextBlock Text="New queue" Foreground="{Binding $parent[Button].Foreground}" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </Border>
+
+            <!-- Editor -->
+            <ScrollViewer Grid.Column="1" IsVisible="{Binding HasSelection}">
+              <StackPanel Margin="32,20,32,20" Spacing="{StaticResource Space20}">
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}" IsVisible="{Binding ShowSchedule}">
+                  <StackPanel Spacing="{StaticResource Space6}">
+                    <TextBlock Classes="label" Text="Queue name" />
+                    <TextBox Text="{Binding EditName, Mode=TwoWay}" AutomationProperties.Name="Queue name" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="{StaticResource Space6}">
+                    <TextBlock Classes="label" Text="Runs" />
+                    <ListBox Theme="{StaticResource SegmentedListBox}" SelectedIndex="{Binding EditRunsIndex, Mode=TwoWay}">
+                      <ListBoxItem Content="Weekly" />
+                      <ListBoxItem Content="Once" />
+                    </ListBox>
+                  </StackPanel>
+                </Grid>
+
+                <!-- Weekly: day chips -->
+                <StackPanel Spacing="{StaticResource Space8}">
+                  <StackPanel.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="ShowSchedule" />
+                      <Binding Path="IsWeekly" />
+                    </MultiBinding>
+                  </StackPanel.IsVisible>
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Space12}">
+                    <TextBlock Classes="label" Text="Repeat on" />
+                    <Button Grid.Column="1" Classes="text small" Padding="0" MinHeight="0" Command="{Binding SetDaysCommand}" CommandParameter="everyday">
+                      <TextBlock Text="Every day" Classes="accent" FontWeight="SemiBold" FontSize="{StaticResource FontSizeHelper}" />
+                    </Button>
+                    <Button Grid.Column="2" Classes="text small" Padding="0" MinHeight="0" Command="{Binding SetDaysCommand}" CommandParameter="weekdays">
+                      <TextBlock Text="Weekdays" Classes="accent" FontWeight="SemiBold" FontSize="{StaticResource FontSizeHelper}" />
+                    </Button>
+                    <Button Grid.Column="3" Classes="text small" Padding="0" MinHeight="0" Command="{Binding SetDaysCommand}" CommandParameter="weekends">
+                      <TextBlock Text="Weekends" Classes="accent" FontWeight="SemiBold" FontSize="{StaticResource FontSizeHelper}" />
+                    </Button>
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Days}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:DayChipViewModel">
+                        <ToggleButton Classes="dayChip" Content="{Binding Name}" IsChecked="{Binding IsChecked, Mode=TwoWay}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+
+                <!-- Once: date -->
+                <StackPanel Spacing="{StaticResource Space6}">
+                  <StackPanel.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="ShowSchedule" />
+                      <Binding Path="IsOnce" />
+                    </MultiBinding>
+                  </StackPanel.IsVisible>
+                  <TextBlock Classes="label" Text="Date" />
+                  <ctl:MonthCalendar SelectedDate="{Binding EditDate, Mode=TwoWay}" HorizontalAlignment="Left" />
+                </StackPanel>
+
+                <!-- Start and stop -->
+                <StackPanel Spacing="{StaticResource Space6}" IsVisible="{Binding ShowSchedule}">
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space20}">
+                    <StackPanel Spacing="{StaticResource Space6}" Width="240">
+                      <TextBlock Classes="label" Text="Start at" />
+                      <TextBox Text="{Binding EditStartText, Mode=TwoWay}" AutomationProperties.Name="Start time">
+                        <TextBox.InnerRightContent>
+                          <ctl:Icon Data="{StaticResource IconClock}" Size="16" Classes="fg2" Margin="0,0,12,0" />
+                        </TextBox.InnerRightContent>
+                      </TextBox>
+                    </StackPanel>
+                    <StackPanel Spacing="{StaticResource Space6}" Width="240">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="label" Text="Stop at" />
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding EditStopEnabled, Mode=TwoWay}" AutomationProperties.Name="Use a stop time" />
+                      </Grid>
+                      <TextBox Text="{Binding EditStopText, Mode=TwoWay}" IsEnabled="{Binding EditStopEnabled}" AutomationProperties.Name="Stop time">
+                        <TextBox.InnerRightContent>
+                          <ctl:Icon Data="{StaticResource IconClock}" Size="16" Classes="fg2" Margin="0,0,12,0" />
+                        </TextBox.InnerRightContent>
+                      </TextBox>
+                    </StackPanel>
+                  </StackPanel>
+                  <TextBlock Classes="secondary fg3" Text="{Binding StopHint}" TextWrapping="Wrap" IsVisible="{Binding EditStopEnabled}" />
+                </StackPanel>
+
+                <!-- Cap -->
+                <StackPanel Spacing="{StaticResource Space8}">
+                  <TextBlock Classes="label" Text="Simultaneous downloads" />
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
+                    <ToggleSwitch IsChecked="{Binding EditCapEnabled, Mode=TwoWay}" Content="Cap this queue at" VerticalAlignment="Center" />
+                    <ctl:Stepper Value="{Binding EditCap, Mode=TwoWay}" Minimum="1" Maximum="100" IsEnabled="{Binding EditCapEnabled}" />
+                    <TextBlock Classes="secondary fg2" Text="{Binding GlobalCapText}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </StackPanel>
+
+                <!-- When finished -->
+                <StackPanel Spacing="{StaticResource Space8}">
+                  <TextBlock Classes="label" Text="When the queue finishes" />
+                  <ListBox Theme="{StaticResource SegmentedListBox}" SelectedIndex="{Binding EditFinishedIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                    <ListBoxItem Content="Do nothing" />
+                    <ListBoxItem Content="Quit AvaDM" />
+                    <ListBoxItem Content="Sleep" />
+                    <ListBoxItem Content="Shut down" />
+                  </ListBox>
+                  <TextBlock Classes="helper" Text="AvaDM counts down 30 seconds first, and you can cancel it." />
+                </StackPanel>
+
+                <TextBlock Classes="secondary bad" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+
+                <Border Classes="card" Padding="16,12">
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
+                    <ctl:Icon Data="{StaticResource IconClock}" Size="16" Classes="accent" VerticalAlignment="Center" />
+                    <TextBlock Text="Next run" FontWeight="Bold" VerticalAlignment="Center" />
+                    <TextBlock Classes="fg2" Text="{Binding NextRunText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+
+          <!-- Footer -->
+          <Border Grid.Row="2" Classes="bar hairTop" Height="{StaticResource HeightTopBar}">
+            <Grid ColumnDefinitions="Auto,*,Auto" Margin="24,0">
+              <Button Classes="danger" Command="{Binding AskDeleteCommand}" IsEnabled="{Binding CanDelete}" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                  <ctl:Icon Data="{StaticResource IconTrash}" Size="15" />
+                  <TextBlock Text="Delete queue" Foreground="{Binding $parent[Button].Foreground}" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Classes="primary" Content="Done" Command="{Binding DoneCommand}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- Delete queue: what happens to its downloads -->
+        <Border Classes="scrim" IsVisible="{Binding IsDeleteDialogOpen}">
+          <ctl:DialogShell Title="Delete queue" Width="{StaticResource WidthDialogSmall}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           CloseCommand="{Binding CancelDeleteCommand}" ConfirmCommand="{Binding ConfirmDeleteCommand}">
+            <ctl:DialogShell.Footer>
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <Button Content="Cancel" Command="{Binding CancelDeleteCommand}" />
+                <Button Classes="danger" Content="Delete queue" Command="{Binding ConfirmDeleteCommand}" />
+              </StackPanel>
+            </ctl:DialogShell.Footer>
+            <StackPanel Spacing="{StaticResource Space12}">
+              <TextBlock Classes="fg2" Text="What should happen to the downloads in this queue?" TextWrapping="Wrap" />
+              <ListBox ItemsSource="{Binding DeleteOptions}" SelectedItem="{Binding SelectedDeleteOption, Mode=TwoWay}" SelectionMode="Single">
+                <ListBox.ItemContainerTheme>
+                  <ControlTheme TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="CornerRadius" Value="{StaticResource Radius12}" />
+                    <Setter Property="Margin" Value="0,2" />
+                    <Setter Property="Padding" Value="12,10" />
+                  </ControlTheme>
+                </ListBox.ItemContainerTheme>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DeleteQueueOption">
+                    <StackPanel Spacing="{StaticResource Space4}">
+                      <TextBlock Classes="rowName" Text="{Binding Label}" />
+                      <TextBlock Classes="helper" Text="{Binding Description}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </ctl:DialogShell>
+        </Border>
+      </Panel>
+    </Border>
+  </Panel>
+</Window>

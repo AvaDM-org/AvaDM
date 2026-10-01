@@ -787,6 +787,9 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
 
     private void ManageQueues() => OpenScheduler?.Invoke();
 
+    [RelayCommand]
+    private void OpenSchedulerWindow() => OpenScheduler?.Invoke();
+
     private void OnAddDownloadSubmitted(DownloadRecord record, DownloadHandle? handle)
     {
         AddOrUpdateRow(record, handle);

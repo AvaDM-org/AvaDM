@@ -426,7 +426,7 @@
 
       <!-- ===== Status bar (32) ===== -->
       <Border Grid.Row="4" Classes="bar hairTop" Height="{StaticResource HeightStatusBar}">
-        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,0" ColumnSpacing="{StaticResource Space12}">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="20,0" ColumnSpacing="{StaticResource Space12}">
           <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}" VerticalAlignment="Center">
             <ctl:Icon Data="{StaticResource IconArrowDown}" Size="13" Classes="fg2" VerticalAlignment="Center" />
             <TextBlock Classes="secondary fg2" Text="{Binding TotalSpeedText}" />
@@ -457,10 +457,17 @@
             </Button.Flyout>
           </Button>
 
+          <Button Grid.Column="3" Classes="chip" Command="{Binding OpenSchedulerWindowCommand}" AutomationProperties.Name="Scheduler" ToolTip.Tip="Queues and schedules">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}">
+              <ctl:Icon Data="{StaticResource IconClock}" Size="12" />
+              <TextBlock Text="Scheduler" Foreground="{Binding $parent[Button].Foreground}" FontSize="{StaticResource FontSizeHelper}" />
+            </StackPanel>
+          </Button>
+
           <Button Grid.Column="2" Classes="chip active" Content="{Binding InterruptedChipText}" VerticalAlignment="Center"
                   Command="{Binding ResumeAllInterruptedCommand}" IsVisible="{Binding HasInterruptedDownloads}" />
 
-          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Center">
+          <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Center">
             <TextBlock Classes="secondary fg3" Text="{Binding FilterNote}" IsVisible="{Binding IsFiltering}" />
             <TextBlock Classes="secondary fg3" Text="{Binding SummaryText}" />
           </StackPanel>

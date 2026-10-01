@@ -16,7 +16,7 @@ A fresh session continues from this file + DESIGN.md alone.
 - [x] 2. Main window
 - [x] 3. Detail panel + confirmations
 - [x] 4. Add download + Import downloads
-- [ ] 5. Scheduler window
+- [x] 5. Scheduler window
 - [ ] 6. Settings
 - [ ] 7. Drag and drop, Glass switch, theme cards, Import theme
 - [ ] 8. Final pass
@@ -54,5 +54,8 @@ single-instance lock. Tests: `dotnet run --project test/AvaDM.UI.Tests` (MTP run
 - Step 4: queue picker = `Button.dropdown` + flyout with two pages (queues / Run once presets, then "Pick date and time…" swaps to a calendar page in the same flyout). Run once presets and picked times go through `ScheduleDownloadAsync`; a named queue through `AddDownloadAsync(..., queueId)`. The stock Avalonia `Calendar` could not be themed from the tokens, so `MonthCalendar` (own control, Monday-first) is used with Steppers for the time.
 - Step 4: with a flyout open over the dialog the Menu colour is translucent, so every menu/popover template now has an opaque `SolidGlass` layer under it (no backdrop blur in Avalonia means rows would otherwise show through).
 - "Manage queues…" calls `DownloadListViewModel.OpenScheduler` (wired in step 5).
+
+- Step 5: Scheduler = `SchedulerWindow` (modal, 980x640, same borderless glass shell as the main window) + `SchedulerViewModel`. Edits apply after a 350 ms pause through `UpdateQueueAsync`; invalid input (bad HH:mm, start == stop, missing name) is shown inline and not saved. Start / stop are text fields (HH:mm, 24 h) with a clock icon, not a time picker. Opened from "Manage queues…" and from a new "Scheduler" chip in the status bar (not in the mockups; added because otherwise the window is only reachable from inside Add download).
+- Step 5: when-finished host side is built: `CountdownViewModel` (30 s, Cancel) shown top-centre by `MainWindowViewModel` on `QueueFinished`; `PowerActions` runs Sleep / Shut down (systemctl, `shutdown`/rundll32, pmset/osascript) and Quit exits the app. Only one countdown at a time. Not tested against a real suspend/poweroff.
 
 ## Open issues

@@ -27,6 +27,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private ViewModelBase _currentPageViewModel;
 
+    /// <summary>The when-finished countdown of a queue, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCountdown))]
+    private CountdownViewModel? _countdown;
+
+    public bool HasCountdown => Countdown is not null;
+
+    private readonly Action _requestAppExit;
+
     /// <summary>Transient toast/snackbar notifications - see <see cref="ToastViewModel"/>.</summary>
     public ObservableCollection<ToastViewModel> Toasts { get; } = new();
 
@@ -48,6 +57,25 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _downloadListViewModel = new DownloadListViewModel(
             downloadManager, settings, uiPreferences, linkProbe, NavigateToSettings, () => _settingsViewModel.DoubleClickAction, ShowToast);
         _currentPageViewModel = _downloadListViewModel;
+        _requestAppExit = requestAppExit;
+        downloadManager.QueueFinished += (_, e) =>
+        {
+            if (e.Queue.WhenFinished == QueueFinishedAction.DoNothing)
+                return;
+
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                // One countdown at a time; the first finished queue's action wins.
+                Countdown ??= new CountdownViewModel(e.Queue, _ => Countdown = null, RunQueueFinishedAction);
+            });
+        };
+    }
+
+    private void RunQueueFinishedAction(QueueFinishedAction action)
+    {
+        if (action != QueueFinishedAction.QuitApp)
+            PowerActions.Run(action);
+        _requestAppExit();
     }
 
     /// <summary>Exposed so <see cref="Services.TrayIconService"/> can reach the live downloads

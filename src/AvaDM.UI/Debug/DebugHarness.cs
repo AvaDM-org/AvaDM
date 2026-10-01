@@ -128,6 +128,15 @@ public static class DebugHarness
 
         DispatcherTimer.RunOnce(() =>
         {
+            if (!args.Contains("--scheduler")) return;
+            var lifetime = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+            if (lifetime.Windows.OfType<Views.SchedulerWindow>().FirstOrDefault()?.DataContext is not ViewModels.SchedulerViewModel svm) return;
+            if (int.TryParse(Arg(args, "--queue"), out var qi) && qi < svm.Queues.Count) svm.Select(svm.Queues[qi]);
+            if (args.Contains("--delete")) svm.AskDeleteCommand.Execute(null);
+        }, TimeSpan.FromMilliseconds(2600));
+
+        DispatcherTimer.RunOnce(() =>
+        {
             if (Arg(args, "--show") is { } show) ShowFlyoutInline(window, show);
         }, TimeSpan.FromMilliseconds(1100));
     }
@@ -153,7 +162,17 @@ public static class DebugHarness
         var delay = int.TryParse(Arg(args, "--delay"), out var d) ? d : 1500;
         DispatcherTimer.RunOnce(() =>
         {
-            try { Capture(target ?? window, path); }
+            try
+            {
+                // With --scheduler the Scheduler window is the one to capture (--queue N picks its selected queue).
+                Visual shot = target ?? window;
+                if (args.Contains("--scheduler") && desktop.Windows.OfType<Views.SchedulerWindow>().FirstOrDefault() is { } sw)
+                {
+                    shot = sw;
+                }
+
+                Capture(shot, path);
+            }
             finally { desktop.Shutdown(); }
         }, TimeSpan.FromMilliseconds(delay));
     }

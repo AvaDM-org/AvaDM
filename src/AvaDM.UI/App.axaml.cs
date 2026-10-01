@@ -9,6 +9,7 @@ using AvaDM.Core.Diagnostics;
 using AvaDM.UI.Services;
 using AvaDM.UI.Theming;
 using AvaDM.UI.ViewModels;
+using AvaDM.UI.Views;
 using Serilog;
 
 namespace AvaDM.UI;
@@ -126,6 +127,20 @@ public partial class App : Application
             // a window close while close-to-tray is disabled (TrayIconService.OnWindowClosing),
             // or the OS session manager on logout/reboot.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            // "Manage queues…" in the queue picker opens the Scheduler window over the main window.
+            mainWindowViewModel.DownloadListViewModel.OpenScheduler = () =>
+            {
+                SchedulerWindow? scheduler = null;
+                var vm = new SchedulerViewModel(downloadManager, settings, () => scheduler?.Close());
+                scheduler = new SchedulerWindow { DataContext = vm };
+                _ = scheduler.ShowDialog(window);
+            };
+#if DEBUG
+            if (desktop.Args?.Contains("--scheduler") == true)
+                window.Opened += (_, _) => Avalonia.Threading.DispatcherTimer.RunOnce(
+                    () => mainWindowViewModel.DownloadListViewModel.OpenScheduler?.Invoke(), TimeSpan.FromMilliseconds(1200));
+#endif
 
             // AutoStartService registers its login command with --minimized so a launch at
             // login starts hidden in the tray. Earlier builds assigned the window as MainWindow
