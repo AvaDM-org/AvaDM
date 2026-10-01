@@ -18,13 +18,15 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
-                <ResourceInclude Source="/Themes/Dark.axaml" x:Key="Dark" />
-                <ResourceInclude Source="/Themes/Light.axaml" x:Key="Light" />
+                <!-- Static copies of the two built-in themes (same keys ThemeManager writes at runtime from
+                     the theme JSON); Dark glass is the default, Frost is the Light variant. -->
+                <ResourceInclude Source="/Themes/DarkGlass.axaml" x:Key="Dark" />
+                <ResourceInclude Source="/Themes/Frost.axaml" x:Key="Light" />
             </ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary.MergedDictionaries>
-                <!-- Spacing/radius/typography tokens - constant across both palettes. -->
+                <!-- Spacing/radius/height/typography - constant across all themes. -->
                 <ResourceInclude Source="/Themes/Metrics.axaml" />
-                <!-- Icon geometries (Assets/svg/*.svg) shared by Path.buttonIcon everywhere. -->
+                <!-- The one stroke icon set, drawn by Controls/Icon. -->
                 <ResourceInclude Source="/Controls/Icons.axaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
@@ -32,9 +34,10 @@
 
     <Application.Styles>
         <FluentTheme />
-        <StyleInclude Source="/Styles/Buttons.axaml" />
-        <StyleInclude Source="/Styles/StatusChip.axaml" />
-        <StyleInclude Source="/Styles/ProgressBar.axaml" />
-        <StyleInclude Source="/Styles/Toast.axaml" />
+        <StyleInclude Source="/Styles/Text.axaml" />
+        <StyleInclude Source="/Styles/Button.axaml" />
+        <StyleInclude Source="/Styles/Inputs.axaml" />
+        <StyleInclude Source="/Styles/Controls.axaml" />
+        <StyleInclude Source="/Styles/Surfaces.axaml" />
     </Application.Styles>
 </Application>

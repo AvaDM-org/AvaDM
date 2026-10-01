@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using AvaDM.Core;
 using AvaDM.Core.Diagnostics;
 using AvaDM.UI.Services;
+using AvaDM.UI.Theming;
 using AvaDM.UI.ViewModels;
 using Serilog;
 
@@ -25,6 +26,9 @@ public partial class App : Application
     /// keep it alive for the process lifetime regardless, but an unrooted local would be an easy
     /// target for "why is this here" confusion later.</summary>
     private TrayIconService? _trayIconService;
+
+    /// <summary>Applies themes from JSON at runtime (instant switching, Glass / solid fallback).</summary>
+    public ThemeManager ThemeManager { get; private set; } = null!;
 
     public override void Initialize()
     {
@@ -48,6 +52,21 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+#if DEBUG
+            if (AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []) && desktop.Args!.Contains("--gallery"))
+            {
+                ThemeManager = new ThemeManager(this, null);
+                AvaDM.UI.Debug.DebugHarness.ApplyLook(ThemeManager, desktop.Args);
+                var gallery = new AvaDM.UI.Debug.GalleryWindow(ThemeManager);
+                AvaDM.UI.Debug.DebugHarness.ApplySize(gallery, desktop.Args);
+                desktop.MainWindow = gallery;
+                if (double.TryParse(AvaDM.UI.Debug.DebugHarness.Arg(desktop.Args, "--scroll"), out var scrollY))
+                    gallery.Opened += (_, _) => Avalonia.Threading.DispatcherTimer.RunOnce(() => gallery.ScrollTo(scrollY), TimeSpan.FromMilliseconds(500));
+                AvaDM.UI.Debug.DebugHarness.ScheduleShot(gallery, desktop.Args, desktop, null);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+#endif
             // No DI container, per the plan - build the small object graph by hand and pass
             // instances through constructors, mirroring AvaDM.Console/Program.cs's wiring.
             var settings = new DownloadSettings();
@@ -55,6 +74,7 @@ public partial class App : Application
 
             var (closeToTray, doubleClickAction, autoUpdateEnabled, autoResumeDownloadsOnStartup) =
                 LoadStoredPreferences(uiPreferences);
+            ThemeManager = CreateThemeManager(settings, uiPreferences);
             DownloadSettingsStore.LoadInto(uiPreferences, settings);
 
             // Must be applied before DownloadManager is constructed below: it reads this off the
@@ -139,9 +159,34 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    /// <summary>Overrides App.axaml's static "Dark" default with whatever the user last chose in
-    /// Settings > Appearance, read synchronously before the window is created so there's no flash
-    /// of the wrong theme; also reads the close-to-tray and downloaded-item double-click
+    /// <summary>Builds the <see cref="Theming.ThemeManager"/> and applies the theme the user last chose
+    /// (Settings > Appearance), read synchronously before the window is created so there's no flash of
+    /// the wrong theme. Falls back to Dark glass; an old stored <c>ThemeVariant</c> of "Light" maps to Frost.</summary>
+    private ThemeManager CreateThemeManager(DownloadSettings settings, UiPreferencesRepository uiPreferences)
+    {
+        var themesDir = Path.Combine(Path.GetDirectoryName(settings.GetResolvedRepositoryPath()) ?? AppPaths.GetDataHome(), "themes");
+        var manager = new ThemeManager(this, themesDir);
+        try
+        {
+            var id = uiPreferences.GetValueAsync(UiPreferencesRepository.ThemeIdKey).GetAwaiter().GetResult();
+            if (id is null)
+            {
+                var legacy = uiPreferences.GetValueAsync(UiPreferencesRepository.ThemeVariantKey).GetAwaiter().GetResult();
+                id = legacy == "Light" ? "frost" : ThemeManager.DefaultThemeId;
+            }
+
+            var glass = uiPreferences.GetValueAsync(UiPreferencesRepository.GlassEnabledKey).GetAwaiter().GetResult();
+            manager.SetGlass(!bool.TryParse(glass, out var parsedGlass) || parsedGlass, osTransparency: true);
+            manager.Apply(manager.Find(id) ?? manager.Find(ThemeManager.DefaultThemeId)!);
+        }
+        catch
+        {
+            manager.Apply(manager.Find(ThemeManager.DefaultThemeId)!);
+        }
+        return manager;
+    }
+
+    /// <summary>Reads the close-to-tray and downloaded-item double-click
     /// preferences the same way so <see cref="TrayIconService"/> and the downloads list have them
     /// from the first frame. All reads share one best-effort try/catch, matching this method's
     /// original theme-only fallback style - a store that can't be read (e.g. permissions issue)
@@ -153,12 +198,6 @@ public partial class App : Application
         try
         {
             uiPreferences.InitializeAsync().GetAwaiter().GetResult();
-
-            var storedTheme = uiPreferences.GetValueAsync(UiPreferencesRepository.ThemeVariantKey).GetAwaiter().GetResult();
-            if (storedTheme is not null)
-            {
-                Current!.RequestedThemeVariant = storedTheme == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
-            }
 
             var storedCloseToTray = uiPreferences.GetValueAsync(UiPreferencesRepository.CloseToTrayKey).GetAwaiter().GetResult();
             var closeToTray = bool.TryParse(storedCloseToTray, out var parsedCloseToTray) ? parsedCloseToTray : true;

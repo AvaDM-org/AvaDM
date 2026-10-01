@@ -17,9 +17,6 @@
          swaps the page view model through DataTemplates. Each page's own toolbar carries its
          navigation entry point (Downloads -> Settings gear, Settings -> its own way back). -->
     <Window.DataTemplates>
-        <DataTemplate DataType="vm:DownloadListViewModel">
-            <views:DownloadListView />
-        </DataTemplate>
         <DataTemplate DataType="vm:SettingsViewModel">
             <views:SettingsView />
         </DataTemplate>
