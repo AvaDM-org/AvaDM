@@ -221,6 +221,17 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Esc on the downloads page clears the selection. Dialogs, menus and text boxes that use Esc
+        // mark the event handled first, so this only runs when nothing else claimed it.
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None
+            && DataContext is MainWindowViewModel { CurrentPageViewModel: DownloadListViewModel list }
+            && list.SelectedDownloads.Count > 0)
+        {
+            list.ClearSelectionCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         base.OnKeyDown(e);
     }
 }
