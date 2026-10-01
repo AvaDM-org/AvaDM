@@ -32,6 +32,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
   regardless of their queue's cap (the global limit still applies). Not visible in the app yet;
   the Scheduler screen comes later (#44).
 
+- Deleting a queue can now move its downloads to the Main queue (the default), remove them from
+  the list while keeping their files, or remove them and delete their files too (#44).
+
 ### Changed
 
 - Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a

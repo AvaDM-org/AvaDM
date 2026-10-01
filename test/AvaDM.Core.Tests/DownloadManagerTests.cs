@@ -1365,11 +1365,76 @@ public sealed class DownloadManagerTests : IDisposable
         await using var _a = sa;
         Assert.Null(a.Handle);
 
-        Assert.True(await manager.DeleteQueueAsync(queue.Id));
-        Assert.False(await manager.DeleteQueueAsync(QueueRecord.MainQueueId));
+        Assert.True((await manager.DeleteQueueAsync(queue.Id)).Success);
+        Assert.False((await manager.DeleteQueueAsync(QueueRecord.MainQueueId)).Success);
 
         Assert.Equal(QueueRecord.MainQueueId, (await manager.GetDownloadAsync(a.Id!.Value))!.QueueId);
         Assert.True(await WaitForHandleAsync(manager, a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task DeleteQueue_RemoveFromList_CancelsAndRemovesDownloadsButKeepsFiles()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night", maxConcurrent: 1);
+        var keptFile = Path.Combine(_tempDirectory, "kept.bin");
+        await File.WriteAllTextAsync(keptFile, "done");
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        var finished = await manager.AddDownloadAsync(server.Uri, keptFile, queueId: queue.Id);
+        await PollUntilStateAsync(manager, finished.Id!.Value, DownloadState.Completed);
+
+        var (running, s1) = await AddHeldAsync(manager, "running.bin", queue.Id);
+        var (waiting, s2) = await AddHeldAsync(manager, "waiting.bin", queue.Id);
+        var (other, s3) = await AddHeldAsync(manager, "other.bin"); // Main: must survive
+        await using var _1 = s1; await using var _2 = s2; await using var _3 = s3;
+        Assert.NotNull(running.Handle);
+
+        var result = await manager.DeleteQueueAsync(queue.Id, QueueDeleteMode.RemoveFromList);
+
+        Assert.True(result.Success);
+        Assert.Null(result.Error);
+        Assert.Null(await manager.GetDownloadAsync(finished.Id!.Value));
+        Assert.Null(await manager.GetDownloadAsync(running.Id!.Value));
+        Assert.Null(await manager.GetDownloadAsync(waiting.Id!.Value));
+        Assert.NotNull(await manager.GetDownloadAsync(other.Id!.Value));
+        Assert.True(File.Exists(keptFile));
+        Assert.DoesNotContain(await manager.GetQueuesAsync(), q => q.Id == queue.Id);
+        await manager.CancelDownloadAsync(other.Id!.Value);
+    }
+
+    [Fact]
+    public async Task DeleteQueue_RemoveAndDeleteFiles_AlsoDeletesTheFiles()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+        var file = Path.Combine(_tempDirectory, "gone.bin");
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        var added = await manager.AddDownloadAsync(server.Uri, file, queueId: queue.Id);
+        await PollUntilStateAsync(manager, added.Id!.Value, DownloadState.Completed);
+        Assert.True(File.Exists(file));
+
+        var result = await manager.DeleteQueueAsync(queue.Id, QueueDeleteMode.RemoveAndDeleteFiles);
+
+        Assert.True(result.Success);
+        Assert.False(File.Exists(file));
+        Assert.Null(await manager.GetDownloadAsync(added.Id!.Value));
+    }
+
+    [Fact]
+    public async Task DeleteQueue_MainOrUnknown_ChangesNothingEvenWhenRemovingDownloads()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var (a, sa) = await AddHeldAsync(manager, "a.bin");
+        await using var _a = sa;
+
+        Assert.False((await manager.DeleteQueueAsync(QueueRecord.MainQueueId, QueueDeleteMode.RemoveAndDeleteFiles)).Success);
+        Assert.False((await manager.DeleteQueueAsync(Guid.NewGuid(), QueueDeleteMode.RemoveFromList)).Success);
+
+        Assert.NotNull(manager.GetActiveHandle(a.Id!.Value));
         await manager.CancelDownloadAsync(a.Id!.Value);
     }
 

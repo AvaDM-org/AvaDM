@@ -872,17 +872,43 @@ public sealed class DownloadManager
         return true;
     }
 
-    /// <summary>Deletes a queue; its downloads (running ones keep running) move to Main. Returns
-    /// <c>false</c> for the default queue or an unknown id.</summary>
-    public async Task<bool> DeleteQueueAsync(Guid id)
+    /// <summary>Deletes a queue. With <see cref="QueueDeleteMode.MoveToMain"/> its downloads (running
+    /// ones keep running) move to Main; the other modes remove them first via
+    /// <see cref="RemoveDownloadAsync"/> (cancelling running ones), optionally deleting their files.
+    /// Nothing is touched, and <c>Success</c> is <c>false</c>, for the default queue or an unknown
+    /// id. If some file deletions fail the queue is still deleted and <c>Error</c> says so.</summary>
+    public async Task<(bool Success, string? Error)> DeleteQueueAsync(Guid id, QueueDeleteMode mode = QueueDeleteMode.MoveToMain)
     {
         await EnsureInitializedAsync();
+
+        var queue = await _repository.GetQueueByIdAsync(id);
+        if (queue is null)
+            return (false, "No queue found with that id.");
+        if (queue.IsDefault)
+            return (false, "The default queue can't be deleted.");
+
+        string? error = null;
+        if (mode != QueueDeleteMode.MoveToMain)
+        {
+            var failures = new List<string>();
+            foreach (var record in (await _repository.GetAllAsync()).Where(r => r.QueueId == id))
+            {
+                var (removed, removeError) = await RemoveDownloadAsync(record.Id, deleteFile: mode == QueueDeleteMode.RemoveAndDeleteFiles);
+                if (!removed && removeError is not null)
+                    failures.Add(removeError);
+            }
+
+            if (failures.Count > 0)
+                error = $"Queue deleted, but {failures.Count} download(s) had problems: {string.Join(" ", failures)}";
+        }
 
         await _admissionLock.WaitAsync();
         try
         {
+            // Whatever is still in the queue (the move-to-Main mode, or a download added while the
+            // removals above ran) moves to Main inside the same transaction that deletes the queue.
             if (!await _repository.DeleteQueueAsync(id))
-                return false;
+                return (false, "No queue found with that id.");
 
             foreach (var (handleId, handleQueue) in _handleQueues)
             {
@@ -896,7 +922,7 @@ public sealed class DownloadManager
         }
 
         await AdmitQueuedDownloadsAsync();
-        return true;
+        return (true, error);
     }
 
     /// <summary>Moves a download to the end of another queue, whatever its state. A running
