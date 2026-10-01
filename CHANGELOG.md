@@ -56,6 +56,11 @@ fail fast if its version has no section here**. Add the entry before pushing the
   screen arrives such a download shows as plain "Queued", and the "Cancel schedule" menu item is
   gone: use Remove instead (#44).
 
+- Downloads now remember when they last started and finished, how long they actually spent
+  transferring (pauses, queue waits and gaps between sessions excluded, summed across resumes) and
+  how many connections the final run used. The database moves to schema version 3 (a
+  `.bak-v2` backup is written first). Downloads finished by older builds have no such data. Nothing in the UI shows it yet.
+
 ### Changed
 
 - Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a
