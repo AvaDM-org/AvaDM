@@ -1438,6 +1438,250 @@ public sealed class DownloadManagerTests : IDisposable
         await manager.CancelDownloadAsync(a.Id!.Value);
     }
 
+    // ---- Queue schedules (B3a of #44) ----
+
+    private static FakeTimeProvider ClockAt(string utc)
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse(utc));
+        clock.SetLocalTimeZone(TimeZoneInfo.Utc);
+        return clock;
+    }
+
+    private static async Task<QueueRecord> CreateScheduledQueueAsync(
+        DownloadManager manager, string start, string? stop, QueueDays days = QueueDays.Everyday, int? maxConcurrent = null)
+    {
+        var queue = await manager.CreateQueueAsync("Night", maxConcurrent);
+        await manager.UpdateQueueAsync(queue with
+        {
+            Days = days,
+            StartTime = TimeOnly.Parse(start),
+            StopTime = stop is null ? null : TimeOnly.Parse(stop),
+        });
+        return (await manager.GetQueuesAsync()).Single(q => q.Id == queue.Id);
+    }
+
+    private static async Task WaitForNoHandleAsync(DownloadManager manager, Guid id)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (manager.GetActiveHandle(id) is not null && DateTime.UtcNow < deadline)
+            await Task.Delay(25);
+    }
+
+    [Fact]
+    public async Task ScheduledQueue_HoldsDownloadsUntilItsWindowOpens()
+    {
+        var clock = ClockAt("2026-09-30T00:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await CreateScheduledQueueAsync(manager, "01:00", "07:00");
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        await using var _a = sa;
+        Assert.Null(a.Handle);
+        Assert.Equal(DownloadState.Queued, (await manager.GetDownloadAsync(a.Id!.Value))!.State);
+
+        clock.Advance(TimeSpan.FromMinutes(59));
+        await manager.EvaluateSchedulesAsync();
+        Assert.Null(manager.GetActiveHandle(a.Id!.Value));
+
+        clock.Advance(TimeSpan.FromMinutes(1)); // 01:00
+        await manager.EvaluateSchedulesAsync();
+        Assert.True(await WaitForHandleAsync(manager, a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task StopTime_SendsRunningDownloadsBackToTheQueue_AndTheNextRunResumesThem()
+    {
+        var clock = ClockAt("2026-09-30T02:00:00Z"); // inside 01:00-07:00
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await CreateScheduledQueueAsync(manager, "01:00", "07:00");
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        await using var _a = sa;
+        Assert.NotNull(a.Handle);
+
+        clock.Advance(TimeSpan.FromHours(5)); // 07:00
+        await manager.EvaluateSchedulesAsync();
+
+        await PollUntilStateAsync(manager, a.Id!.Value, DownloadState.Queued);
+        await WaitForNoHandleAsync(manager, a.Id!.Value);
+        Assert.Null(manager.GetActiveHandle(a.Id!.Value));
+        Assert.Equal(DownloadState.Queued, (await manager.GetDownloadAsync(a.Id!.Value))!.State);
+
+        clock.Advance(TimeSpan.FromHours(18)); // next day 01:00
+        await manager.EvaluateSchedulesAsync();
+        Assert.True(await WaitForHandleAsync(manager, a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task StopTime_FreesTheGlobalSlotForAnotherOpenQueue()
+    {
+        var clock = ClockAt("2026-09-30T02:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, maxConcurrentDownloads: 1, timeProvider: clock);
+        var night = await CreateScheduledQueueAsync(manager, "01:00", "07:00");
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", night.Id);
+        var (b, sb) = await AddHeldAsync(manager, "b.bin"); // Main, waiting for the only slot
+        await using var _a = sa; await using var _b = sb;
+        Assert.NotNull(a.Handle);
+        Assert.Null(b.Handle);
+
+        clock.Advance(TimeSpan.FromHours(5));
+        await manager.EvaluateSchedulesAsync();
+
+        Assert.True(await WaitForHandleAsync(manager, b.Id!.Value));
+        Assert.Null(manager.GetActiveHandle(a.Id!.Value));
+        await manager.CancelDownloadAsync(b.Id!.Value);
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task StartNow_RunsInAClosedQueue_AndIsNotStoppedAtTheStopTime()
+    {
+        var clock = ClockAt("2026-09-30T02:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await CreateScheduledQueueAsync(manager, "01:00", "07:00");
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        await using var _a = sa;
+        clock.Advance(TimeSpan.FromHours(5));
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, a.Id!.Value, DownloadState.Queued);
+        await WaitForNoHandleAsync(manager, a.Id!.Value);
+
+        Assert.True(await manager.StartNowAsync(a.Id!.Value)); // 07:00, queue closed
+        Assert.True(await WaitForHandleAsync(manager, a.Id!.Value));
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await manager.EvaluateSchedulesAsync();
+        Assert.NotNull(manager.GetActiveHandle(a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task LaunchingInsideTheWindow_StartsWaitingDownloadsLate()
+    {
+        using var client = CreateHttpClient();
+        var closedClock = ClockAt("2026-09-30T00:00:00Z");
+        using var before = CreateManager(client, timeProvider: closedClock);
+        var queue = await CreateScheduledQueueAsync(before, "01:00", "07:00");
+        var (a, sa) = await AddHeldAsync(before, "a.bin", queue.Id);
+        await using var _a = sa;
+        Assert.Null(a.Handle); // closed, waiting
+
+        // "Next launch" at 03:00 - same database, a new process.
+        using var after = CreateManager(client, timeProvider: ClockAt("2026-09-30T03:00:00Z"));
+        after.StartScheduling();
+
+        Assert.True(await WaitForHandleAsync(after, a.Id!.Value));
+        await after.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task LaunchingAfterTheWindowPassed_SkipsIt()
+    {
+        using var client = CreateHttpClient();
+        using var before = CreateManager(client, timeProvider: ClockAt("2026-09-30T00:00:00Z"));
+        var queue = await CreateScheduledQueueAsync(before, "01:00", "07:00");
+        var (a, sa) = await AddHeldAsync(before, "a.bin", queue.Id);
+        await using var _a = sa;
+
+        using var after = CreateManager(client, timeProvider: ClockAt("2026-09-30T09:00:00Z"));
+        await after.EvaluateSchedulesAsync();
+
+        Assert.Null(after.GetActiveHandle(a.Id!.Value));
+        Assert.Equal(DownloadState.Queued, (await after.GetDownloadAsync(a.Id!.Value))!.State);
+    }
+
+    [Fact]
+    public async Task NoStopTime_OpensAtStart_AndClosesOnceTheQueueRunsOutOfWork()
+    {
+        var clock = ClockAt("2026-09-30T00:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await CreateScheduledQueueAsync(manager, "01:00", stop: null);
+        await manager.EvaluateSchedulesAsync();
+
+        await using var fast = await LocalHttpServer.StartAsync(CreatePayload(2 * 1024), holdBody: false);
+        var first = await manager.AddDownloadAsync(fast.Uri, Path.Combine(_tempDirectory, "first.bin"), queueId: queue.Id);
+        Assert.Null(first.Handle); // before 01:00
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, first.Id!.Value, DownloadState.Completed);
+
+        await manager.EvaluateSchedulesAsync(); // nothing left: the window ends
+        await using var fast2 = await LocalHttpServer.StartAsync(CreatePayload(2 * 1024), holdBody: false);
+        var second = await manager.AddDownloadAsync(fast2.Uri, Path.Combine(_tempDirectory, "second.bin"), queueId: queue.Id);
+        Assert.Null(second.Handle); // waits for the next start
+
+        clock.Advance(TimeSpan.FromHours(24));
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, second.Id!.Value, DownloadState.Completed);
+        Assert.True(File.Exists(Path.Combine(_tempDirectory, "second.bin")));
+    }
+
+    [Fact]
+    public async Task DisablingAQueue_StopsItsRunningDownloads()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        await using var _a = sa;
+        Assert.NotNull(a.Handle);
+
+        await manager.UpdateQueueAsync(queue with { Enabled = false });
+
+        await PollUntilStateAsync(manager, a.Id!.Value, DownloadState.Queued);
+        await manager.UpdateQueueAsync(queue with { Enabled = true });
+        Assert.True(await WaitForHandleAsync(manager, a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task ScheduleLoop_OpensTheQueueWhenTheClockReachesTheStartTime()
+    {
+        var clock = ClockAt("2026-09-30T00:59:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await CreateScheduledQueueAsync(manager, "01:00", "07:00");
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        await using var _a = sa;
+        manager.StartScheduling();
+        manager.StartScheduling(); // idempotent
+
+        // The loop sleeps on the fake clock; keep nudging it forward until it opens the window.
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (manager.GetActiveHandle(a.Id!.Value) is null && DateTime.UtcNow < deadline)
+        {
+            clock.Advance(TimeSpan.FromSeconds(5));
+            await Task.Delay(25);
+        }
+
+        Assert.NotNull(manager.GetActiveHandle(a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task UpdateQueue_RejectsAnInvalidSchedule()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.UpdateQueueAsync(queue with { Days = QueueDays.Weekdays })); // no start time
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.UpdateQueueAsync(queue with
+        {
+            Days = QueueDays.Weekdays, StartTime = new TimeOnly(1, 0), StopTime = new TimeOnly(1, 0),
+        }));
+    }
+
     [Fact]
     public async Task CreateQueue_RejectsBlankNameAndNonPositiveCap()
     {

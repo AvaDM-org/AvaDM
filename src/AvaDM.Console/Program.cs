@@ -16,6 +16,7 @@ var dashboard = new DownloadDashboard();
 using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 var settings = new DownloadSettings();
 var manager = new DownloadManager(httpClient, settings);
+manager.StartScheduling();
 
 var handles = new Dictionary<string, (Guid Id, DownloadHandle Handle)>();
 var nextId = 1;

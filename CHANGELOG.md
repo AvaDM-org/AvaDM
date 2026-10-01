@@ -32,6 +32,14 @@ fail fast if its version has no section here**. Add the entry before pushing the
   regardless of their queue's cap (the global limit still applies). Not visible in the app yet;
   the Scheduler screen comes later (#44).
 
+- Queues can now have a schedule: repeat days, a start time and an optional stop time, in your
+  local time (overnight windows and daylight-saving changes included). A queue only starts
+  downloads inside its window. At the stop time running downloads go back to the queue, keep their
+  progress, and continue at the next run. With no stop time a queue starts at its start time and
+  runs until it has nothing left. Starting AvaDM inside a window starts the waiting downloads late;
+  a window that passed while AvaDM was closed is skipped. Disabling a queue also stops its running
+  downloads. Not visible in the app yet (#44).
+
 - Deleting a queue can now move its downloads to the Main queue (the default), remove them from
   the list while keeping their files, or remove them and delete their files too (#44).
 
