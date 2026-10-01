@@ -26,6 +26,15 @@ fail fast if its version has no section here**. Add the entry before pushing the
   backup of the database (`avadm.db.bak-v0`) is written next to it before the upgrade. Nothing
   changes in how downloads behave yet; this is groundwork for scheduled queues (#44).
 
+- Queues now control when downloads start: each queue can cap how many of its downloads run at
+  once, on top of the global limit, and a disabled queue holds its downloads back. Queued
+  downloads can be moved between queues, reordered within their own queue, or started right away
+  regardless of their queue's cap (the global limit still applies). Not visible in the app yet;
+  the Scheduler screen comes later (#44).
+
+- Deleting a queue can now move its downloads to the Main queue (the default), remove them from
+  the list while keeping their files, or remove them and delete their files too (#44).
+
 ### Changed
 
 - Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a

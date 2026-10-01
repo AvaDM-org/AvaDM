@@ -49,6 +49,17 @@ public sealed class DownloadManager
     /// overrides whatever is held here.</summary>
     private readonly ConcurrentDictionary<Guid, DownloadOptions?> _queuedOptions = new();
 
+    /// <summary>Which queue each live handle counts against. Written (under
+    /// <see cref="_admissionLock"/>) before the handle goes into <see cref="_activeHandles"/> and
+    /// removed with it, so a per-queue running count never sees a handle with no queue.</summary>
+    private readonly ConcurrentDictionary<Guid, Guid> _handleQueues = new();
+
+    /// <summary>Downloads the user explicitly started now (<see cref="StartNowAsync"/>, or an add
+    /// with <c>startNow</c>): admitted ahead of everything else, exempt from their queue's cap and
+    /// open/enabled state (never from the global cap), and never bumped by a per-queue cap
+    /// enforcement. In memory only; cleared when the download's handle finalizes or it is removed.</summary>
+    private readonly ConcurrentDictionary<Guid, byte> _startNowRequested = new();
+
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
     /// <summary>Serializes every decision that reads-then-acts on "how many downloads are running
@@ -125,9 +136,15 @@ public sealed class DownloadManager
     /// <see cref="Downloader.StartDownload"/> and keeps the index in sync with the resulting handle
     /// for the rest of its life.</summary>
     public async Task<AddDownloadResult> AddDownloadAsync(
-        Uri uri, string? destinationPath, DownloadOptions? options = null, ConflictResolution? resolution = null)
+        Uri uri, string? destinationPath, DownloadOptions? options = null, ConflictResolution? resolution = null,
+        Guid? queueId = null, bool startNow = false)
     {
         await EnsureInitializedAsync();
+
+        // Checked before anything else, so an unknown queue can't leave a half-applied conflict
+        // resolution (a deleted .avadm, a cancelled stale handle) behind.
+        if (queueId is { } requestedQueue && await _repository.GetQueueByIdAsync(requestedQueue) is null)
+            return new AddDownloadResult(false, null, null, null, "No queue found with that id.");
 
         var (proceed, id, resolvedPath, conflict, error) = await ResolveConflictAsync(uri, destinationPath, resolution);
         if (!proceed)
@@ -138,6 +155,8 @@ public sealed class DownloadManager
         // The per-download limit is persisted with the row: an explicit options object (even with
         // a null limit, i.e. "unlimited") wins; no options at all (a bare resume) keeps whatever
         // the existing row already had.
+        // An explicit queue wins; otherwise a restarted row stays where it was, and a new row goes to Main.
+        var targetQueueId = queueId ?? (isRestart ? conflict!.ExistingRecord!.QueueId : QueueRecord.MainQueueId);
         var speedLimit = EffectiveSpeedLimit(options, isRestart ? conflict?.ExistingRecord : null);
         options = (options ?? new DownloadOptions()) with { InitialSpeedLimitBytesPerSecond = speedLimit };
 
@@ -151,18 +170,27 @@ public sealed class DownloadManager
         {
             if (isRestart)
             {
-                return state == DownloadState.Queued && resolution is ConflictResolution.Resume
-                    ? QueueResumedAsync(id, speedLimit)
-                    : _repository.ResetForRestartAsync(id, state, 0, speedLimit);
+                return RestartAsync(state);
             }
 
-            return _repository.InsertAsync(id, uri.AbsoluteUri, resolvedPath, state, 0, speedLimit);
+            return _repository.InsertAsync(id, uri.AbsoluteUri, resolvedPath, state, 0, speedLimit, targetQueueId);
+        }
+
+        async Task RestartAsync(DownloadState state)
+        {
+            if (state == DownloadState.Queued && resolution is ConflictResolution.Resume)
+                await QueueResumedAsync(id, speedLimit);
+            else
+                await _repository.ResetForRestartAsync(id, state, 0, speedLimit);
+
+            if (targetQueueId != conflict!.ExistingRecord!.QueueId)
+                await _repository.MoveDownloadToQueueAsync(id, targetQueueId);
         }
 
         // Only actually starts the transfer (and only then calls Downloader.StartDownload) if
         // there's a free concurrency slot right now; otherwise the row is persisted as Queued and
         // AdmitQueuedDownloadsAsync starts it later once one opens up.
-        var handle = await TryStartHandleAsync(id, uri, resolvedPath, options, PersistAsync);
+        var handle = await TryStartHandleAsync(id, uri, resolvedPath, options, PersistAsync, targetQueueId, startNow);
 
         if (handle is null)
             _queuedOptions[id] = options;
@@ -260,6 +288,7 @@ public sealed class DownloadManager
         _scheduler.Cancel(id);
         await _repository.DeleteAsync(id);
         _queuedOptions.TryRemove(id, out _);
+        _startNowRequested.TryRemove(id, out _);
         _autoRetryAttempts.TryRemove(id, out _);
         return true;
     }
@@ -382,6 +411,22 @@ public sealed class DownloadManager
 
     private int RunningHandleCount() => _activeHandles.Values.Count(h => h.State == DownloadState.Running);
 
+    private int RunningInQueue(Guid queueId) =>
+        _activeHandles.Count(kv => kv.Value.State == DownloadState.Running && _handleQueues.TryGetValue(kv.Key, out var q) && q == queueId);
+
+    /// <summary>The admission rule, called with <see cref="_admissionLock"/> held: there must be
+    /// room under the global cap, and - unless <paramref name="force"/> (a "start now") - the
+    /// download's queue must be enabled and under its own cap. A forced start still respects the
+    /// global cap.</summary>
+    private bool CanStart(QueueRecord queue, bool force)
+    {
+        if (RunningHandleCount() >= _settings.DefaultMaxConcurrentDownloads)
+            return false;
+        if (force)
+            return true;
+        return queue.Enabled && (queue.MaxConcurrent is not { } cap || RunningInQueue(queue.Id) < cap);
+    }
+
     /// <summary>Starts a transfer and registers it as active only if there's room under
     /// <see cref="DownloadSettings.DefaultMaxConcurrentDownloads"/> right now, returning
     /// <c>null</c> instead of a handle when there isn't (after persisting the row as
@@ -414,19 +459,29 @@ public sealed class DownloadManager
     /// download that failed immediately could get stuck permanently showing Running (second
     /// bullet) - both found via manual testing of #25.</summary>
     private async Task<DownloadHandle?> TryStartHandleAsync(
-        Guid id, Uri uri, string resolvedPath, DownloadOptions? options, Func<DownloadState, Task> persistAsync)
+        Guid id, Uri uri, string resolvedPath, DownloadOptions? options, Func<DownloadState, Task> persistAsync,
+        Guid queueId, bool startNow)
     {
         await _admissionLock.WaitAsync();
         try
         {
-            if (RunningHandleCount() >= _settings.DefaultMaxConcurrentDownloads)
+            var queue = await _repository.GetQueueByIdAsync(queueId)
+                ?? await _repository.GetQueueByIdAsync(QueueRecord.MainQueueId)
+                ?? throw new InvalidOperationException("The default queue is missing from the database.");
+
+            if (!CanStart(queue, startNow))
             {
                 await persistAsync(DownloadState.Queued);
+                if (startNow)
+                    _startNowRequested[id] = 0; // the global cap was full: next in line for a slot
                 return null;
             }
 
             await persistAsync(DownloadState.Running);
+            if (startNow)
+                _startNowRequested[id] = 0;
             var handle = _downloader.StartDownload(uri, resolvedPath, options);
+            _handleQueues[id] = queue.Id;
             _activeHandles[id] = handle;
             SyncToRepository(id, handle);
             return handle;
@@ -453,18 +508,24 @@ public sealed class DownloadManager
         await _admissionLock.WaitAsync();
         try
         {
-            var limit = _settings.DefaultMaxConcurrentDownloads;
-            var running = RunningHandleCount();
-            if (running >= limit)
+            if (RunningHandleCount() >= _settings.DefaultMaxConcurrentDownloads)
                 return;
 
+            var queues = (await _repository.GetQueuesAsync()).ToDictionary(q => q.Id);
+            var main = queues[QueueRecord.MainQueueId];
+
+            // Priority across queues: explicit "start now" requests first, then queues in their list
+            // order (so when the global cap is scarce, earlier queues win), then position in the queue.
             var queued = (await _repository.GetAllAsync())
                 .Where(r => r.State == DownloadState.Queued)
-                .OrderBy(r => r.QueueOrder);
+                .OrderBy(r => _startNowRequested.ContainsKey(r.Id) ? 0 : 1)
+                .ThenBy(r => queues.GetValueOrDefault(r.QueueId, main).SortOrder)
+                .ThenBy(r => r.QueueOrder)
+                .ToList();
 
             foreach (var record in queued)
             {
-                if (running >= limit)
+                if (RunningHandleCount() >= _settings.DefaultMaxConcurrentDownloads)
                     break;
 
                 // Defensive: never start a second handle for an id that already has a live one.
@@ -473,6 +534,10 @@ public sealed class DownloadManager
                 // download another in-flight call just started (see TryStartHandleAsync's doc
                 // comment for the exact race this guards against).
                 if (_activeHandles.ContainsKey(record.Id))
+                    continue;
+
+                var queue = queues.GetValueOrDefault(record.QueueId, main);
+                if (!CanStart(queue, _startNowRequested.ContainsKey(record.Id)))
                     continue;
 
                 _queuedOptions.TryRemove(record.Id, out var queuedOptions);
@@ -485,6 +550,7 @@ public sealed class DownloadManager
                 // download could otherwise race this write with its own terminal-state one.
                 await _repository.UpdateStateAsync(record.Id, DownloadState.Running);
                 var handle = _downloader.StartDownload(new Uri(record.Uri), record.DestinationPath, options);
+                _handleQueues[record.Id] = queue.Id;
                 _activeHandles[record.Id] = handle;
                 // A SetDownloadSpeedLimitAsync that landed between reading the record and
                 // registering the handle wrote the DB but found no handle to update; pick it up.
@@ -492,7 +558,6 @@ public sealed class DownloadManager
                     && fresh.SpeedLimitBytesPerSecond != handle.SpeedLimitBytesPerSecond)
                     handle.SetSpeedLimit(fresh.SpeedLimitBytesPerSecond);
                 SyncToRepository(record.Id, handle);
-                running++;
             }
         }
         finally
@@ -523,20 +588,38 @@ public sealed class DownloadManager
         await _admissionLock.WaitAsync();
         try
         {
-            var limit = _settings.DefaultMaxConcurrentDownloads;
             var runningHandles = _activeHandles
                 .Where(kv => kv.Value.State == DownloadState.Running)
                 .ToDictionary(kv => kv.Key, kv => kv.Value);
-
-            var excess = runningHandles.Count - limit;
-            if (excess <= 0)
+            if (runningHandles.Count == 0)
                 return;
 
-            var toRequeue = (await _repository.GetAllAsync())
+            var queues = (await _repository.GetQueuesAsync()).ToDictionary(q => q.Id);
+            var records = (await _repository.GetAllAsync())
                 .Where(r => runningHandles.ContainsKey(r.Id))
-                .OrderByDescending(r => r.QueueOrder)
-                .Take(excess)
                 .ToList();
+
+            var toRequeue = new List<DownloadRecord>();
+
+            // Per-queue caps first. A "start now" download is exempt: it is over its queue's cap on purpose.
+            foreach (var group in records.GroupBy(r => _handleQueues.GetValueOrDefault(r.Id, r.QueueId)))
+            {
+                if (!queues.TryGetValue(group.Key, out var queue) || queue.MaxConcurrent is not { } cap)
+                    continue;
+
+                var excess = group.Count() - cap;
+                if (excess > 0)
+                    toRequeue.AddRange(group
+                        .Where(r => !_startNowRequested.ContainsKey(r.Id))
+                        .OrderByDescending(r => r.QueueOrder)
+                        .Take(excess));
+            }
+
+            // Then the global cap, over whatever is left running.
+            var remaining = records.Except(toRequeue).ToList();
+            var globalExcess = remaining.Count - _settings.DefaultMaxConcurrentDownloads;
+            if (globalExcess > 0)
+                toRequeue.AddRange(remaining.OrderByDescending(r => r.QueueOrder).Take(globalExcess));
 
             foreach (var record in toRequeue)
             {
@@ -618,6 +701,7 @@ public sealed class DownloadManager
         await _repository.DeleteAsync(id);
         _autoRetryAttempts.TryRemove(id, out _);
         _queuedOptions.TryRemove(id, out _);
+        _startNowRequested.TryRemove(id, out _);
 
         if (deleteFile)
         {
@@ -674,6 +758,7 @@ public sealed class DownloadManager
 
         _autoRetryAttempts.TryRemove(id, out _);
         _queuedOptions.TryRemove(id, out _);
+        _startNowRequested.TryRemove(id, out _);
 
         try
         {
@@ -725,21 +810,179 @@ public sealed class DownloadManager
     {
         await EnsureInitializedAsync();
 
-        var queued = (await _repository.GetAllAsync())
-            .Where(r => r.State == DownloadState.Queued)
-            .OrderBy(r => r.QueueOrder)
-            .ToList();
+        // Under the admission lock so an admission pass never reads a half-reordered queue.
+        await _admissionLock.WaitAsync();
+        try
+        {
+            var all = await _repository.GetAllAsync();
+            var subject = all.FirstOrDefault(r => r.Id == id);
+            if (subject is null || subject.State != DownloadState.Queued)
+                return false;
 
-        var index = queued.FindIndex(r => r.Id == id);
-        var neighborIndex = index + offset;
-        if (index < 0 || neighborIndex < 0 || neighborIndex >= queued.Count)
+            // Neighbours are taken within the download's own queue only.
+            var queued = all
+                .Where(r => r.State == DownloadState.Queued && r.QueueId == subject.QueueId)
+                .OrderBy(r => r.QueueOrder)
+                .ToList();
+
+            var index = queued.FindIndex(r => r.Id == id);
+            var neighborIndex = index + offset;
+            if (neighborIndex < 0 || neighborIndex >= queued.Count)
+                return false;
+
+            await _repository.SwapQueueOrderAsync(queued[index].Id, queued[neighborIndex].Id);
+            return true;
+        }
+        finally
+        {
+            _admissionLock.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<QueueRecord>> GetQueuesAsync()
+    {
+        await EnsureInitializedAsync();
+        return await _repository.GetQueuesAsync();
+    }
+
+    /// <summary>Creates a queue at the end of the list. Its schedule is set with
+    /// <see cref="UpdateQueueAsync"/>.</summary>
+    public async Task<QueueRecord> CreateQueueAsync(string name, int? maxConcurrent = null)
+    {
+        await EnsureInitializedAsync();
+        ValidateQueue(name, maxConcurrent);
+
+        var queue = new QueueRecord(Guid.NewGuid(), name.Trim(), true, false, QueueDays.None, null, null, maxConcurrent, QueueFinishedAction.DoNothing, 0);
+        await _repository.InsertQueueAsync(queue);
+        return (await _repository.GetQueueByIdAsync(queue.Id))!;
+    }
+
+    /// <summary>Saves a queue's settings, then re-applies admission: a raised cap or a re-enabled
+    /// queue lets waiting downloads start, a lowered cap sends the excess back to the queue.</summary>
+    public async Task<bool> UpdateQueueAsync(QueueRecord queue)
+    {
+        await EnsureInitializedAsync();
+        ValidateQueue(queue.Name, queue.MaxConcurrent);
+        if (await _repository.GetQueueByIdAsync(queue.Id) is null)
             return false;
 
-        var current = queued[index];
-        var neighbor = queued[neighborIndex];
-        await _repository.UpdateQueueOrderAsync(current.Id, neighbor.QueueOrder);
-        await _repository.UpdateQueueOrderAsync(neighbor.Id, current.QueueOrder);
+        await _repository.UpdateQueueAsync(queue with { Name = queue.Name.Trim() });
+        await EnforceConcurrencyLimitAsync();
+        await AdmitQueuedDownloadsAsync();
         return true;
+    }
+
+    /// <summary>Deletes a queue. With <see cref="QueueDeleteMode.MoveToMain"/> its downloads (running
+    /// ones keep running) move to Main; the other modes remove them first via
+    /// <see cref="RemoveDownloadAsync"/> (cancelling running ones), optionally deleting their files.
+    /// Nothing is touched, and <c>Success</c> is <c>false</c>, for the default queue or an unknown
+    /// id. If some file deletions fail the queue is still deleted and <c>Error</c> says so.</summary>
+    public async Task<(bool Success, string? Error)> DeleteQueueAsync(Guid id, QueueDeleteMode mode = QueueDeleteMode.MoveToMain)
+    {
+        await EnsureInitializedAsync();
+
+        var queue = await _repository.GetQueueByIdAsync(id);
+        if (queue is null)
+            return (false, "No queue found with that id.");
+        if (queue.IsDefault)
+            return (false, "The default queue can't be deleted.");
+
+        string? error = null;
+        if (mode != QueueDeleteMode.MoveToMain)
+        {
+            var failures = new List<string>();
+            foreach (var record in (await _repository.GetAllAsync()).Where(r => r.QueueId == id))
+            {
+                var (removed, removeError) = await RemoveDownloadAsync(record.Id, deleteFile: mode == QueueDeleteMode.RemoveAndDeleteFiles);
+                if (!removed && removeError is not null)
+                    failures.Add(removeError);
+            }
+
+            if (failures.Count > 0)
+                error = $"Queue deleted, but {failures.Count} download(s) had problems: {string.Join(" ", failures)}";
+        }
+
+        await _admissionLock.WaitAsync();
+        try
+        {
+            // Whatever is still in the queue (the move-to-Main mode, or a download added while the
+            // removals above ran) moves to Main inside the same transaction that deletes the queue.
+            if (!await _repository.DeleteQueueAsync(id))
+                return (false, "No queue found with that id.");
+
+            foreach (var (handleId, handleQueue) in _handleQueues)
+            {
+                if (handleQueue == id)
+                    _handleQueues[handleId] = QueueRecord.MainQueueId;
+            }
+        }
+        finally
+        {
+            _admissionLock.Release();
+        }
+
+        await AdmitQueuedDownloadsAsync();
+        return (true, error);
+    }
+
+    /// <summary>Moves a download to the end of another queue, whatever its state. A running
+    /// download keeps running and from now on counts against the new queue (it may take that
+    /// queue over its cap until something finishes; it is not bumped). Returns <c>false</c> for an
+    /// unknown download or queue.</summary>
+    public async Task<bool> MoveToQueueAsync(Guid id, Guid queueId)
+    {
+        await EnsureInitializedAsync();
+
+        await _admissionLock.WaitAsync();
+        try
+        {
+            if (await _repository.GetByIdAsync(id) is null || await _repository.GetQueueByIdAsync(queueId) is null)
+                return false;
+
+            await _repository.MoveDownloadToQueueAsync(id, queueId);
+            if (_handleQueues.ContainsKey(id))
+                _handleQueues[id] = queueId;
+        }
+        finally
+        {
+            _admissionLock.Release();
+        }
+
+        await AdmitQueuedDownloadsAsync();
+        return true;
+    }
+
+    /// <summary>"Start now" for a waiting download: puts it at the front of its queue and ahead of
+    /// every other queued download, and lets it start regardless of its queue's cap or enabled
+    /// state. It still respects the global cap - if that is full it is next in line for a slot.
+    /// Returns <c>false</c> if the download isn't queued (or held with <see cref="PauseQueuedDownloadAsync"/>);
+    /// <c>true</c> if it is already running.</summary>
+    public async Task<bool> StartNowAsync(Guid id)
+    {
+        await EnsureInitializedAsync();
+
+        var record = await _repository.GetByIdAsync(id);
+        if (record is null)
+            return false;
+        if (GetActiveHandle(id) is not null)
+            return true;
+        if (record.State is not (DownloadState.Queued or DownloadState.QueuedPaused))
+            return false;
+
+        _startNowRequested[id] = 0;
+        if (record.State == DownloadState.QueuedPaused)
+            await _repository.UpdateStateAsync(id, DownloadState.Queued);
+        await _repository.MoveDownloadToFrontAsync(id);
+        await AdmitQueuedDownloadsAsync();
+        return true;
+    }
+
+    private static void ValidateQueue(string name, int? maxConcurrent)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("A queue needs a name.", nameof(name));
+        if (maxConcurrent is < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxConcurrent), "Simultaneous downloads must be at least 1, or null for no queue cap.");
     }
 
     /// <summary>Bulk-resumes every download left <see cref="DownloadState.Pending"/>,
@@ -858,7 +1101,11 @@ public sealed class DownloadManager
             // for this id (see its stale-handle guard) by the time this finally runs, a plain
             // TryRemove(id) would delete that newer entry out from under it rather than this
             // (now-stale) one.
-            ((ICollection<KeyValuePair<Guid, DownloadHandle>>)_activeHandles).Remove(new(id, handle));
+            if (((ICollection<KeyValuePair<Guid, DownloadHandle>>)_activeHandles).Remove(new(id, handle)))
+            {
+                _handleQueues.TryRemove(id, out _);
+                _startNowRequested.TryRemove(id, out _);
+            }
         }
 
         // A terminal handle (Completed/Failed/Cancelled) always frees its slot. TryAutoRetryAsync

@@ -184,6 +184,56 @@ public sealed class QueueRepositoryTests : IDisposable
         Assert.Equal(QueueRecord.MainQueueId, (await repository.GetByIdAsync(id))!.QueueId);
     }
 
+    [Fact]
+    public async Task Insert_AssignsQueueOrderPerQueue()
+    {
+        var repository = await InitializedAsync();
+        var queue = NewQueue("Night");
+        await repository.InsertQueueAsync(queue);
+
+        var main1 = await repository.InsertAsync(Guid.NewGuid(), "http://x/1", Path.Combine(_tempDirectory, "1"), DownloadState.Queued, 0);
+        var night1 = await repository.InsertAsync(Guid.NewGuid(), "http://x/2", Path.Combine(_tempDirectory, "2"), DownloadState.Queued, 0, queueId: queue.Id);
+        var main2 = await repository.InsertAsync(Guid.NewGuid(), "http://x/3", Path.Combine(_tempDirectory, "3"), DownloadState.Queued, 0);
+
+        Assert.Equal(1, main1.QueueOrder);
+        Assert.Equal(1, night1.QueueOrder);
+        Assert.Equal(2, main2.QueueOrder);
+    }
+
+    [Fact]
+    public async Task MoveDownloadToQueue_AppendsToTheDestinationQueue()
+    {
+        var repository = await InitializedAsync();
+        var queue = NewQueue("Night");
+        await repository.InsertQueueAsync(queue);
+        await repository.InsertAsync(Guid.NewGuid(), "http://x/1", Path.Combine(_tempDirectory, "1"), DownloadState.Queued, 0, queueId: queue.Id);
+        var mover = Guid.NewGuid();
+        await repository.InsertAsync(mover, "http://x/2", Path.Combine(_tempDirectory, "2"), DownloadState.Queued, 0);
+
+        await repository.MoveDownloadToQueueAsync(mover, queue.Id);
+
+        var moved = (await repository.GetByIdAsync(mover))!;
+        Assert.Equal(queue.Id, moved.QueueId);
+        Assert.Equal(2, moved.QueueOrder);
+    }
+
+    [Fact]
+    public async Task SwapQueueOrder_ExchangesBothValues_AndMoveToFrontGoesBeforeTheFirst()
+    {
+        var repository = await InitializedAsync();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        await repository.InsertAsync(first, "http://x/1", Path.Combine(_tempDirectory, "1"), DownloadState.Queued, 0);
+        await repository.InsertAsync(second, "http://x/2", Path.Combine(_tempDirectory, "2"), DownloadState.Queued, 0);
+
+        await repository.SwapQueueOrderAsync(first, second);
+        Assert.Equal(2, (await repository.GetByIdAsync(first))!.QueueOrder);
+        Assert.Equal(1, (await repository.GetByIdAsync(second))!.QueueOrder);
+
+        await repository.MoveDownloadToFrontAsync(first);
+        Assert.True((await repository.GetByIdAsync(first))!.QueueOrder < (await repository.GetByIdAsync(second))!.QueueOrder);
+    }
+
     private async Task<DownloadRepository> InitializedAsync()
     {
         var repository = new DownloadRepository(DatabasePath);

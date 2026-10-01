@@ -52,3 +52,16 @@ public sealed record QueueRecord(
     /// without a lookup.</summary>
     public static readonly Guid MainQueueId = new("00000000-0000-0000-0000-000000000001");
 }
+
+/// <summary>What happens to a queue's downloads when the queue is deleted.</summary>
+public enum QueueDeleteMode
+{
+    /// <summary>Keep the downloads and move them to the Main queue (the safe default).</summary>
+    MoveToMain,
+
+    /// <summary>Remove them from the list, cancelling any that are running. Files on disk are left alone.</summary>
+    RemoveFromList,
+
+    /// <summary>Remove them from the list and delete their files (the finished file, or the partial <c>.avadm</c> one).</summary>
+    RemoveAndDeleteFiles,
+}

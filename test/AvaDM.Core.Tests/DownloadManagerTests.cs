@@ -1100,6 +1100,354 @@ public sealed class DownloadManagerTests : IDisposable
         Assert.Equal(DownloadState.Running, record!.State); // untouched, not flipped to Queued either
     }
 
+    // ---- Named queues (B2 of #44): per-queue caps, global cap, moves, start now ----
+
+    private async Task<(AddDownloadResult Result, LocalHttpServer Server)> AddHeldAsync(
+        DownloadManager manager, string name, Guid? queueId = null, bool startNow = false)
+    {
+        var server = await LocalHttpServer.StartAsync(CreatePayload(64 * 1024), holdBody: true);
+        var result = await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, name), queueId: queueId, startNow: startNow);
+        return (result, server);
+    }
+
+    private static async Task<bool> WaitForHandleAsync(DownloadManager manager, Guid id)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (manager.GetActiveHandle(id) is null && DateTime.UtcNow < deadline)
+            await Task.Delay(25);
+        return manager.GetActiveHandle(id) is not null;
+    }
+
+    [Fact]
+    public async Task QueueCap_LimitsOnlyThatQueue()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night", maxConcurrent: 1);
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        var (b, sb) = await AddHeldAsync(manager, "b.bin", queue.Id);
+        var (c, sc) = await AddHeldAsync(manager, "c.bin");
+        await using var _a = sa; await using var _b = sb; await using var _c = sc;
+
+        Assert.NotNull(a.Handle);
+        Assert.Null(b.Handle);
+        Assert.Equal(DownloadState.Queued, (await manager.GetDownloadAsync(b.Id!.Value))!.State);
+        Assert.NotNull(c.Handle); // Main has no cap of its own
+
+        foreach (var r in new[] { a, b, c })
+            await manager.CancelDownloadAsync(r.Id!.Value);
+    }
+
+    [Fact]
+    public async Task GlobalCap_AppliesAcrossQueues()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client, maxConcurrentDownloads: 1);
+        var queue = await manager.CreateQueueAsync("Night");
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        var (b, sb) = await AddHeldAsync(manager, "b.bin");
+        await using var _a = sa; await using var _b = sb;
+
+        Assert.NotNull(a.Handle);
+        Assert.Null(b.Handle);
+
+        await manager.CancelDownloadAsync(a.Id!.Value);
+        Assert.True(await WaitForHandleAsync(manager, b.Id!.Value));
+        await manager.CancelDownloadAsync(b.Id!.Value);
+    }
+
+    [Fact]
+    public async Task DisabledQueue_HoldsDownloadsUntilReEnabled()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+        await manager.UpdateQueueAsync(queue with { Enabled = false });
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        await using var _a = sa;
+        Assert.Null(a.Handle);
+        Assert.Equal(DownloadState.Queued, (await manager.GetDownloadAsync(a.Id!.Value))!.State);
+
+        await manager.UpdateQueueAsync(queue with { Enabled = true });
+
+        Assert.True(await WaitForHandleAsync(manager, a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task MoveToQueue_WaitingDownload_StartsWhenNewQueueHasRoom()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night", maxConcurrent: 1);
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        var (b, sb) = await AddHeldAsync(manager, "b.bin", queue.Id);
+        await using var _a = sa; await using var _b = sb;
+        Assert.Null(b.Handle);
+
+        Assert.True(await manager.MoveToQueueAsync(b.Id!.Value, QueueRecord.MainQueueId));
+
+        Assert.Equal(QueueRecord.MainQueueId, (await manager.GetDownloadAsync(b.Id!.Value))!.QueueId);
+        Assert.True(await WaitForHandleAsync(manager, b.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+        await manager.CancelDownloadAsync(b.Id!.Value);
+    }
+
+    [Fact]
+    public async Task MoveToQueue_UnknownDownloadOrQueue_ReturnsFalse()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var (a, sa) = await AddHeldAsync(manager, "a.bin");
+        await using var _a = sa;
+
+        Assert.False(await manager.MoveToQueueAsync(Guid.NewGuid(), QueueRecord.MainQueueId));
+        Assert.False(await manager.MoveToQueueAsync(a.Id!.Value, Guid.NewGuid()));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task UpdateQueue_LoweredCap_RequeuesTheNewestRunningDownload()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night", maxConcurrent: 2);
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        var (b, sb) = await AddHeldAsync(manager, "b.bin", queue.Id);
+        await using var _a = sa; await using var _b = sb;
+        Assert.NotNull(a.Handle);
+        Assert.NotNull(b.Handle);
+
+        await manager.UpdateQueueAsync(queue with { MaxConcurrent = 1 });
+
+        var requeued = await PollUntilStateAsync(manager, b.Id!.Value, DownloadState.Queued);
+        Assert.Equal(DownloadState.Queued, requeued.State);
+        Assert.Equal(DownloadState.Running, (await manager.GetDownloadAsync(a.Id!.Value))!.State);
+
+        await manager.CancelDownloadAsync(a.Id!.Value);
+        await manager.CancelDownloadAsync(b.Id!.Value);
+    }
+
+    [Fact]
+    public async Task StartNow_QueuedRow_IgnoresItsQueueCap()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night", maxConcurrent: 1);
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        var (b, sb) = await AddHeldAsync(manager, "b.bin", queue.Id);
+        await using var _a = sa; await using var _b = sb;
+        Assert.Null(b.Handle);
+
+        Assert.True(await manager.StartNowAsync(b.Id!.Value));
+
+        Assert.True(await WaitForHandleAsync(manager, b.Id!.Value));
+        Assert.NotNull(manager.GetActiveHandle(a.Id!.Value));
+
+        // A later cap change must not bump the download the user explicitly started.
+        await manager.UpdateQueueAsync(queue with { MaxConcurrent = 1 });
+        await Task.Delay(200);
+        Assert.NotNull(manager.GetActiveHandle(b.Id!.Value));
+
+        await manager.CancelDownloadAsync(a.Id!.Value);
+        await manager.CancelDownloadAsync(b.Id!.Value);
+    }
+
+    [Fact]
+    public async Task StartNow_GlobalCapFull_MakesTheRowNextInLine()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client, maxConcurrentDownloads: 1);
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin");
+        var (b, sb) = await AddHeldAsync(manager, "b.bin");
+        var (c, sc) = await AddHeldAsync(manager, "c.bin");
+        await using var _a = sa; await using var _b = sb; await using var _c = sc;
+
+        Assert.True(await manager.StartNowAsync(c.Id!.Value));
+        Assert.Null(manager.GetActiveHandle(c.Id!.Value)); // the global cap still holds
+
+        await manager.CancelDownloadAsync(a.Id!.Value);
+
+        Assert.True(await WaitForHandleAsync(manager, c.Id!.Value));
+        Assert.Null(manager.GetActiveHandle(b.Id!.Value)); // b was ahead of c, but c was started now
+        await manager.CancelDownloadAsync(c.Id!.Value);
+        await manager.CancelDownloadAsync(b.Id!.Value);
+    }
+
+    [Fact]
+    public async Task StartNow_NotWaiting_ReturnsFalse_AndUnknownReturnsFalse()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var (a, sa) = await AddHeldAsync(manager, "a.bin");
+        await using var _a = sa;
+
+        Assert.True(await manager.StartNowAsync(a.Id!.Value)); // already running
+        Assert.False(await manager.StartNowAsync(Guid.NewGuid()));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+        await PollUntilStateAsync(manager, a.Id!.Value, DownloadState.Cancelled);
+        var deadline = DateTime.UtcNow.AddSeconds(5); // the handle leaves the live map once it finalizes
+        while (manager.GetActiveHandle(a.Id!.Value) is not null && DateTime.UtcNow < deadline)
+            await Task.Delay(25);
+        Assert.False(await manager.StartNowAsync(a.Id!.Value)); // cancelled, not waiting
+    }
+
+    [Fact]
+    public async Task AddDownload_StartNow_BypassesADisabledQueue()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+        await manager.UpdateQueueAsync(queue with { Enabled = false });
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id, startNow: true);
+        await using var _a = sa;
+
+        Assert.NotNull(a.Handle);
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task AddDownload_UnknownQueue_FailsWithoutCreatingARow()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+
+        var result = await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "a.bin"), queueId: Guid.NewGuid());
+
+        Assert.False(result.Success);
+        Assert.Equal("No queue found with that id.", result.Error);
+        Assert.Empty(await manager.GetAllDownloadsAsync());
+    }
+
+    [Fact]
+    public async Task MoveQueuedDownloadUp_OnlySwapsWithinTheSameQueue()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client, maxConcurrentDownloads: 1);
+        var queue = await manager.CreateQueueAsync("Night");
+
+        var (occupant, so) = await AddHeldAsync(manager, "occupant.bin");
+        var (n1, s1) = await AddHeldAsync(manager, "n1.bin", queue.Id);
+        var (m1, s2) = await AddHeldAsync(manager, "m1.bin");
+        var (n2, s3) = await AddHeldAsync(manager, "n2.bin", queue.Id);
+        await using var _o = so; await using var _1 = s1; await using var _2 = s2; await using var _3 = s3;
+
+        Assert.True(await manager.MoveQueuedDownloadUpAsync(n2.Id!.Value));
+
+        var n1After = (await manager.GetDownloadAsync(n1.Id!.Value))!;
+        var n2After = (await manager.GetDownloadAsync(n2.Id!.Value))!;
+        var m1After = (await manager.GetDownloadAsync(m1.Id!.Value))!;
+        Assert.True(n2After.QueueOrder < n1After.QueueOrder);
+        Assert.Equal(2, m1After.QueueOrder); // Main order 1 is the occupant; the swap only touched the Night queue
+        Assert.False(await manager.MoveQueuedDownloadUpAsync(n2.Id!.Value)); // already first in its own queue
+
+        foreach (var r in new[] { occupant, n1, m1, n2 })
+            await manager.CancelDownloadAsync(r.Id!.Value);
+    }
+
+    [Fact]
+    public async Task DeleteQueue_MovesWaitingDownloadsToMainAndStartsThem()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+        await manager.UpdateQueueAsync(queue with { Enabled = false });
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        await using var _a = sa;
+        Assert.Null(a.Handle);
+
+        Assert.True((await manager.DeleteQueueAsync(queue.Id)).Success);
+        Assert.False((await manager.DeleteQueueAsync(QueueRecord.MainQueueId)).Success);
+
+        Assert.Equal(QueueRecord.MainQueueId, (await manager.GetDownloadAsync(a.Id!.Value))!.QueueId);
+        Assert.True(await WaitForHandleAsync(manager, a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task DeleteQueue_RemoveFromList_CancelsAndRemovesDownloadsButKeepsFiles()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night", maxConcurrent: 1);
+        var keptFile = Path.Combine(_tempDirectory, "kept.bin");
+        await File.WriteAllTextAsync(keptFile, "done");
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        var finished = await manager.AddDownloadAsync(server.Uri, keptFile, queueId: queue.Id);
+        await PollUntilStateAsync(manager, finished.Id!.Value, DownloadState.Completed);
+
+        var (running, s1) = await AddHeldAsync(manager, "running.bin", queue.Id);
+        var (waiting, s2) = await AddHeldAsync(manager, "waiting.bin", queue.Id);
+        var (other, s3) = await AddHeldAsync(manager, "other.bin"); // Main: must survive
+        await using var _1 = s1; await using var _2 = s2; await using var _3 = s3;
+        Assert.NotNull(running.Handle);
+
+        var result = await manager.DeleteQueueAsync(queue.Id, QueueDeleteMode.RemoveFromList);
+
+        Assert.True(result.Success);
+        Assert.Null(result.Error);
+        Assert.Null(await manager.GetDownloadAsync(finished.Id!.Value));
+        Assert.Null(await manager.GetDownloadAsync(running.Id!.Value));
+        Assert.Null(await manager.GetDownloadAsync(waiting.Id!.Value));
+        Assert.NotNull(await manager.GetDownloadAsync(other.Id!.Value));
+        Assert.True(File.Exists(keptFile));
+        Assert.DoesNotContain(await manager.GetQueuesAsync(), q => q.Id == queue.Id);
+        await manager.CancelDownloadAsync(other.Id!.Value);
+    }
+
+    [Fact]
+    public async Task DeleteQueue_RemoveAndDeleteFiles_AlsoDeletesTheFiles()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+        var file = Path.Combine(_tempDirectory, "gone.bin");
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        var added = await manager.AddDownloadAsync(server.Uri, file, queueId: queue.Id);
+        await PollUntilStateAsync(manager, added.Id!.Value, DownloadState.Completed);
+        Assert.True(File.Exists(file));
+
+        var result = await manager.DeleteQueueAsync(queue.Id, QueueDeleteMode.RemoveAndDeleteFiles);
+
+        Assert.True(result.Success);
+        Assert.False(File.Exists(file));
+        Assert.Null(await manager.GetDownloadAsync(added.Id!.Value));
+    }
+
+    [Fact]
+    public async Task DeleteQueue_MainOrUnknown_ChangesNothingEvenWhenRemovingDownloads()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+        var (a, sa) = await AddHeldAsync(manager, "a.bin");
+        await using var _a = sa;
+
+        Assert.False((await manager.DeleteQueueAsync(QueueRecord.MainQueueId, QueueDeleteMode.RemoveAndDeleteFiles)).Success);
+        Assert.False((await manager.DeleteQueueAsync(Guid.NewGuid(), QueueDeleteMode.RemoveFromList)).Success);
+
+        Assert.NotNull(manager.GetActiveHandle(a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task CreateQueue_RejectsBlankNameAndNonPositiveCap()
+    {
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.CreateQueueAsync("  "));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => manager.CreateQueueAsync("Night", maxConcurrent: 0));
+    }
+
     public void Dispose()
     {
         try
