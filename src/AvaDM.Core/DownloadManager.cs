@@ -33,7 +33,7 @@ public sealed record AddDownloadResult(bool Success, Guid? Id, DownloadHandle? H
 /// SQLite download index: dedupe-on-add via a conflict-check/resolve API, and keeping index rows
 /// in sync with each <see cref="DownloadHandle"/>'s progress for the lifetime of the process.
 /// </summary>
-public sealed class DownloadManager
+public sealed class DownloadManager : IDisposable
 {
     private readonly Downloader _downloader;
     private readonly DownloadRepository _repository;
@@ -59,6 +59,26 @@ public sealed class DownloadManager
     /// open/enabled state (never from the global cap), and never bumped by a per-queue cap
     /// enforcement. In memory only; cleared when the download's handle finalizes or it is removed.</summary>
     private readonly ConcurrentDictionary<Guid, byte> _startNowRequested = new();
+
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>Queues without a stop time whose window is currently open ("opens at the start time,
+    /// stays open until the queue runs out of work"). In memory: a restart re-derives it from the
+    /// latest start time (a late start), see <see cref="EvaluateSchedulesAsync"/>.</summary>
+    private readonly ConcurrentDictionary<Guid, byte> _openLatch = new();
+
+    /// <summary>When each latch-style queue was last evaluated, so a start time crossed since then
+    /// (even across a sleep or clock jump) opens its window exactly once.</summary>
+    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _lastScheduleEvaluation = new();
+
+    private CancellationTokenSource? _scheduleCts;
+    private Task? _scheduleLoop;
+    private readonly object _scheduleLoopLock = new();
+
+    /// <summary>Longest the schedule loop sleeps between evaluations. State is recomputed from the
+    /// clock on every wake (level-triggered), so a wall-clock jump or a sleep/resume is corrected
+    /// within this long even though the loop otherwise wakes exactly at the next open/close.</summary>
+    private static readonly TimeSpan MaxScheduleWake = TimeSpan.FromMinutes(1);
 
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
@@ -99,6 +119,7 @@ public sealed class DownloadManager
         _settings = settings;
         _downloader = new Downloader(client, settings);
         _repository = new DownloadRepository(settings.GetResolvedRepositoryPath());
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _scheduler = new DownloadScheduler(OnScheduledDueAsync, timeProvider);
     }
 
@@ -424,7 +445,20 @@ public sealed class DownloadManager
             return false;
         if (force)
             return true;
-        return queue.Enabled && (queue.MaxConcurrent is not { } cap || RunningInQueue(queue.Id) < cap);
+        return IsQueueOpen(queue) && (queue.MaxConcurrent is not { } cap || RunningInQueue(queue.Id) < cap);
+    }
+
+    /// <summary>Whether a queue may start downloads right now: enabled, and - if it has a schedule -
+    /// inside its window (or, with no stop time, in the window opened by its latest start).</summary>
+    private bool IsQueueOpen(QueueRecord queue)
+    {
+        if (!queue.Enabled)
+            return false;
+        if (!QueueSchedule.IsRecurring(queue))
+            return true;
+        if (queue.StopTime is not null)
+            return QueueSchedule.IsInsideTimedWindow(queue, _timeProvider.GetUtcNow(), _timeProvider.LocalTimeZone);
+        return _openLatch.ContainsKey(queue.Id);
     }
 
     /// <summary>Starts a transfer and registers it as active only if there's room under
@@ -621,36 +655,44 @@ public sealed class DownloadManager
             if (globalExcess > 0)
                 toRequeue.AddRange(remaining.OrderByDescending(r => r.QueueOrder).Take(globalExcess));
 
-            foreach (var record in toRequeue)
-            {
-                var handle = runningHandles[record.Id];
-                handle.Cancel();
-
-                // Awaits the handle's full finalization, not just its Completion task - same
-                // reasoning as AddDownloadAsync's stale-handle-replacement step: without this, the
-                // handle's own terminal-state write (Cancelled) could land after this method's own
-                // Queued write below and silently revert it.
-                if (_pendingFinalizations.TryGetValue(record.Id, out var pendingFinalize))
-                {
-                    try
-                    {
-                        await pendingFinalize;
-                    }
-                    catch
-                    {
-                        // FinalizeDownloadAsync already catches and logs its own exceptions.
-                    }
-                }
-
-                // UpdateStateAsync only touches State - the real BytesDownloaded/TotalBytes the
-                // cancelled handle just persisted (via its own finalize, awaited above) stays
-                // intact, so this download resumes from exactly where it left off once re-admitted.
-                await _repository.UpdateStateAsync(record.Id, DownloadState.Queued);
-            }
+            await RequeueRunningAsync(toRequeue, runningHandles);
         }
         finally
         {
             _admissionLock.Release();
+        }
+    }
+
+    /// <summary>Stops each of <paramref name="records"/>' running handles and puts its row back to
+    /// <see cref="DownloadState.Queued"/>, keeping the progress already on disk so it resumes where it
+    /// left off. Caller holds <see cref="_admissionLock"/>.</summary>
+    private async Task RequeueRunningAsync(IEnumerable<DownloadRecord> records, IReadOnlyDictionary<Guid, DownloadHandle> runningHandles)
+    {
+        foreach (var record in records)
+        {
+            var handle = runningHandles[record.Id];
+            handle.Cancel();
+
+            // Awaits the handle's full finalization, not just its Completion task - same
+            // reasoning as AddDownloadAsync's stale-handle-replacement step: without this, the
+            // handle's own terminal-state write (Cancelled) could land after this method's own
+            // Queued write below and silently revert it.
+            if (_pendingFinalizations.TryGetValue(record.Id, out var pendingFinalize))
+            {
+                try
+                {
+                    await pendingFinalize;
+                }
+                catch
+                {
+                    // FinalizeDownloadAsync already catches and logs its own exceptions.
+                }
+            }
+
+            // UpdateStateAsync only touches State - the real BytesDownloaded/TotalBytes the
+            // cancelled handle just persisted (via its own finalize, awaited above) stays
+            // intact, so this download resumes from exactly where it left off once re-admitted.
+            await _repository.UpdateStateAsync(record.Id, DownloadState.Queued);
         }
     }
 
@@ -863,12 +905,16 @@ public sealed class DownloadManager
     {
         await EnsureInitializedAsync();
         ValidateQueue(queue.Name, queue.MaxConcurrent);
+        if (queue.Days != QueueDays.None && queue.StartTime is null)
+            throw new ArgumentException("A queue with repeat days needs a start time.", nameof(queue));
+        if (queue.StartTime is not null && queue.StartTime == queue.StopTime)
+            throw new ArgumentException("Start and stop time can't be the same.", nameof(queue));
         if (await _repository.GetQueueByIdAsync(queue.Id) is null)
             return false;
 
         await _repository.UpdateQueueAsync(queue with { Name = queue.Name.Trim() });
         await EnforceConcurrencyLimitAsync();
-        await AdmitQueuedDownloadsAsync();
+        await EvaluateSchedulesAsync(); // closes the queue if it was just disabled/rescheduled, then admits
         return true;
     }
 
@@ -975,6 +1021,139 @@ public sealed class DownloadManager
         await _repository.MoveDownloadToFrontAsync(id);
         await AdmitQueuedDownloadsAsync();
         return true;
+    }
+
+    /// <summary>Starts the background loop that opens and closes scheduled queues. Idempotent. Call
+    /// once at application launch: schedules only act while this is running, and starting it also
+    /// gives a late start - a queue that is inside its window when AvaDM launches begins its
+    /// waiting downloads straight away; a window that fully passed while the app was closed is skipped.</summary>
+    public void StartScheduling()
+    {
+        lock (_scheduleLoopLock)
+        {
+            if (_scheduleLoop is not null)
+                return;
+
+            _scheduleCts = new CancellationTokenSource();
+            var ct = _scheduleCts.Token;
+            _scheduleLoop = Task.Run(() => RunScheduleLoopAsync(ct));
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_scheduleLoopLock)
+        {
+            _scheduleCts?.Cancel();
+            _scheduleCts?.Dispose();
+            _scheduleCts = null;
+        }
+    }
+
+    private async Task RunScheduleLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            TimeSpan delay;
+            try
+            {
+                await EvaluateSchedulesAsync();
+                delay = await NextScheduleWakeAsync();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A failed evaluation (e.g. a locked database) must not end scheduling for good.
+                Trace.TraceError($"Queue schedule evaluation failed: {ex}");
+                delay = MaxScheduleWake;
+            }
+
+            try
+            {
+                await Task.Delay(delay, _timeProvider, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task<TimeSpan> NextScheduleWakeAsync()
+    {
+        var now = _timeProvider.GetUtcNow();
+        var zone = _timeProvider.LocalTimeZone;
+        var next = (await _repository.GetQueuesAsync())
+            .Where(q => q.Enabled)
+            .Select(q => QueueSchedule.NextTransition(q, now, zone))
+            .Where(t => t is not null)
+            .Min();
+
+        if (next is null)
+            return MaxScheduleWake;
+
+        var wait = next.Value - now;
+        return wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait > MaxScheduleWake ? MaxScheduleWake : wait;
+    }
+
+    /// <summary>Brings every queue in line with the clock: opens the window of a no-stop queue whose
+    /// start time passed, closes one that ran out of work, sends the running downloads of any closed
+    /// or disabled queue back to the queue (start-now ones excepted), then admits whatever may now
+    /// start. Level-triggered - it recomputes from the current time, so calling it more often, or
+    /// after a sleep or clock change, is always safe.</summary>
+    public async Task EvaluateSchedulesAsync()
+    {
+        await EnsureInitializedAsync();
+
+        var now = _timeProvider.GetUtcNow();
+        var zone = _timeProvider.LocalTimeZone;
+        var queues = await _repository.GetQueuesAsync();
+        var records = await _repository.GetAllAsync();
+
+        foreach (var queue in queues)
+        {
+            if (!queue.Enabled || !QueueSchedule.IsRecurring(queue) || queue.StopTime is not null)
+            {
+                _openLatch.TryRemove(queue.Id, out _);
+                _lastScheduleEvaluation.TryRemove(queue.Id, out _);
+                continue;
+            }
+
+            // First look at this queue (e.g. just launched): count a start within the last day as a late start.
+            var since = _lastScheduleEvaluation.GetValueOrDefault(queue.Id, now - TimeSpan.FromHours(24));
+            if (QueueSchedule.PreviousStart(queue, now, zone) is { } previous && previous > since)
+                _openLatch[queue.Id] = 0;
+            _lastScheduleEvaluation[queue.Id] = now;
+
+            var hasWork = records.Any(r => r.QueueId == queue.Id && r.State == DownloadState.Queued)
+                || _handleQueues.Values.Any(q => q == queue.Id);
+            if (!hasWork)
+                _openLatch.TryRemove(queue.Id, out _);
+        }
+
+        await _admissionLock.WaitAsync();
+        try
+        {
+            var closed = queues.Where(q => !IsQueueOpen(q)).Select(q => q.Id).ToHashSet();
+            if (closed.Count > 0)
+            {
+                var runningHandles = _activeHandles
+                    .Where(kv => kv.Value.State == DownloadState.Running
+                        && _handleQueues.TryGetValue(kv.Key, out var q) && closed.Contains(q)
+                        && !_startNowRequested.ContainsKey(kv.Key))
+                    .ToDictionary(kv => kv.Key, kv => kv.Value);
+                if (runningHandles.Count > 0)
+                {
+                    var toRequeue = (await _repository.GetAllAsync()).Where(r => runningHandles.ContainsKey(r.Id)).ToList();
+                    await RequeueRunningAsync(toRequeue, runningHandles);
+                }
+            }
+        }
+        finally
+        {
+            _admissionLock.Release();
+        }
+
+        await AdmitQueuedDownloadsAsync();
     }
 
     private static void ValidateQueue(string name, int? maxConcurrent)
