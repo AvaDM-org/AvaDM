@@ -170,6 +170,32 @@ public sealed class LinkExtractorTests
         Assert.Single(LinkExtractor.Extract(xml), l => l.Host == "mirror.example.org");
     }
 
+    [Fact]
+    public void ExtractFromHtml_FindsLinksInAttributesOfSelectedButtons_DecodingEntities()
+    {
+        const string html = """
+            <button data-url="https://example.com/a.zip">A</button>
+            <a class="btn" href='https://example.com/get?id=1&amp;x=2'>B</a>
+            <form><button formaction=https://example.com/c.iso>C</button></form>
+            <span onclick="location.href='https://example.com/d.bin'">D</span>
+            <a href="https://example.com/a.zip">A again</a>
+            """;
+
+        var links = LinkExtractor.ExtractFromHtml(html);
+
+        Assert.Equal(
+            ["https://example.com/a.zip", "https://example.com/get?id=1&x=2", "https://example.com/c.iso", "https://example.com/d.bin"],
+            links.Select(l => l.AbsoluteUri));
+    }
+
+    [Fact]
+    public void ExtractFromHtml_FindsLinksInABrowserFragmentWithAMetaPrefix()
+    {
+        const string html = """<meta http-equiv="content-type" content="text/html; charset=utf-8"><div class="row"> <a class="btn" data-ep-link="1" href="https://dl.example.com/S01E01.mkv?userid=1&amp;md5=abc" rel="nofollow"> <i class="fas fa-link"></i> Episode 1 </a></div>""";
+
+        Assert.Equal(["https://dl.example.com/S01E01.mkv?userid=1&md5=abc"], LinkExtractor.ExtractFromHtml(html).Select(l => l.AbsoluteUri));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

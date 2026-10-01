@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 
 namespace AvaDM.UI.Services;
@@ -30,4 +31,11 @@ public static partial class LinkExtractor
 
         return links;
     }
+
+    /// <summary>Like <see cref="Extract"/> for a dragged or copied HTML fragment. A selection of buttons or anchors puts only their
+    /// labels in the plain-text flavour; the links live in attributes (<c>href</c>, <c>data-url</c>, <c>formaction</c>, an
+    /// <c>onclick</c> handler, ...). Decoding the entities first (<c>&amp;amp;</c> in a query string) lets the same pattern find a
+    /// link wherever the markup holds it, since it stops at the quote or angle bracket around it.</summary>
+    public static IReadOnlyList<Uri> ExtractFromHtml(string? html) =>
+        string.IsNullOrWhiteSpace(html) ? [] : Extract(WebUtility.HtmlDecode(html));
 }
