@@ -342,9 +342,9 @@ public sealed partial class AddDownloadViewModel : ViewModelBase
         }
 
         // result.Handle is null when the download queued instead of starting immediately (the
-        // concurrency limit was already reached) or was scheduled for later - either way that's
-        // still a successful add, not an error; the row shows up with no live handle (Queued or
-        // Scheduled status) and gets one later, once DownloadManager.AdmitQueuedDownloadsAsync
+        // concurrency limit was already reached) or was scheduled for later (a run-once queue holds it)
+        // - either way that's still a successful add, not an error; the row shows up with no live
+        // handle (Queued status) and gets one later, once DownloadManager.AdmitQueuedDownloadsAsync
         // actually starts it.
         _onSubmitted(record, result.Handle);
     }

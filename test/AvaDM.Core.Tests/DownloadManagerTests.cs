@@ -832,161 +832,135 @@ public sealed class DownloadManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task ScheduleDownloadAsync_PersistsScheduledRowWithNoHandle()
+    public async Task ScheduleDownloadAsync_CreatesARunOnceQueueAndHoldsTheDownloadUntilItsTime()
     {
+        var payload = CreatePayload(4 * 1024);
+        await using var server = await LocalHttpServer.StartAsync(payload, holdBody: false);
+        var clock = ClockAt("2026-09-30T00:00:00Z");
         using var client = CreateHttpClient();
-        var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var manager = CreateManager(client, timeProvider: timeProvider);
-        var dueUtc = timeProvider.GetUtcNow().UtcDateTime.AddHours(1);
+        using var manager = CreateManager(client, timeProvider: clock);
 
         var result = await manager.ScheduleDownloadAsync(
-            new Uri("http://127.0.0.1/never.bin"), Path.Combine(_tempDirectory, "scheduled.bin"), dueUtc);
+            server.Uri, Path.Combine(_tempDirectory, "later.bin"), clock.GetUtcNow().UtcDateTime.AddHours(1));
 
         Assert.True(result.Success);
-        Assert.NotNull(result.Id);
         Assert.Null(result.Handle);
+        var record = (await manager.GetDownloadAsync(result.Id!.Value))!;
+        Assert.Equal(DownloadState.Queued, record.State);
+        var queue = (await manager.GetQueuesAsync()).Single(q => q.Id == record.QueueId);
+        Assert.Equal("Scheduled: later.bin", queue.Name);
+        Assert.Equal(new DateOnly(2026, 9, 30), queue.RunOnceDate);
+        Assert.Equal(new TimeOnly(1, 0), queue.StartTime);
+
+        await manager.EvaluateSchedulesAsync();
         Assert.Null(manager.GetActiveHandle(result.Id!.Value));
 
-        var record = await manager.GetDownloadAsync(result.Id!.Value);
-        Assert.Equal(DownloadState.Scheduled, record!.State);
-        Assert.Equal(dueUtc, record.ScheduledStartAtUtc);
+        clock.Advance(TimeSpan.FromHours(1));
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, result.Id!.Value, DownloadState.Completed);
     }
 
     [Fact]
-    public async Task ScheduledDownload_WhenDue_PromotesToQueuedAndStartsIfSlotFree()
+    public async Task ScheduleDownloadAsync_ATimeAlreadyPast_StartsStraightAway()
     {
         var payload = CreatePayload(4 * 1024);
         await using var server = await LocalHttpServer.StartAsync(payload, holdBody: false);
+        var clock = ClockAt("2026-09-30T12:00:00Z");
         using var client = CreateHttpClient();
-        var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var manager = CreateManager(client, timeProvider: timeProvider);
-        var dueUtc = timeProvider.GetUtcNow().UtcDateTime.AddMinutes(5);
+        using var manager = CreateManager(client, timeProvider: clock);
 
-        var scheduled = await manager.ScheduleDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "due.bin"), dueUtc);
-        Assert.True(scheduled.Success);
+        var result = await manager.ScheduleDownloadAsync(
+            server.Uri, Path.Combine(_tempDirectory, "late.bin"), clock.GetUtcNow().UtcDateTime.AddDays(-2));
 
-        timeProvider.Advance(TimeSpan.FromMinutes(5));
-
-        var record = await PollUntilStateAsync(manager, scheduled.Id!.Value, DownloadState.Completed);
-        Assert.Equal(DownloadState.Completed, record.State);
+        Assert.True(result.Success);
+        await PollUntilStateAsync(manager, result.Id!.Value, DownloadState.Completed);
     }
 
     [Fact]
-    public async Task ScheduledDownload_WhenDue_QueuesInsteadOfStartingIfNoSlotFree()
-    {
-        var payload = CreatePayload(64 * 1024);
-        await using var occupying = await LocalHttpServer.StartAsync(payload, holdBody: true);
-        await using var server = await LocalHttpServer.StartAsync(payload, holdBody: true);
-        using var client = CreateHttpClient();
-        var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var manager = CreateManager(client, maxConcurrentDownloads: 1, timeProvider: timeProvider);
-
-        var occupant = await manager.AddDownloadAsync(occupying.Uri, Path.Combine(_tempDirectory, "occupant.bin"));
-        Assert.NotNull(occupant.Handle);
-        await occupying.GetHeadersSent;
-
-        var dueUtc = timeProvider.GetUtcNow().UtcDateTime.AddMinutes(5);
-        var scheduled = await manager.ScheduleDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "queued.bin"), dueUtc);
-        Assert.True(scheduled.Success);
-
-        timeProvider.Advance(TimeSpan.FromMinutes(5));
-
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        DownloadRecord? record;
-        while ((record = await manager.GetDownloadAsync(scheduled.Id!.Value))!.State == DownloadState.Scheduled && DateTime.UtcNow < deadline)
-            await Task.Delay(25);
-
-        // Landed as Queued, not started - the concurrency slot was already taken by "occupant".
-        Assert.Equal(DownloadState.Queued, record!.State);
-        Assert.Null(manager.GetActiveHandle(scheduled.Id!.Value));
-        Assert.True(record.QueueOrder > 0); // assigned a real position at due time, not left at 0
-
-        var cleanupOccupant = await manager.CancelDownloadAsync(occupant.Id!.Value);
-        Assert.True(cleanupOccupant.Success);
-        var cleanupScheduled = await manager.CancelDownloadAsync(scheduled.Id!.Value);
-        Assert.True(cleanupScheduled.Success);
-    }
-
-    [Fact]
-    public async Task CancelScheduledDownloadAsync_RemovesTheRow()
-    {
-        using var client = CreateHttpClient();
-        var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var manager = CreateManager(client, timeProvider: timeProvider);
-        var dueUtc = timeProvider.GetUtcNow().UtcDateTime.AddMinutes(5);
-
-        var scheduled = await manager.ScheduleDownloadAsync(
-            new Uri("http://127.0.0.1/never.bin"), Path.Combine(_tempDirectory, "cancel-me.bin"), dueUtc);
-        Assert.True(scheduled.Success);
-
-        var cancelled = await manager.CancelScheduledDownloadAsync(scheduled.Id!.Value);
-
-        Assert.True(cancelled);
-        Assert.Null(await manager.GetDownloadAsync(scheduled.Id!.Value));
-    }
-
-    [Fact]
-    public async Task CancelScheduledDownloadAsync_NonScheduledRow_IsANoOp()
+    public async Task ScheduleDownloadAsync_Conflict_LeavesNoQueueBehind()
     {
         var payload = CreatePayload(4 * 1024);
         await using var server = await LocalHttpServer.StartAsync(payload, holdBody: false);
+        var clock = ClockAt("2026-09-30T00:00:00Z");
         using var client = CreateHttpClient();
-        var manager = CreateManager(client);
+        using var manager = CreateManager(client, timeProvider: clock);
+        var path = Path.Combine(_tempDirectory, "dup.bin");
+        var first = await manager.AddDownloadAsync(server.Uri, path);
+        await PollUntilStateAsync(manager, first.Id!.Value, DownloadState.Completed);
 
-        var added = await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "running.bin"));
-        Assert.NotNull(added.Handle); // starts immediately - not Scheduled
+        var result = await manager.ScheduleDownloadAsync(server.Uri, path, clock.GetUtcNow().UtcDateTime.AddHours(1));
 
-        var cancelled = await manager.CancelScheduledDownloadAsync(added.Id!.Value);
-
-        Assert.False(cancelled);
-        Assert.NotNull(await manager.GetDownloadAsync(added.Id!.Value));
+        Assert.False(result.Success);
+        Assert.NotNull(result.Conflict);
+        Assert.Single(await manager.GetQueuesAsync()); // just Main
     }
 
     [Fact]
-    public async Task StartupRehydration_ArmsPersistedScheduledRow()
+    public async Task RunOnceQueue_IsRemovedAfterItsRun_AndFinishedDownloadsMoveToMain()
     {
         var payload = CreatePayload(4 * 1024);
         await using var server = await LocalHttpServer.StartAsync(payload, holdBody: false);
-        var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var dueUtc = timeProvider.GetUtcNow().UtcDateTime.AddMinutes(5);
-
-        var id = Guid.NewGuid();
-        var repository = new DownloadRepository(DatabasePath);
-        await repository.InitializeAsync();
-        await repository.InsertScheduledAsync(id, server.Uri.AbsoluteUri, Path.Combine(_tempDirectory, "rehydrated.bin"), dueUtc);
-
+        var clock = ClockAt("2026-09-30T00:00:00Z");
         using var client = CreateHttpClient();
-        var manager = CreateManager(client, timeProvider: timeProvider);
+        using var manager = CreateManager(client, timeProvider: clock);
+        var result = await manager.ScheduleDownloadAsync(
+            server.Uri, Path.Combine(_tempDirectory, "once.bin"), clock.GetUtcNow().UtcDateTime.AddHours(1));
+        var queueId = (await manager.GetDownloadAsync(result.Id!.Value))!.QueueId;
 
-        // Any call is enough to trigger EnsureInitializedAsync's one-time startup rehydration.
-        await manager.GetAllDownloadsAsync();
+        clock.Advance(TimeSpan.FromHours(1));
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, result.Id!.Value, DownloadState.Completed);
+        await WaitForNoHandleAsync(manager, result.Id!.Value);
+        await manager.EvaluateSchedulesAsync();
 
-        timeProvider.Advance(TimeSpan.FromMinutes(5));
-
-        var record = await PollUntilStateAsync(manager, id, DownloadState.Completed);
-        Assert.Equal(DownloadState.Completed, record.State);
+        Assert.DoesNotContain(await manager.GetQueuesAsync(), q => q.Id == queueId);
+        Assert.Equal(QueueRecord.MainQueueId, (await manager.GetDownloadAsync(result.Id!.Value))!.QueueId);
     }
 
     [Fact]
-    public async Task StartupRehydration_PastDueScheduledRow_FiresImmediately()
+    public async Task RunOnceQueue_WithAnUnfinishedDownloadAfterItsWindow_StaysClosed()
     {
-        var payload = CreatePayload(4 * 1024);
-        await using var server = await LocalHttpServer.StartAsync(payload, holdBody: false);
-        var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var pastDueUtc = timeProvider.GetUtcNow().UtcDateTime.AddMinutes(-5);
-
-        var id = Guid.NewGuid();
-        var repository = new DownloadRepository(DatabasePath);
-        await repository.InitializeAsync();
-        await repository.InsertScheduledAsync(id, server.Uri.AbsoluteUri, Path.Combine(_tempDirectory, "past-due.bin"), pastDueUtc);
-
+        var clock = ClockAt("2026-09-30T00:00:00Z");
         using var client = CreateHttpClient();
-        var manager = CreateManager(client, timeProvider: timeProvider);
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await manager.CreateQueueAsync("Once");
+        await manager.UpdateQueueAsync(queue with
+        {
+            RunOnceDate = new DateOnly(2026, 9, 30), StartTime = new TimeOnly(1, 0), StopTime = new TimeOnly(2, 0),
+        });
+        clock.Advance(TimeSpan.FromMinutes(90)); // 01:30, inside the window
 
-        await manager.GetAllDownloadsAsync();
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        await using var _a = sa;
+        Assert.NotNull(a.Handle);
 
-        var record = await PollUntilStateAsync(manager, id, DownloadState.Completed);
-        Assert.Equal(DownloadState.Completed, record.State);
+        clock.Advance(TimeSpan.FromMinutes(30)); // 02:00, window over
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, a.Id!.Value, DownloadState.Queued);
+        await manager.EvaluateSchedulesAsync();
+
+        Assert.Contains(await manager.GetQueuesAsync(), q => q.Id == queue.Id);
+        Assert.Null(manager.GetActiveHandle(a.Id!.Value));
+
+        clock.Advance(TimeSpan.FromDays(1)); // never reopens
+        await manager.EvaluateSchedulesAsync();
+        Assert.Null(manager.GetActiveHandle(a.Id!.Value));
+        await manager.CancelDownloadAsync(a.Id!.Value);
+    }
+
+    [Fact]
+    public async Task UpdateQueue_RejectsRunOnceWithoutStartOrCombinedWithRepeatDays()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Once");
+        var date = new DateOnly(2026, 12, 24);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.UpdateQueueAsync(queue with { RunOnceDate = date }));
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.UpdateQueueAsync(queue with
+        {
+            RunOnceDate = date, StartTime = new TimeOnly(1, 0), Days = QueueDays.Weekdays,
+        }));
     }
 
     [Fact]

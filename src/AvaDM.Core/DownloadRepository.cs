@@ -21,7 +21,6 @@ public sealed record DownloadRecord(
     DateTime CreatedAt,
     DateTime? LastModifiedAt,
     int QueueOrder,
-    DateTime? ScheduledStartAtUtc,
     long? SpeedLimitBytesPerSecond = null,
     Guid QueueId = default)
 {
@@ -50,16 +49,17 @@ public sealed class DownloadRepository(string dbPath)
         return connection;
     }
 
-    /// <summary>Schema version this build writes (<c>PRAGMA user_version</c>). Version 1 = queues.
+    /// <summary>Schema version this build writes (<c>PRAGMA user_version</c>). Version 1 = queues, 2 = run-once queues
+    /// (the old <see cref="DownloadState.Scheduled"/> rows are folded into them).
     /// The older per-column migrations stay idempotent and run every start; new schema steps
     /// are gated on this number instead.</summary>
-    private const int CurrentSchemaVersion = 1;
+    private const int CurrentSchemaVersion = 2;
 
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         using var connection = OpenConnection();
         var schemaVersion = await connection.ExecuteScalarAsync<int>(new CommandDefinition("PRAGMA user_version", cancellationToken: ct));
-        if (schemaVersion < 1 && await TableExistsAsync(connection, "Downloads", ct))
+        if (schemaVersion < CurrentSchemaVersion && await TableExistsAsync(connection, "Downloads", ct))
             await BackUpBeforeMigrationAsync(connection, schemaVersion, ct);
 
         var command = new CommandDefinition(
@@ -84,6 +84,7 @@ public sealed class DownloadRepository(string dbPath)
         await MigrateScheduledStartAtUtcColumnAsync(connection, ct);
         await MigrateSpeedLimitColumnAsync(connection, ct);
         await MigrateToQueuesAsync(connection, ct);
+        await MigrateToRunOnceQueuesAsync(connection, ct);
     }
 
     private static async Task<bool> TableExistsAsync(SqliteConnection connection, string table, CancellationToken ct) =>
@@ -144,7 +145,55 @@ public sealed class DownloadRepository(string dbPath)
 
         // PRAGMA doesn't take parameters; the value is a compile-time constant.
         await connection.ExecuteAsync(new CommandDefinition(
-            $"PRAGMA user_version = {CurrentSchemaVersion}", transaction: transaction, cancellationToken: ct));
+            "PRAGMA user_version = 1", transaction: transaction, cancellationToken: ct));
+        transaction.Commit();
+    }
+
+    /// <summary>Schema version 2: <c>Queues.RunOnceDate</c>, and every download still in the retired
+    /// <see cref="DownloadState.Scheduled"/> state becomes a <see cref="DownloadState.Queued"/> one in
+    /// its own run-once queue, at the local date and time it was scheduled for (a time already past
+    /// starts it late, on the first schedule evaluation). One transaction, like version 1.</summary>
+    private static async Task MigrateToRunOnceQueuesAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        var schemaVersion = await connection.ExecuteScalarAsync<int>(new CommandDefinition("PRAGMA user_version", cancellationToken: ct));
+        if (schemaVersion >= 2)
+            return;
+
+        using var transaction = connection.BeginTransaction();
+        var queueColumns = await connection.QueryAsync<string>(
+            new CommandDefinition("SELECT name FROM pragma_table_info('Queues')", transaction: transaction, cancellationToken: ct));
+        if (!queueColumns.Contains("RunOnceDate"))
+            await connection.ExecuteAsync(new CommandDefinition("ALTER TABLE Queues ADD COLUMN RunOnceDate TEXT", transaction: transaction, cancellationToken: ct));
+
+        var scheduled = (await connection.QueryAsync<(string Id, string DestinationPath, string? ScheduledStartAtUtc)>(
+            new CommandDefinition(
+                "SELECT Id, DestinationPath, ScheduledStartAtUtc FROM Downloads WHERE State = @state ORDER BY ScheduledStartAtUtc",
+                new { state = (int)DownloadState.Scheduled }, transaction, cancellationToken: ct))).ToList();
+
+        foreach (var row in scheduled)
+        {
+            var due = row.ScheduledStartAtUtc is null ? DateTime.Now : DateTime.Parse(row.ScheduledStartAtUtc).ToUniversalTime().ToLocalTime();
+            var queueId = Guid.NewGuid().ToString();
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                INSERT INTO Queues (Id, Name, Enabled, IsDefault, Days, StartTime, StopTime, MaxConcurrent, WhenFinished, RunOnceDate, SortOrder)
+                VALUES (@queueId, @name, 1, 0, 0, @start, NULL, NULL, 0, @date,
+                    (SELECT COALESCE(MAX(SortOrder), 0) + 1 FROM Queues));
+                UPDATE Downloads SET State = @queued, QueueId = @queueId, QueueOrder = 1 WHERE Id = @id;
+                """,
+                new
+                {
+                    queueId,
+                    name = "Scheduled: " + Path.GetFileName(row.DestinationPath),
+                    start = due.ToString("HH:mm"),
+                    date = due.ToString("yyyy-MM-dd"),
+                    queued = (int)DownloadState.Queued,
+                    id = row.Id,
+                },
+                transaction, cancellationToken: ct));
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition("PRAGMA user_version = 2", transaction: transaction, cancellationToken: ct));
         transaction.Commit();
     }
 
@@ -169,8 +218,8 @@ public sealed class DownloadRepository(string dbPath)
         using var connection = OpenConnection();
         await connection.ExecuteAsync(
             """
-            INSERT INTO Queues (Id, Name, Enabled, IsDefault, Days, StartTime, StopTime, MaxConcurrent, WhenFinished, SortOrder)
-            VALUES (@Id, @Name, @Enabled, 0, @Days, @StartTime, @StopTime, @MaxConcurrent, @WhenFinished,
+            INSERT INTO Queues (Id, Name, Enabled, IsDefault, Days, StartTime, StopTime, MaxConcurrent, WhenFinished, RunOnceDate, SortOrder)
+            VALUES (@Id, @Name, @Enabled, 0, @Days, @StartTime, @StopTime, @MaxConcurrent, @WhenFinished, @RunOnceDate,
                 (SELECT COALESCE(MAX(SortOrder), 0) + 1 FROM Queues))
             """,
             QueueParameters(queue));
@@ -189,6 +238,7 @@ public sealed class DownloadRepository(string dbPath)
                 Days = CASE WHEN IsDefault = 1 THEN 0 ELSE @Days END,
                 StartTime = CASE WHEN IsDefault = 1 THEN NULL ELSE @StartTime END,
                 StopTime = CASE WHEN IsDefault = 1 THEN NULL ELSE @StopTime END,
+                RunOnceDate = CASE WHEN IsDefault = 1 THEN NULL ELSE @RunOnceDate END,
                 MaxConcurrent = @MaxConcurrent,
                 WhenFinished = @WhenFinished
             WHERE Id = @Id
@@ -224,6 +274,7 @@ public sealed class DownloadRepository(string dbPath)
         StopTime = queue.StopTime?.ToString("HH:mm"),
         queue.MaxConcurrent,
         WhenFinished = (int)queue.WhenFinished,
+        RunOnceDate = queue.RunOnceDate?.ToString("yyyy-MM-dd"),
     };
 
     /// <summary>Adds the <c>SpeedLimitBytesPerSecond</c> column to a database created before
@@ -272,10 +323,9 @@ public sealed class DownloadRepository(string dbPath)
             cancellationToken: ct));
     }
 
-    /// <summary>Adds the <c>ScheduledStartAtUtc</c> column to a database created before the
-    /// scheduled-downloads feature existed, following <see cref="MigrateQueueOrderColumnAsync"/>'s
-    /// exact pattern. Nullable and left <c>NULL</c> for every existing row - only a
-    /// <see cref="DownloadState.Scheduled"/> row ever has a value.</summary>
+    /// <summary>Adds the legacy <c>ScheduledStartAtUtc</c> column, following
+    /// <see cref="MigrateQueueOrderColumnAsync"/>'s exact pattern, so the version 2 migration can read
+    /// it. Nothing writes it any more (see <see cref="DownloadState.Scheduled"/>).</summary>
     private static async Task MigrateScheduledStartAtUtcColumnAsync(SqliteConnection connection, CancellationToken ct)
     {
         var columns = await connection.QueryAsync<string>(
@@ -327,88 +377,7 @@ public sealed class DownloadRepository(string dbPath)
                 QueueId = owningQueue.ToString(),
             });
 
-        return new DownloadRecord(id, uri, destinationPath, state, totalBytes, 0, createdAt, null, queueOrder, null, speedLimitBytesPerSecond, owningQueue);
-    }
-
-    /// <summary>Inserts a new <see cref="DownloadState.Scheduled"/> row. Unlike
-    /// <see cref="InsertAsync"/>, <c>QueueOrder</c> is left at its column default (0) rather than
-    /// assigned the next position - a scheduled item shouldn't occupy or compete for a queue slot
-    /// until it's actually due (see <see cref="PromoteScheduledToQueuedAsync"/>, which assigns the
-    /// real position at that point instead).</summary>
-    public async Task<DownloadRecord> InsertScheduledAsync(Guid id, string uri, string destinationPath, DateTime scheduledStartAtUtc, long? speedLimitBytesPerSecond = null)
-    {
-        var createdAt = DateTime.UtcNow;
-        using var connection = OpenConnection();
-        await connection.ExecuteAsync(
-            """
-            INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder, ScheduledStartAtUtc, SpeedLimitBytesPerSecond)
-            VALUES (@Id, @Uri, @DestinationPath, @State, 0, 0, @CreatedAt, NULL, 0, @ScheduledStartAtUtc, @SpeedLimit)
-            """,
-            new
-            {
-                Id = id.ToString(),
-                Uri = uri,
-                DestinationPath = destinationPath,
-                State = (int)DownloadState.Scheduled,
-                CreatedAt = createdAt.ToString("O"),
-                ScheduledStartAtUtc = scheduledStartAtUtc.ToString("O"),
-                SpeedLimit = speedLimitBytesPerSecond,
-            });
-
-        return new DownloadRecord(id, uri, destinationPath, DownloadState.Scheduled, 0, 0, createdAt, null, 0, scheduledStartAtUtc, speedLimitBytesPerSecond);
-    }
-
-    /// <summary>The due-time transition for a <see cref="DownloadState.Scheduled"/> row: flips it
-    /// to <see cref="DownloadState.Queued"/> and, in the same statement, assigns it a fresh
-    /// <c>QueueOrder</c> (one past the current maximum, same subquery <see cref="InsertAsync"/>
-    /// uses) - so a schedule created long ago doesn't jump the line just because it was left at
-    /// <c>QueueOrder</c> 0 the whole time it waited; it joins the back of the queue at the moment
-    /// it actually becomes due, exactly like a brand-new add would. <c>ScheduledStartAtUtc</c> is
-    /// left in place (harmless once the row is no longer <see cref="DownloadState.Scheduled"/>,
-    /// and lets a caller still see when it was originally due).</summary>
-    public async Task PromoteScheduledToQueuedAsync(Guid id)
-    {
-        using var connection = OpenConnection();
-        await connection.ExecuteAsync(
-            """
-            UPDATE Downloads SET State = @State,
-                QueueOrder = (SELECT COALESCE(MAX(other.QueueOrder), 0) + 1 FROM Downloads AS other WHERE other.QueueId = Downloads.QueueId),
-                LastModifiedAt = @LastModifiedAt
-            WHERE Id = @Id
-            """,
-            new
-            {
-                Id = id.ToString(),
-                State = (int)DownloadState.Queued,
-                LastModifiedAt = DateTime.UtcNow.ToString("O"),
-            });
-    }
-
-    /// <summary>Re-arms an existing row as a fresh <see cref="DownloadState.Scheduled"/> row -
-    /// the schedule counterpart to <see cref="ResetForRestartAsync"/>, used when
-    /// <see cref="DownloadManager.ScheduleDownloadAsync"/> resolves a conflict via Resume or
-    /// Overwrite against an existing (Uri, DestinationPath) row. Same <paramref name="id"/> and
-    /// <c>CreatedAt</c> as before; size/progress reset to 0 and <c>QueueOrder</c> left untouched
-    /// (unused while <see cref="DownloadState.Scheduled"/>, and reassigned by
-    /// <see cref="PromoteScheduledToQueuedAsync"/> once due regardless of its current value).</summary>
-    public async Task<DownloadRecord> ResetForScheduleAsync(Guid id, DateTime scheduledStartAtUtc, long? speedLimitBytesPerSecond)
-    {
-        using var connection = OpenConnection();
-        var lastModifiedAt = DateTime.UtcNow;
-        await connection.ExecuteAsync(
-            "UPDATE Downloads SET State = @State, TotalBytes = 0, BytesDownloaded = 0, LastModifiedAt = @LastModifiedAt, ScheduledStartAtUtc = @ScheduledStartAtUtc, SpeedLimitBytesPerSecond = @SpeedLimit WHERE Id = @Id",
-            new
-            {
-                Id = id.ToString(),
-                State = (int)DownloadState.Scheduled,
-                LastModifiedAt = lastModifiedAt.ToString("O"),
-                ScheduledStartAtUtc = scheduledStartAtUtc.ToString("O"),
-                SpeedLimit = speedLimitBytesPerSecond,
-            });
-
-        var row = await GetByIdAsync(id)
-            ?? throw new InvalidOperationException($"ResetForScheduleAsync: no row found for id {id} - caller must pass the id of an existing record.");
-        return row;
+        return new DownloadRecord(id, uri, destinationPath, state, totalBytes, 0, createdAt, null, queueOrder, speedLimitBytesPerSecond, owningQueue);
     }
 
     /// <summary>Re-arms an existing row for a resume/overwrite restart: same <paramref name="id"/>,
@@ -418,11 +387,7 @@ public sealed class DownloadRepository(string dbPath)
     /// <see cref="DownloadManager.AddDownloadAsync"/> resolves a conflict via Resume or Overwrite,
     /// since the conflicting row (same Uri + DestinationPath) is still present and a second
     /// INSERT would trip the UNIQUE constraint - and would also hand back a new Id, orphaning any
-    /// UI row already keyed on the old one. Also clears <c>ScheduledStartAtUtc</c> back to
-    /// <c>NULL</c>: a row reaching this method is moving to <see cref="DownloadState.Running"/> or
-    /// <see cref="DownloadState.Queued"/>, never back to <see cref="DownloadState.Scheduled"/>, so
-    /// a stale schedule timestamp left over from a previous <see cref="DownloadState.Scheduled"/>
-    /// row at this same identity would be misleading if ever surfaced. The per-download limit is
+    /// UI row already keyed on the old one. The per-download limit is
     /// replaced by <paramref name="speedLimitBytesPerSecond"/> (callers pass the effective value,
     /// which is the existing one unless the caller chose a new one).</summary>
     public async Task<DownloadRecord> ResetForRestartAsync(Guid id, DownloadState state, long totalBytes, long? speedLimitBytesPerSecond)
@@ -430,7 +395,7 @@ public sealed class DownloadRepository(string dbPath)
         using var connection = OpenConnection();
         var lastModifiedAt = DateTime.UtcNow;
         await connection.ExecuteAsync(
-            "UPDATE Downloads SET State = @State, TotalBytes = @TotalBytes, BytesDownloaded = 0, LastModifiedAt = @LastModifiedAt, ScheduledStartAtUtc = NULL, SpeedLimitBytesPerSecond = @SpeedLimit WHERE Id = @Id",
+            "UPDATE Downloads SET State = @State, TotalBytes = @TotalBytes, BytesDownloaded = 0, LastModifiedAt = @LastModifiedAt, SpeedLimitBytesPerSecond = @SpeedLimit WHERE Id = @Id",
             new
             {
                 Id = id.ToString(),
@@ -574,7 +539,6 @@ public sealed class DownloadRepository(string dbPath)
         public string CreatedAt { get; init; } = "";
         public string? LastModifiedAt { get; init; }
         public int QueueOrder { get; init; }
-        public string? ScheduledStartAtUtc { get; init; }
         public long? SpeedLimitBytesPerSecond { get; init; }
         public string QueueId { get; init; } = "";
 
@@ -588,7 +552,6 @@ public sealed class DownloadRepository(string dbPath)
             DateTime.Parse(CreatedAt).ToUniversalTime(),
             LastModifiedAt is null ? null : DateTime.Parse(LastModifiedAt).ToUniversalTime(),
             QueueOrder,
-            ScheduledStartAtUtc is null ? null : DateTime.Parse(ScheduledStartAtUtc).ToUniversalTime(),
             SpeedLimitBytesPerSecond,
             Guid.Parse(QueueId));
     }
@@ -605,6 +568,7 @@ public sealed class DownloadRepository(string dbPath)
         public int? MaxConcurrent { get; init; }
         public int WhenFinished { get; init; }
         public int SortOrder { get; init; }
+        public string? RunOnceDate { get; init; }
 
         public QueueRecord ToRecord() => new(
             Guid.Parse(Id),
@@ -616,6 +580,7 @@ public sealed class DownloadRepository(string dbPath)
             StopTime is null ? null : TimeOnly.ParseExact(StopTime, "HH:mm"),
             MaxConcurrent,
             (QueueFinishedAction)WhenFinished,
-            SortOrder);
+            SortOrder,
+            RunOnceDate is null ? null : DateOnly.ParseExact(RunOnceDate, "yyyy-MM-dd"));
     }
 }

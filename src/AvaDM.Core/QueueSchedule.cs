@@ -3,7 +3,8 @@ namespace AvaDM.Core;
 /// <summary>
 /// Pure recurrence maths for a queue's schedule, in the user's local time zone (passed in, so tests
 /// and DST are deterministic). A queue is <em>recurring</em> when it has repeat days and a start
-/// time; otherwise it has no schedule of its own and is simply open whenever it is enabled.
+/// time, and <em>run-once</em> when it has a date and a start time (one window, same stop-time rules);
+/// otherwise it has no schedule of its own and is simply open whenever it is enabled.
 /// A window opens at the start time on each repeat day and, if there is a stop time, closes at it
 /// (the next day when the stop time is not after the start time, e.g. 22:00-06:00). A window with
 /// no stop time never closes by the clock; the manager ends it once the queue runs out of work.
@@ -14,7 +15,22 @@ public static class QueueSchedule
     /// <summary>How far back/forward to look for a repeat day; a weekly pattern repeats within 7.</summary>
     private const int SearchDays = 8;
 
-    public static bool IsRecurring(QueueRecord queue) => queue.Days != QueueDays.None && queue.StartTime is not null;
+    public static bool IsRecurring(QueueRecord queue) => queue.RunOnceDate is null && queue.Days != QueueDays.None && queue.StartTime is not null;
+
+    /// <summary>A queue with a single dated run: a date and a start time (see <see cref="QueueRecord.RunOnceDate"/>).</summary>
+    public static bool IsRunOnce(QueueRecord queue) => queue.RunOnceDate is not null && queue.StartTime is not null;
+
+    /// <summary>Whether the clock decides when the queue is open at all: recurring or run-once.</summary>
+    public static bool HasSchedule(QueueRecord queue) => IsRecurring(queue) || IsRunOnce(queue);
+
+    /// <summary>True once a run-once queue's single window is over: its start has passed and, if it
+    /// has a stop time, so has that. Always <c>false</c> for any other queue.</summary>
+    public static bool IsRunOncePassed(QueueRecord queue, DateTimeOffset nowUtc, TimeZoneInfo zone)
+    {
+        if (!IsRunOnce(queue) || ToUtc(queue.RunOnceDate!.Value, queue.StartTime!.Value, zone) > nowUtc)
+            return false;
+        return queue.StopTime is null || nowUtc >= WindowEnd(queue, queue.RunOnceDate.Value, zone);
+    }
 
     /// <summary>The latest window start at or before <paramref name="nowUtc"/>, or <c>null</c> if the
     /// queue isn't recurring.</summary>
@@ -25,6 +41,12 @@ public static class QueueSchedule
     /// queue isn't recurring.</summary>
     public static DateTimeOffset? NextStart(QueueRecord queue, DateTimeOffset nowUtc, TimeZoneInfo zone)
     {
+        if (IsRunOnce(queue))
+        {
+            var runStart = ToUtc(queue.RunOnceDate!.Value, queue.StartTime!.Value, zone);
+            return runStart > nowUtc ? runStart : null;
+        }
+
         if (!IsRecurring(queue))
             return null;
 
@@ -67,6 +89,12 @@ public static class QueueSchedule
 
     private static (DateOnly Day, DateTimeOffset StartUtc)? PreviousOccurrence(QueueRecord queue, DateTimeOffset nowUtc, TimeZoneInfo zone)
     {
+        if (IsRunOnce(queue))
+        {
+            var runStart = ToUtc(queue.RunOnceDate!.Value, queue.StartTime!.Value, zone);
+            return runStart <= nowUtc ? (queue.RunOnceDate.Value, runStart) : null;
+        }
+
         if (!IsRecurring(queue))
             return null;
 

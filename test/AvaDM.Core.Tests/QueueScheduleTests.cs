@@ -123,4 +123,54 @@ public sealed class QueueScheduleTests
         // Sat 31 Oct 22:00 EDT = 02:00Z on 1 Nov; ends Sun 1 Nov 06:00 EST = 11:00Z (an hour longer than usual).
         Assert.Equal(At("2026-11-01T11:00:00Z"), QueueSchedule.NextTransition(queue, At("2026-11-01T03:00:00Z"), NewYork));
     }
+
+    private static QueueRecord RunOnce(string date, string start, string? stop = null) =>
+        Queue(QueueDays.None, start, stop) with { RunOnceDate = DateOnly.Parse(date) };
+
+    [Fact]
+    public void RunOnce_HasAScheduleButIsNotRecurring()
+    {
+        var queue = RunOnce("2026-10-05", "03:30");
+
+        Assert.True(QueueSchedule.IsRunOnce(queue));
+        Assert.True(QueueSchedule.HasSchedule(queue));
+        Assert.False(QueueSchedule.IsRecurring(queue));
+        Assert.False(QueueSchedule.HasSchedule(Queue(QueueDays.None, "03:30", null)));
+    }
+
+    [Fact]
+    public void RunOnce_NextStartIsItsOnlyStart_AndNullOnceItHasPassed()
+    {
+        var queue = RunOnce("2026-10-05", "03:30");
+
+        Assert.Equal(At("2026-10-05T03:30:00Z"), QueueSchedule.NextStart(queue, At("2026-09-30T00:00:00Z"), Utc));
+        Assert.Equal(At("2026-10-05T03:30:00Z"), QueueSchedule.NextTransition(queue, At("2026-10-05T03:29:00Z"), Utc));
+        Assert.Null(QueueSchedule.NextStart(queue, At("2026-10-05T03:30:00Z"), Utc));
+        Assert.Equal(At("2026-10-05T03:30:00Z"), QueueSchedule.PreviousStart(queue, At("2026-12-01T00:00:00Z"), Utc));
+    }
+
+    [Theory]
+    [InlineData("2026-10-05T03:29:00Z", false)]
+    [InlineData("2026-10-05T03:30:00Z", true)]
+    [InlineData("2026-10-05T04:59:59Z", true)]
+    [InlineData("2026-10-05T05:00:00Z", false)] // closed for good at the stop time
+    [InlineData("2026-10-06T03:45:00Z", false)] // a run-once queue doesn't repeat
+    public void RunOnce_WithAStopTime_IsOpenOnlyInItsOneWindow(string now, bool open) =>
+        Assert.Equal(open, QueueSchedule.IsInsideTimedWindow(RunOnce("2026-10-05", "03:30", "05:00"), At(now), Utc));
+
+    [Theory]
+    [InlineData("2026-10-05T03:29:00Z", false)]
+    [InlineData("2026-10-05T03:30:00Z", true)]  // no stop time: over as soon as it has started
+    public void RunOnce_WithoutAStopTime_IsPassedOnceStarted(string now, bool passed) =>
+        Assert.Equal(passed, QueueSchedule.IsRunOncePassed(RunOnce("2026-10-05", "03:30"), At(now), Utc));
+
+    [Theory]
+    [InlineData("2026-10-05T04:59:00Z", false)]
+    [InlineData("2026-10-05T05:00:00Z", true)]
+    public void RunOnce_WithAStopTime_IsPassedAtTheStopTime(string now, bool passed) =>
+        Assert.Equal(passed, QueueSchedule.IsRunOncePassed(RunOnce("2026-10-05", "03:30", "05:00"), At(now), Utc));
+
+    [Fact]
+    public void RunOnce_IsPassedNeverForOtherQueues() =>
+        Assert.False(QueueSchedule.IsRunOncePassed(Queue(QueueDays.Everyday, "01:00", "02:00"), At("2030-01-01T00:00:00Z"), Utc));
 }
