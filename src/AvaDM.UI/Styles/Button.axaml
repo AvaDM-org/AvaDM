@@ -183,7 +183,8 @@
   <Style Selector="Button.columnHeader">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="0" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="-8,0,0,0" />
     <Setter Property="MinHeight" Value="{StaticResource HeightColumnHeader}" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />

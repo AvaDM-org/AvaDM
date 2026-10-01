@@ -103,6 +103,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Fixed
 
+- Column header titles had no padding inside their hover highlight; the text still lines up with the row cells but the highlight now has room around it.
+
 - The tick in a checked checkbox sat off-centre; it is now centred in the box.
 
 - A speed limit lower than the read size (for example a few KB/s) could stall a download
