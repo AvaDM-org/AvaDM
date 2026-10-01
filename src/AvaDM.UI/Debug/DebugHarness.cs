@@ -83,6 +83,12 @@ public static class DebugHarness
         {
             var list = vm.DownloadListViewModel;
             if (Arg(args, "--search") is { } search) list.SearchText = search;
+            if (Arg(args, "--drop") is { } drop)
+            {
+                vm.DropIsWarning = drop == "nolink";
+                vm.DropLinkCount = drop == "link" ? 3 : null;
+                vm.IsDropActive = true;
+            }
             if (Arg(args, "--status") is { } status && list.StatusOptions.FirstOrDefault(o => o.Label.Equals(status, StringComparison.OrdinalIgnoreCase)) is { } so)
                 so.SelectCommand.Execute(null);
             if (Arg(args, "--page") == "settings")

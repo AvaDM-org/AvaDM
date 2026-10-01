@@ -149,3 +149,30 @@ public sealed class QueueTextTests
         Assert.Equal("no schedule", QueueText.Describe(night with { Days = QueueDays.None }));
     }
 }
+
+public sealed class LinkExtractorTests
+{
+    [Fact]
+    public void Extract_FindsLinksInsideProse_TrimsPunctuationAndDeduplicates()
+    {
+        const string text = "Grab https://example.com/a.iso, then (https://example.com/b.zip). Again: https://example.com/a.iso!";
+
+        var links = LinkExtractor.Extract(text);
+
+        Assert.Equal(["https://example.com/a.iso", "https://example.com/b.zip"], links.Select(l => l.AbsoluteUri));
+    }
+
+    [Fact]
+    public void Extract_ReadsLinksOutOfAMetalinkFile()
+    {
+        const string xml = """<metalink><file name="x"><resources><url type="http">http://mirror.example.org/x.iso</url></resources></file></metalink>""";
+
+        Assert.Single(LinkExtractor.Extract(xml), l => l.Host == "mirror.example.org");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("ftp://example.com/x file:///home/me/x.iso no links here")]
+    public void Extract_IgnoresTextWithoutHttpLinks(string? text) => Assert.Empty(LinkExtractor.Extract(text));
+}

@@ -233,11 +233,25 @@
 
   <!-- Content layer while a dialog is open: blurred (the scrim sits on top; Avalonia can only blur the
        element itself, so it's applied to the layer below, only while the overlay is open). -->
-  <Style Selector="Grid.blurred, Panel.blurred">
+  <Style Selector="Grid.blurred, Panel.blurred, ContentControl.blurred">
     <Setter Property="Effect">
       <BlurEffect Radius="12" />
     </Setter>
   </Style>
+
+  <!-- Drag and drop overlay (section 4). -->
+  <Style Selector="Rectangle.dropBorder">
+    <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeDashArray" Value="6,5" />
+  </Style>
+  <Style Selector="Rectangle.dropBorder.warn"><Setter Property="Stroke" Value="{DynamicResource Warn}" /></Style>
+  <Style Selector="Border.tile.dropTile">
+    <Setter Property="Width" Value="76" />
+    <Setter Property="Height" Value="76" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius18}" />
+  </Style>
+  <Style Selector="Border.tile.dropTile.warn"><Setter Property="Background" Value="{DynamicResource Warn}" /></Style>
 
   <!-- Search field: Field fill, Line border, Accent border while it holds focus. -->
   <Style Selector="Border.searchField">

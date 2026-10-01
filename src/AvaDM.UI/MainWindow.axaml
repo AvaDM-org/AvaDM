@@ -42,7 +42,28 @@
   <Panel>
     <Border x:Name="Shell" Classes="windowShell" CornerRadius="{StaticResource Radius14}" ClipToBounds="True">
       <Panel>
-        <ContentControl Content="{Binding CurrentPageViewModel}" />
+        <ContentControl Content="{Binding CurrentPageViewModel}" Classes.blurred="{Binding IsDropActive}" />
+
+        <!-- Drag over the window: Scrim, a 2px dashed Accent border (Warn when nothing usable), a tile, a title and a hint.
+             Not hit-testable, so the window keeps receiving the drag events and nothing flickers. -->
+        <Panel IsVisible="{Binding IsDropActive}" IsHitTestVisible="False">
+          <Border Classes="scrim" />
+          <Rectangle Classes="dropBorder" Classes.warn="{Binding DropIsWarning}" Margin="14" RadiusX="{StaticResource Radius18Value}"
+                     RadiusY="{StaticResource Radius18Value}" />
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="{StaticResource Space14}">
+            <Border Classes="tile accent dropTile" Classes.warn="{Binding DropIsWarning}" HorizontalAlignment="Center">
+              <Panel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ctl:Icon Glyph="Download" Size="34" IsVisible="{Binding !DropIsWarning}" />
+                <ctl:Icon Glyph="Alert" Size="34" IsVisible="{Binding DropIsWarning}" />
+              </Panel>
+            </Border>
+            <TextBlock Classes="pageTitle" Text="{Binding DropTitle}" HorizontalAlignment="Center" />
+            <TextBlock Classes="fg2" Text="{Binding DropHint}" HorizontalAlignment="Center" />
+            <Border Classes="badge" HorizontalAlignment="Center" IsVisible="{Binding HasDropPill}" Padding="12,4">
+              <TextBlock Text="{Binding DropPill}" FontSize="{StaticResource FontSizeBody}" />
+            </Border>
+          </StackPanel>
+        </Panel>
 
         <!-- When-finished countdown: "Shutting down in 25 s" with Cancel -->
         <Panel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,80,0,0" IsVisible="{Binding HasCountdown}">

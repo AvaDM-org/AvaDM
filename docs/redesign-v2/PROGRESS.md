@@ -18,7 +18,7 @@ A fresh session continues from this file + DESIGN.md alone.
 - [x] 4. Add download + Import downloads
 - [x] 5. Scheduler window
 - [x] 6. Settings
-- [ ] 7. Drag and drop, Glass switch, theme cards, Import theme
+- [x] 7. Drag and drop, Glass switch, theme cards, Import theme
 - [ ] 8. Final pass
 
 ## How to run / screenshot (no Avalonia MCP screenshot tool is connected in this environment)
@@ -61,5 +61,8 @@ single-instance lock. Tests: `dotnet run --project test/AvaDM.UI.Tests` (MTP run
 - Step 6: Settings are five pages (`SettingsView`, nav on a Panel). Everything applies at once: switches/segmented controls immediately, Downloads fields after a 400 ms pause, each validated on its own (an invalid folder / MB/s value is shown inline and skipped). Changing "Simultaneous downloads" calls `EnforceConcurrencyLimitAsync` + `AdmitQueuedDownloadsAsync`. "Limit total speed" is the same live limit as the status-bar chip (both follow `GlobalSpeedLimitChanged`). Repository path is read-only with Open folder; a Themes folder row was added to Storage.
 - Step 6: updater is one `UpdateState` enum (Idle, Checking, UpToDate, Available, CheckFailed, Downloading, Paused, Verifying, Installing, Restarting, FinishManually, Failed; Cancelled goes straight back to Available). The card shows bytes / speed (smoothed over ~1 s) / ETA; Cancel is disabled while installing; macOS has no Pause; .deb and unknown channels say "Open release page". `InstallUpdateCommand`, `PauseUpdateCommand`, `ResumeUpdateCommand`, `CancelUpdateCommand`, `CheckForUpdatesCommand` and `UpdateService.ApplyUpdateAsync` are unchanged in contract. The update toast ("Update available") opens Settings > About & updates and starts the install.
 - Step 6: the Appearance page has theme cards with live previews (drawn from each theme's own tokens), the Glass switch, Import theme… (file picker) and a contrast warning; the theme choice persists as `ThemeId` (legacy `ThemeVariant` is still written, and read as Dark/Light on first run).
+
+- Step 7: drag and drop is handled on the window (`DragDrop` enter / over / leave / drop). `Inspect` accepts `DataFormat.Text`, any text-like platform format (`text/uri-list`, `text/x-moz-url`, `text/plain`, Windows URL) and files, because X11 and Wayland differ; the link count is only shown when the text is readable during the drag. Leave is debounced (150 ms) so the overlay never flickers, and the overlay is not hit-testable. Drop reads links from text and from .txt / .list / .metalink / .xml / .url files (<= 2 MB) with `LinkExtractor`; one link opens Add download, several open Import downloads; a .json file imports a theme. Untested on a real browser drag in this environment (no pointer automation); logic is covered by unit tests only for the link extraction.
+- Step 7: Glass switch and the automatic solid fallback were built in steps 2 and 6 (`ThemeManager.SetGlass`, `MainWindow.UpdateGlass`); theme cards and Import theme are on Settings > Appearance.
 
 ## Open issues

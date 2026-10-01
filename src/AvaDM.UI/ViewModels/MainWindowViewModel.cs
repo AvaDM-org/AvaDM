@@ -28,6 +28,34 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private ViewModelBase _currentPageViewModel;
 
+    // ----- drag and drop overlay (docs/DESIGN.md section 4) -----
+
+    /// <summary>A drag is over the window: the content is blurred and the dashed overlay shows.</summary>
+    [ObservableProperty]
+    private bool _isDropActive;
+
+    /// <summary>The dragged item holds nothing usable: the overlay turns amber ("No link found in this item").</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DropTitle))]
+    [NotifyPropertyChangedFor(nameof(DropHint))]
+    [NotifyPropertyChangedFor(nameof(DropPill))]
+    [NotifyPropertyChangedFor(nameof(HasDropPill))]
+    private bool _dropIsWarning;
+
+    /// <summary>Number of links found while dragging; null when it can't be read during the drag.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DropPill))]
+    [NotifyPropertyChangedFor(nameof(HasDropPill))]
+    private int? _dropLinkCount;
+
+    public string DropTitle => DropIsWarning ? "No link found in this item" : "Drop to add download";
+
+    public string DropHint => DropIsWarning ? "Drag a link, text with links, or a .txt or .metalink file." : "Release to review them before anything starts";
+
+    public string DropPill => DropLinkCount is { } n ? $"{n} link{(n == 1 ? string.Empty : "s")} found" : string.Empty;
+
+    public bool HasDropPill => !DropIsWarning && DropLinkCount is > 0;
+
     /// <summary>The when-finished countdown of a queue, or null.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCountdown))]
