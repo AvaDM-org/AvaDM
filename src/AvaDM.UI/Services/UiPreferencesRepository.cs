@@ -13,6 +13,9 @@ namespace AvaDM.UI.Services;
 public sealed class UiPreferencesRepository(string dbPath)
 {
     public const string ThemeVariantKey = "ThemeVariant";
+    /// <summary>Id of the selected theme (a built-in id or the id inside an imported theme file).</summary>
+    public const string ThemeIdKey = "ThemeId";
+    public const string GlassEnabledKey = "GlassEnabled";
     public const string CloseToTrayKey = "CloseToTray";
     public const string DoubleClickActionKey = "DoubleClickAction";
     public const string AutoUpdateEnabledKey = "AutoUpdateEnabled";

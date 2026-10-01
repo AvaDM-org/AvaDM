@@ -1,49 +1,87 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:sys="clr-namespace:System;assembly=netstandard">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <!-- Spacing, radius, and typography tokens from docs/design.md. These do not vary between
-       Dark/Light so they live in a plain (non ThemeDictionaries) merged dictionary. -->
+  <!-- Theme-independent metrics from docs/DESIGN.md section 3 (spacing scale, radii, control
+       heights, typography). Views reference these keys only; never a raw number. Spacing and
+       sizes are x:Double so they bind to Spacing/Width/Height/FontSize; radii are CornerRadius. -->
 
-  <!-- Spacing (4px base grid) -->
-  <sys:Double x:Key="SpaceBase">4</sys:Double>
-  <sys:Double x:Key="SpaceXs">4</sys:Double>
-  <sys:Double x:Key="SpaceSm">8</sys:Double>
-  <sys:Double x:Key="SpaceMd">12</sys:Double>
-  <sys:Double x:Key="SpaceLg">20</sys:Double>
+  <!-- Spacing scale: 4, 6, 8, 10, 12, 14, 16, 20, 24, 28. -->
+  <x:Double x:Key="Space4">4</x:Double>
+  <x:Double x:Key="Space6">6</x:Double>
+  <x:Double x:Key="Space8">8</x:Double>
+  <x:Double x:Key="Space10">10</x:Double>
+  <x:Double x:Key="Space12">12</x:Double>
+  <x:Double x:Key="Space14">14</x:Double>
+  <x:Double x:Key="Space16">16</x:Double>
+  <x:Double x:Key="Space20">20</x:Double>
+  <x:Double x:Key="Space24">24</x:Double>
+  <x:Double x:Key="Space28">28</x:Double>
 
-  <Thickness x:Key="RowPadding">12,8</Thickness>
-  <Thickness x:Key="PanelPadding">16</Thickness>
-  <Thickness x:Key="ToolbarPadding">16,8</Thickness>
-  <Thickness x:Key="ButtonPadding">12,6</Thickness>
-  <Thickness x:Key="IconButtonPadding">6</Thickness>
+  <!-- Corner radii. -->
+  <CornerRadius x:Key="Radius5">5</CornerRadius>
+  <CornerRadius x:Key="Radius8">8</CornerRadius>
+  <CornerRadius x:Key="Radius9">9</CornerRadius>
+  <CornerRadius x:Key="Radius10">10</CornerRadius>
+  <CornerRadius x:Key="Radius12">12</CornerRadius>
+  <CornerRadius x:Key="Radius14">14</CornerRadius>
+  <CornerRadius x:Key="Radius16">16</CornerRadius>
+  <CornerRadius x:Key="Radius18">18</CornerRadius>
+  <x:Double x:Key="Radius5Value">5</x:Double>
+  <x:Double x:Key="Radius18Value">18</x:Double>
 
-  <!-- Fixed width for numeric settings fields (NumericUpDown/TextBox) so their right edges align. -->
-  <sys:Double x:Key="SettingsNumericFieldWidth">120</sys:Double>
+  <!-- Control heights (outer heights; the mockups use border-box). -->
+  <x:Double x:Key="HeightButton">36</x:Double>
+  <x:Double x:Key="HeightField">38</x:Double>
+  <x:Double x:Key="HeightSegmented">40</x:Double>
+  <x:Double x:Key="HeightSegmentedItem">32</x:Double>
+  <x:Double x:Key="HeightSmallButton">30</x:Double>
+  <x:Double x:Key="HeightIconButton">28</x:Double>
+  <x:Double x:Key="HeightChip">22</x:Double>
+  <x:Double x:Key="HeightMenuItem">36</x:Double>
+  <x:Double x:Key="HeightRow">52</x:Double>
+  <x:Double x:Key="HeightColumnHeader">36</x:Double>
+  <x:Double x:Key="HeightTopBar">64</x:Double>
+  <x:Double x:Key="HeightStatusBar">32</x:Double>
+  <x:Double x:Key="HeightDetailPanel">176</x:Double>
+  <x:Double x:Key="HeightProgressRow">6</x:Double>
+  <x:Double x:Key="HeightProgressPanel">8</x:Double>
+  <x:Double x:Key="SizeCheckBox">16</x:Double>
+  <x:Double x:Key="SizeFileTileRow">34</x:Double>
+  <x:Double x:Key="SizeFileTilePanel">64</x:Double>
+  <x:Double x:Key="WidthSwitch">38</x:Double>
+  <x:Double x:Key="HeightSwitch">22</x:Double>
+  <x:Double x:Key="SizeSwitchKnob">16</x:Double>
 
-  <!-- Radius (exactly three - never add a fourth) -->
-  <CornerRadius x:Key="RadiusControl">4</CornerRadius>
-  <CornerRadius x:Key="RadiusCard">6</CornerRadius>
-  <CornerRadius x:Key="RadiusPill">9999</CornerRadius>
+  <!-- Typography. Figtree is embedded; the system sans-serif is the fallback. Static instances
+       per weight (400/500/600/700) so weights render exactly; "+tnum" gives tabular figures. -->
+  <FontFamily x:Key="AppFont">avares://AvaDM.UI/Assets/Fonts#Figtree, Segoe UI, sans-serif</FontFamily>
+  <FontFeatureCollection x:Key="TabularFigures">+tnum</FontFeatureCollection>
 
-  <!-- Typography: "ui" family is left unset (native OS font via FluentTheme). "mono" is used
-       for all numeric/tabular data so digits align. -->
-  <FontFamily x:Key="MonoFontFamily">Cascadia Mono,Consolas,JetBrains Mono,DejaVu Sans Mono,monospace</FontFamily>
+  <x:Double x:Key="FontSizePageTitle">24</x:Double>
+  <x:Double x:Key="FontSizeDialogTitle">18</x:Double>
+  <x:Double x:Key="FontSizePanelTitle">16</x:Double>
+  <x:Double x:Key="FontSizeRowName">13.5</x:Double>
+  <x:Double x:Key="FontSizeBody">13</x:Double>
+  <x:Double x:Key="FontSizeSecondary">12.5</x:Double>
+  <x:Double x:Key="FontSizeHelper">12</x:Double>
+  <x:Double x:Key="FontSizeCaption">11.5</x:Double>
+  <x:Double x:Key="FontSizeHeader">11</x:Double>
+  <x:Double x:Key="FontSizeTileExt">9.5</x:Double>
+  <x:Double x:Key="LetterSpacingHeader">0.66</x:Double>
 
-  <sys:Double x:Key="HeadingLgFontSize">20</sys:Double>
-  <FontWeight x:Key="HeadingLgFontWeight">SemiBold</FontWeight>
+  <FontWeight x:Key="WeightBody">Medium</FontWeight>
+  <FontWeight x:Key="WeightLabel">SemiBold</FontWeight>
+  <FontWeight x:Key="WeightStrong">Bold</FontWeight>
 
-  <sys:Double x:Key="HeadingSmFontSize">15</sys:Double>
-  <FontWeight x:Key="HeadingSmFontWeight">SemiBold</FontWeight>
-
-  <sys:Double x:Key="BodyMdFontSize">13</sys:Double>
-  <FontWeight x:Key="BodyMdFontWeight">Normal</FontWeight>
-
-  <sys:Double x:Key="LabelSmFontSize">11</sys:Double>
-  <FontWeight x:Key="LabelSmFontWeight">Medium</FontWeight>
-  <sys:Double x:Key="LabelSmLetterSpacing">0.22</sys:Double>
-
-  <sys:Double x:Key="NumericMdFontSize">13</sys:Double>
-  <FontWeight x:Key="NumericMdFontWeight">Medium</FontWeight>
+  <!-- Window and overlay geometry. -->
+  <x:Double x:Key="WidthDialogSmall">480</x:Double>
+  <x:Double x:Key="WidthDialogAdd">540</x:Double>
+  <x:Double x:Key="WidthDialogImport">640</x:Double>
+  <x:Double x:Key="WidthMenuStatus">232</x:Double>
+  <x:Double x:Key="WidthMenuRow">244</x:Double>
+  <x:Double x:Key="WidthPopover">320</x:Double>
+  <x:Double x:Key="WidthToast">344</x:Double>
+  <x:Double x:Key="WidthSearch">250</x:Double>
+  <x:Double x:Key="WidthSettingsNav">232</x:Double>
 
 </ResourceDictionary>

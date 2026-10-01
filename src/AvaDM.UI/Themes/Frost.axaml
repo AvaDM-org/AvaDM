@@ -1,0 +1,62 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Frost: every token from docs/DESIGN.md section 3, copied from frost.theme.json (#AARRGGBB).
+       Keys: <Token>Color (Color) and <Token> (SolidColorBrush). ThemeLoader overlays the same keys
+       at runtime from JSON, so a ThemeLoaderTests test keeps this file and the JSON in sync. -->
+
+  <Color x:Key="GlassColor">#9EFFFFFF</Color>
+  <Color x:Key="EdgeColor">#BFFFFFFF</Color>
+  <Color x:Key="FgColor">#FF14212B</Color>
+  <Color x:Key="Fg2Color">#CC14212B</Color>
+  <Color x:Key="Fg3Color">#9E14212B</Color>
+  <Color x:Key="HairColor">#1A14212B</Color>
+  <Color x:Key="LineColor">#2414212B</Color>
+  <Color x:Key="LineStrongColor">#6114212B</Color>
+  <Color x:Key="FieldColor">#B2FFFFFF</Color>
+  <Color x:Key="SurfaceColor">#BFFFFFFF</Color>
+  <Color x:Key="SelColor">#1F1F7A99</Color>
+  <Color x:Key="HoverColor">#0A14212B</Color>
+  <Color x:Key="BarColor">#66FFFFFF</Color>
+  <Color x:Key="PanelColor">#1214212B</Color>
+  <Color x:Key="TrackColor">#1A14212B</Color>
+  <Color x:Key="AccentColor">#FF1F7A99</Color>
+  <Color x:Key="OnAccentColor">#FFFFFFFF</Color>
+  <Color x:Key="OkColor">#FF147A4E</Color>
+  <Color x:Key="WarnColor">#FF9A6100</Color>
+  <Color x:Key="BadColor">#FFB3261E</Color>
+  <Color x:Key="MenuColor">#EBFFFFFF</Color>
+  <Color x:Key="ScrimColor">#80E2EBF3</Color>
+
+  <SolidColorBrush x:Key="Glass" Color="{StaticResource GlassColor}" />
+  <SolidColorBrush x:Key="Edge" Color="{StaticResource EdgeColor}" />
+  <SolidColorBrush x:Key="Fg" Color="{StaticResource FgColor}" />
+  <SolidColorBrush x:Key="Fg2" Color="{StaticResource Fg2Color}" />
+  <SolidColorBrush x:Key="Fg3" Color="{StaticResource Fg3Color}" />
+  <SolidColorBrush x:Key="Hair" Color="{StaticResource HairColor}" />
+  <SolidColorBrush x:Key="Line" Color="{StaticResource LineColor}" />
+  <SolidColorBrush x:Key="LineStrong" Color="{StaticResource LineStrongColor}" />
+  <SolidColorBrush x:Key="Field" Color="{StaticResource FieldColor}" />
+  <SolidColorBrush x:Key="Surface" Color="{StaticResource SurfaceColor}" />
+  <SolidColorBrush x:Key="Sel" Color="{StaticResource SelColor}" />
+  <SolidColorBrush x:Key="Hover" Color="{StaticResource HoverColor}" />
+  <SolidColorBrush x:Key="Bar" Color="{StaticResource BarColor}" />
+  <SolidColorBrush x:Key="Panel" Color="{StaticResource PanelColor}" />
+  <SolidColorBrush x:Key="Track" Color="{StaticResource TrackColor}" />
+  <SolidColorBrush x:Key="Accent" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="OnAccent" Color="{StaticResource OnAccentColor}" />
+  <SolidColorBrush x:Key="Ok" Color="{StaticResource OkColor}" />
+  <SolidColorBrush x:Key="Warn" Color="{StaticResource WarnColor}" />
+  <SolidColorBrush x:Key="Bad" Color="{StaticResource BadColor}" />
+  <SolidColorBrush x:Key="Menu" Color="{StaticResource MenuColor}" />
+  <SolidColorBrush x:Key="Scrim" Color="{StaticResource ScrimColor}" />
+
+  <Color x:Key="SolidGlassColor">#FFF3F7FA</Color>
+  <SolidColorBrush x:Key="SolidGlass" Color="{StaticResource SolidGlassColor}" />
+
+  <!-- Elevation (DESIGN.md section 3): shadows are not theme tokens; the dark or light set is picked by
+       the theme's variant, which is why they live in the per-variant dictionary. -->
+  <BoxShadows x:Key="ShadowMenu">0 18 50 0 #38283C5A</BoxShadows>
+  <BoxShadows x:Key="ShadowDialog">0 30 80 0 #47283C5A</BoxShadows>
+  <BoxShadows x:Key="ShadowWindow">0 30 80 0 #40283C5A</BoxShadows>
+</ResourceDictionary>
