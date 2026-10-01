@@ -48,4 +48,5 @@
   <StreamGeometry x:Key="IconArchive">M21 8v13H3V8 M1 3h22v5H1z M10 12h4</StreamGeometry>
   <StreamGeometry x:Key="IconFilm">M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M7 3v18 M17 3v18 M3 12h18</StreamGeometry>
   <StreamGeometry x:Key="IconMusic">M9 18V5l12-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z</StreamGeometry>
+  <StreamGeometry x:Key="IconSort">M7 4v16 M3 8l4-4 4 4 M17 20V4 M13 16l4 4 4-4</StreamGeometry>
 </ResourceDictionary>

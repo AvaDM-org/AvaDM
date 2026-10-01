@@ -21,37 +21,35 @@ namespace AvaDM.UI.ViewModels;
 /// </summary>
 public sealed partial class DownloadColumnsViewModel : ViewModelBase
 {
-    // Id, header text, can-hide, default width (px). Name's width is driven by the layout's
+    // Id, menu title, can-hide, default width (px) - docs/DESIGN.md section 4. Name's width is driven by the layout's
     // flexible "*" column, not this value, so it's left at 0.
-    private static readonly IReadOnlyList<(DownloadColumnId Id, string Header, bool CanHide, double Width)> Meta =
+    private static readonly IReadOnlyList<(DownloadColumnId Id, string Title, bool CanHide, double Width)> Meta =
     [
         (DownloadColumnId.Name, "Name", false, 0),
         (DownloadColumnId.Type, "Type", true, 70),
-        (DownloadColumnId.Size, "Size", true, 90),
-        (DownloadColumnId.Created, "Created", true, 130),
-        (DownloadColumnId.Speed, "Speed", true, 150),
-        (DownloadColumnId.ProgressPercent, "Progress %", true, 90),
+        (DownloadColumnId.Size, "Size", true, 84),
+        (DownloadColumnId.Status, "Status", true, 210),
+        (DownloadColumnId.Speed, "Speed", true, 104),
+        (DownloadColumnId.Created, "Added", true, 116),
         (DownloadColumnId.ProgressSize, "Progress size", true, 150),
-        (DownloadColumnId.Status, "Status", true, 110),
     ];
 
     private static readonly DownloadColumnId[] DefaultOrder =
     [
         DownloadColumnId.Name,
         DownloadColumnId.Size,
-        DownloadColumnId.ProgressPercent,
+        DownloadColumnId.Status,
         DownloadColumnId.Speed,
         DownloadColumnId.Created,
         DownloadColumnId.Type,
         DownloadColumnId.ProgressSize,
-        DownloadColumnId.Status,
     ];
 
     private static readonly HashSet<DownloadColumnId> DefaultVisible =
     [
         DownloadColumnId.Name,
         DownloadColumnId.Size,
-        DownloadColumnId.ProgressPercent,
+        DownloadColumnId.Status,
         DownloadColumnId.Speed,
         DownloadColumnId.Created,
     ];
@@ -129,7 +127,7 @@ public sealed partial class DownloadColumnsViewModel : ViewModelBase
             foreach (var id in order)
             {
                 var meta = Meta.First(m => m.Id == id);
-                var col = new DownloadColumnViewModel(id, meta.Header, meta.CanHide, meta.Width, Sort, MoveColumnBy)
+                var col = new DownloadColumnViewModel(id, meta.Title, meta.CanHide, meta.Width, Sort, MoveColumnBy)
                 {
                     IsVisible = id == DownloadColumnId.Name || visible.Contains(id),
                     Owner = this,

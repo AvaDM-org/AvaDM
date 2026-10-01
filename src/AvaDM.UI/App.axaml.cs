@@ -70,6 +70,14 @@ public partial class App : Application
             // No DI container, per the plan - build the small object graph by hand and pass
             // instances through constructors, mirroring AvaDM.Console/Program.cs's wiring.
             var settings = new DownloadSettings();
+#if DEBUG
+            // Developer harness runs keep their data in a scratch folder (--data), never the real database.
+            if (AvaDM.UI.Debug.DebugHarness.Arg(desktop.Args ?? [], "--data") is { } dataDir)
+            {
+                Directory.CreateDirectory(dataDir);
+                settings.RepositoryPath = Path.Combine(dataDir, "avadm.db");
+            }
+#endif
             var uiPreferences = new UiPreferencesRepository(settings.GetResolvedRepositoryPath());
 
             var (closeToTray, doubleClickAction, autoUpdateEnabled, autoResumeDownloadsOnStartup) =
@@ -83,6 +91,10 @@ public partial class App : Application
             // list's first load.
             settings.AutoResumeDownloadsOnStartup = autoResumeDownloadsOnStartup;
 
+#if DEBUG
+            if (desktop.Args?.Contains("--demo") == true)
+                AvaDM.UI.Debug.DemoData.SeedAsync(settings).GetAwaiter().GetResult();
+#endif
             _httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             var downloadManager = new DownloadManager(_httpClient, settings);
             // Queue schedules only act while this runs, so it starts with the app, not on first use.
@@ -93,6 +105,18 @@ public partial class App : Application
                 downloadManager, settings, uiPreferences, closeToTray, doubleClickAction,
                 autoUpdateEnabled, autoResumeDownloadsOnStartup, updateService, () => desktop.Shutdown());
             var window = new MainWindow { DataContext = mainWindowViewModel };
+#if DEBUG
+            if (AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []))
+            {
+                var args = desktop.Args!;
+                AvaDM.UI.Debug.DebugHarness.ApplyLook(ThemeManager, args);
+                AvaDM.UI.Debug.DebugHarness.ApplySize(window, args);
+                if (args.Contains("--demo"))
+                    _ = AvaDM.UI.Debug.DemoData.StartLiveDownloadsAsync(downloadManager, settings);
+                window.Opened += (_, _) => AvaDM.UI.Debug.DebugHarness.AfterOpened(window, mainWindowViewModel, args);
+                AvaDM.UI.Debug.DebugHarness.ScheduleShot(window, args, desktop);
+            }
+#endif
 
             // AvaDM lives in the tray, so the process has to outlive its last window: a
             // close-to-tray hide, the tray icon's show/hide toggle, and a --minimized login

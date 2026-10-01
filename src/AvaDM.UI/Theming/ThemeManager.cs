@@ -39,6 +39,9 @@ public sealed class ThemeManager
 
     /// <summary>True when the window should draw the translucent Glass token (setting on and the OS
     /// actually provides transparency); false means the solid look.</summary>
+    /// <summary>Whether the OS gives the window any transparency (<c>ActualTransparencyLevel</c> is not None).</summary>
+    public bool OsTransparency => _osTransparency;
+
     public bool IsGlassActive => _glassRequested && _osTransparency;
 
     public event Action? Changed;
@@ -100,6 +103,9 @@ public sealed class ThemeManager
     /// <c>ActualTransparencyLevel</c> came back as None).</summary>
     public void SetGlass(bool enabled, bool osTransparency)
     {
+        if (_glassRequested == enabled && _osTransparency == osTransparency)
+            return;
+
         _glassRequested = enabled;
         _osTransparency = osTransparency;
         Publish();

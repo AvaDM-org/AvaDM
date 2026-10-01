@@ -197,7 +197,7 @@ Default columns are Name, Size, Status, Speed, Added. The old design also had Pr
 | Queued, with a start time | Queued in a run-once or timed queue | clock icon plus "Queued" (`Fg2`, 600) | "Starts Oct 2, 01:00", from the queue's date and start time |
 | Interrupted | Pending, Running, Paused or Queued with no live handle in this process (derived in the UI, not stored) | alert icon plus "Interrupted" (`Warn`, 600) | "Not running in this session" |
 | Failed | Failed | alert icon plus "Failed" (`Bad`, 600) | the reason, e.g. "Connection reset by peer" |
-| Cancelled | Cancelled | x icon plus "Cancelled" (`Fg3`, 600) | "Partial file kept" |
+| Cancelled | Cancelled | x icon plus "Cancelled" (`Fg3`, 600) | "Progress discarded" (the core deletes the `.avadm` working file on cancel) |
 | Completed | Completed | check icon plus "Completed" (`Ok`, 600) | none |
 
 Speed shows the current speed for running downloads, otherwise an em dash in `Fg3`. When a limit is holding a running download back, a small gauge icon next to the speed has a tooltip ("Limited to 2 MB/s (this download)" or "Limited by the total speed limit") **(proposed, not drawn)**.
@@ -214,7 +214,7 @@ Speed shows the current speed for running downloads, otherwise an em dash in `Fg
 | Queued (with or without start time) | Start now, Cancel. Start now bypasses the queue's open/enabled state and its cap, never the global cap (`StartNowAsync`) |
 | Interrupted | Resume |
 | Failed | Retry (this is Resume on a failed row; a manual resume resets the automatic-resume count), Remove |
-| Cancelled | Resume, Remove |
+| Cancelled | Restart (a fresh download of the same link), Remove |
 | Completed | Open folder, Remove |
 
 Double-clicking a completed row runs the user's setting (Open file or Open containing folder). Double-clicking any other row opens the detail panel **(proposed)**.
@@ -253,7 +253,7 @@ There are two limits and they combine; **the tighter one wins**.
 **Tray menu** (native, unchanged): Open AvaDM; "Update available: X" (only when an update exists); each in-progress download as a submenu with live progress and Pause/Resume; "No downloads in progress" when empty; Exit (a real shutdown).
 
 **Confirmations** use the dialog shell (section 5), 480 wide:
-- *Cancel download*: "Keep downloading" and "Cancel download" (danger). The partial `.avadm` file is kept.
+- *Cancel download*: "Keep downloading" and "Cancel download" (danger). Cancelling deletes the `.avadm` working file, so the download cannot be resumed afterwards (only restarted); the dialog says so.
 - *Remove*: takes the download out of the list and keeps the files. With several selected, list the names. No delete-files option here (this replaces today's "Also delete the downloaded file" checkbox).
 - *Delete files…*: its own dialog, "Delete N files from disk? This can't be undone." with Cancel and "Delete files" (danger), for one or many.
 - *Delete queue* (Scheduler): ask what happens to its downloads: Move to Main queue (default), Remove from list, Remove and delete files.

@@ -24,6 +24,11 @@ public class Icon : Control
     public static readonly StyledProperty<IBrush?> ForegroundProperty =
         TextElement.ForegroundProperty.AddOwner<Icon>();
 
+    /// <summary>Icon by key without the "Icon" prefix ("Check", "Alert"), for icons chosen by a view model.
+    /// Resolved against the application resources; null or an unknown key draws nothing.</summary>
+    public static readonly StyledProperty<string?> GlyphProperty =
+        AvaloniaProperty.Register<Icon, string?>(nameof(Glyph));
+
     static Icon()
     {
         AffectsMeasure<Icon>(SizeProperty);
@@ -32,8 +37,30 @@ public class Icon : Control
     }
 
     public Geometry? Data { get => GetValue(DataProperty); set => SetValue(DataProperty, value); }
+    public string? Glyph { get => GetValue(GlyphProperty); set => SetValue(GlyphProperty, value); }
     public double Size { get => GetValue(SizeProperty); set => SetValue(SizeProperty, value); }
     public IBrush? Foreground { get => GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == GlyphProperty)
+            ResolveGlyph();
+    }
+
+    protected override void OnAttachedToLogicalTree(Avalonia.LogicalTree.LogicalTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToLogicalTree(e);
+        ResolveGlyph();
+    }
+
+    private void ResolveGlyph()
+    {
+        if (Glyph is { Length: > 0 } glyph && this.TryFindResource("Icon" + glyph, ActualThemeVariant, out var value) && value is Geometry g)
+            Data = g;
+        else if (Glyph is not null)
+            Data = null;
+    }
 
     protected override Size MeasureOverride(Size availableSize) => new(Size, Size);
 

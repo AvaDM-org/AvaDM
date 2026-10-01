@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="using:AvaDM.UI.Controls"
+             x:Class="AvaDM.UI.Views.WindowControls">
+  <!-- Minimize / maximize / close for the custom title bar (the top bar). Hidden when the app runs
+       with system decorations (AVADM_SYSTEM_DECORATIONS=1), which is the fallback on Linux
+       compositors that don't support extending the client area. -->
+  <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}" x:Name="Buttons">
+    <Button Classes="iconSm ghost" Click="OnMinimize" WindowDecorationProperties.ElementRole="MinimizeButton"
+            AutomationProperties.Name="Minimize" ToolTip.Tip="Minimize">
+      <ctl:Icon Data="{StaticResource IconMinus}" Size="14" />
+    </Button>
+    <Button Classes="iconSm ghost" Click="OnMaximize" WindowDecorationProperties.ElementRole="MaximizeButton"
+            AutomationProperties.Name="Maximize" ToolTip.Tip="Maximize">
+      <ctl:Icon Data="{StaticResource IconSquare}" Size="13" />
+    </Button>
+    <Button Classes="iconSm ghost" Click="OnClose" WindowDecorationProperties.ElementRole="CloseButton"
+            AutomationProperties.Name="Close" ToolTip.Tip="Close">
+      <ctl:Icon Data="{StaticResource IconClose}" Size="14" />
+    </Button>
+  </StackPanel>
+</UserControl>

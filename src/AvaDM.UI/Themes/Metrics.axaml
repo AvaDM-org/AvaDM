@@ -74,6 +74,8 @@
   <FontWeight x:Key="WeightStrong">Bold</FontWeight>
 
   <!-- Window and overlay geometry. -->
+  <x:Double x:Key="WidthResizeGrip">6</x:Double>
+  <x:Double x:Key="WidthResizeCorner">12</x:Double>
   <x:Double x:Key="WidthDialogSmall">480</x:Double>
   <x:Double x:Key="WidthDialogAdd">540</x:Double>
   <x:Double x:Key="WidthDialogImport">640</x:Double>

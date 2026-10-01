@@ -1,0 +1,470 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:AvaDM.UI.ViewModels"
+             xmlns:ctl="using:AvaDM.UI.Controls"
+             xmlns:views="using:AvaDM.UI.Views"
+             mc:Ignorable="d" d:DesignWidth="1120" d:DesignHeight="740"
+             x:Class="AvaDM.UI.Views.DownloadListView"
+             x:DataType="vm:DownloadListViewModel">
+
+  <UserControl.Resources>
+    <!-- Checkable entries of the header menu's "Show columns" submenu: checked = visible, Name is pinned. -->
+    <ControlTheme x:Key="ColumnToggleItemTheme" TargetType="MenuItem"
+                  x:DataType="vm:DownloadColumnViewModel"
+                  BasedOn="{StaticResource {x:Type MenuItem}}">
+      <Setter Property="Header" Value="{Binding Title}" />
+      <Setter Property="ToggleType" Value="CheckBox" />
+      <Setter Property="IsChecked" Value="{Binding IsVisible, Mode=TwoWay}" />
+      <Setter Property="IsEnabled" Value="{Binding CanHide}" />
+      <Setter Property="StaysOpenOnClick" Value="True" />
+    </ControlTheme>
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <!-- Rows are 52 high with a 1px vertical margin (54 pitch) and 8 horizontal padding. -->
+    <Style Selector="ListBox.downloads ListBoxItem">
+      <Setter Property="Height" Value="{StaticResource HeightRow}" />
+      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="Padding" Value="8,0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <Grid x:Name="ContentLayer" RowDefinitions="Auto,Auto,*,Auto,Auto" Classes.blurred="{Binding IsAnyDialogOpen}">
+
+      <!-- ===== Top bar (64): doubles as the title bar ===== -->
+      <Border Grid.Row="0" Classes="bar hairBottom" Height="{StaticResource HeightTopBar}"
+              WindowDecorationProperties.ElementRole="TitleBar">
+        <Grid ColumnDefinitions="*,Auto" Margin="20,0">
+
+          <!-- Normal mode: search, Status / Type / Sort -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource Space12}"
+                      VerticalAlignment="Center" IsVisible="{Binding !HasSelection}">
+            <Border Classes="searchField">
+              <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0,10,0" ColumnSpacing="8">
+                <ctl:Icon Data="{StaticResource IconSearch}" Size="15" Classes="fg3" VerticalAlignment="Center" />
+                <TextBox x:Name="SearchBox" Grid.Column="1" Classes="bare" Text="{Binding SearchText, Mode=TwoWay}"
+                         Watermark="Search downloads" VerticalAlignment="Center"
+                         AutomationProperties.Name="Search downloads" />
+                <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Center"><TextBlock Text="Ctrl K" /></Border>
+              </Grid>
+            </Border>
+            <Rectangle Classes="vdivider" />
+
+            <Button x:Name="StatusButton" Classes="dropdown" AutomationProperties.Name="Filter by status">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <TextBlock Classes="label" FontSize="{StaticResource FontSizeBody}" FontWeight="Medium" Text="Status" VerticalAlignment="Center" />
+                <TextBlock Classes="strong" Text="{Binding StatusFilterLabel}" VerticalAlignment="Center" />
+                <ctl:Icon Data="{StaticResource IconChevronDown}" Size="14" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="6">
+                  <Border Padding="6" Width="{StaticResource WidthMenuStatus}">
+                    <StackPanel>
+                      <TextBlock Classes="columnHeader" Text="FILTER BY STATUS" Margin="10,8,10,6" />
+                      <ItemsControl ItemsSource="{Binding StatusOptions}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:FilterOptionViewModel">
+                            <Button Classes="menuRow" Classes.sel="{Binding IsSelected}" Command="{Binding SelectCommand}"
+                                    IsVisible="{Binding IsVisible}" Click="OnStatusOptionClick">
+                              <Grid ColumnDefinitions="16,8,*,Auto" ColumnSpacing="{StaticResource Space10}">
+                                <ctl:Icon Data="{StaticResource IconCheck}" Size="14" Classes="accent" IsVisible="{Binding IsSelected}" />
+                                <Ellipse Grid.Column="1" Classes="dot" Classes.hollow="{Binding IsHollow}"
+                                         ctl:StyleClass.Value="{Binding DotClass}" IsVisible="{Binding HasDot}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Label}" />
+                                <TextBlock Grid.Column="3" Classes="fg2" Text="{Binding Count}" />
+                              </Grid>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+
+            <Button x:Name="TypeButton" Classes="dropdown" AutomationProperties.Name="Filter by type">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <TextBlock Classes="label" FontSize="{StaticResource FontSizeBody}" FontWeight="Medium" Text="Type" VerticalAlignment="Center" />
+                <TextBlock Classes="strong" Text="{Binding TypeFilterLabel}" VerticalAlignment="Center" />
+                <ctl:Icon Data="{StaticResource IconChevronDown}" Size="14" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="6">
+                  <Border Padding="6" Width="{StaticResource WidthMenuStatus}">
+                    <StackPanel>
+                      <TextBlock Classes="columnHeader" Text="FILTER BY TYPE" Margin="10,8,10,6" />
+                      <ItemsControl ItemsSource="{Binding TypeOptions}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:FilterOptionViewModel">
+                            <Button Classes="menuRow" Classes.sel="{Binding IsSelected}" Command="{Binding SelectCommand}"
+                                    Click="OnTypeOptionClick">
+                              <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="{StaticResource Space10}">
+                                <ctl:Icon Data="{StaticResource IconCheck}" Size="14" Classes="accent" IsVisible="{Binding IsSelected}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Label}" />
+                                <TextBlock Grid.Column="2" Classes="fg2" Text="{Binding Count}" />
+                              </Grid>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+
+            <Button x:Name="SortButton" Classes="dropdown" AutomationProperties.Name="Sort downloads">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <ctl:Icon Data="{StaticResource IconSort}" Size="15" VerticalAlignment="Center" />
+                <TextBlock Classes="label" FontSize="{StaticResource FontSizeBody}" FontWeight="Medium" Text="Sort" VerticalAlignment="Center" />
+                <TextBlock Classes="strong" Text="{Binding SortLabel}" VerticalAlignment="Center" />
+                <ctl:Icon Data="{StaticResource IconChevronDown}" Size="14" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="6">
+                  <Border Padding="6" Width="{StaticResource WidthMenuStatus}">
+                    <StackPanel>
+                      <TextBlock Classes="columnHeader" Text="SORT BY" Margin="10,8,10,6" />
+                      <ItemsControl ItemsSource="{Binding SortOptions}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:SortOptionViewModel">
+                            <Button Classes="menuRow" Classes.sel="{Binding IsSelected}" Command="{Binding SelectCommand}"
+                                    Click="OnSortOptionClick">
+                              <Grid ColumnDefinitions="16,*" ColumnSpacing="{StaticResource Space10}">
+                                <ctl:Icon Data="{StaticResource IconCheck}" Size="14" Classes="accent" IsVisible="{Binding IsSelected}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Label}" />
+                              </Grid>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+
+          <!-- Selection mode: replaces search, filters and sort -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource Space12}"
+                      VerticalAlignment="Center" IsVisible="{Binding HasSelection}">
+            <CheckBox IsThreeState="True" IsChecked="{Binding SelectAllState, Mode=TwoWay}" VerticalAlignment="Center"
+                      AutomationProperties.Name="Select all" />
+            <TextBlock Classes="strong" FontSize="14" Text="{Binding SelectionText}" VerticalAlignment="Center" MinWidth="84" />
+            <Rectangle Classes="vdivider" />
+            <Button Command="{Binding ResumeSelectionCommand}" IsEnabled="{Binding CanResumeSelection}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <ctl:Icon Data="{StaticResource IconPlay}" Size="15" /><TextBlock Text="Resume" Foreground="{Binding $parent[Button].Foreground}" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding PauseSelectionCommand}" IsEnabled="{Binding CanPauseSelection}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <ctl:Icon Data="{StaticResource IconPause}" Size="15" /><TextBlock Text="Pause" Foreground="{Binding $parent[Button].Foreground}" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding OpenFolderSelectionCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <ctl:Icon Data="{StaticResource IconFolder}" Size="15" /><TextBlock Text="Open folder" Foreground="{Binding $parent[Button].Foreground}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="danger" Command="{Binding RemoveSelectionCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <ctl:Icon Data="{StaticResource IconTrash}" Size="15" /><TextBlock Text="Remove" Foreground="{Binding $parent[Button].Foreground}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+
+          <!-- Right cluster -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space12}" VerticalAlignment="Center">
+            <Button Classes="text" Content="Clear selection" Command="{Binding ClearSelectionCommand}" IsVisible="{Binding HasSelection}" />
+            <Button Classes="icon" Click="OnPasteClick" IsVisible="{Binding !HasSelection}"
+                    AutomationProperties.Name="Add link from clipboard" ToolTip.Tip="Add link from clipboard">
+              <ctl:Icon Data="{StaticResource IconClipboard}" Size="16" />
+            </Button>
+            <Button Classes="primary" Command="{Binding AddDownloadCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <ctl:Icon Data="{StaticResource IconPlus}" Size="16" />
+                <TextBlock Text="Add download" FontWeight="Bold" Foreground="{Binding $parent[Button].Foreground}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="icon" Command="{Binding OpenSettingsCommand}"
+                    AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
+              <ctl:Icon Data="{StaticResource IconSliders}" Size="16" />
+            </Button>
+            <views:WindowControls />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- ===== Column header (36) ===== -->
+      <Border Grid.Row="1" Classes="hairBottom" Height="{StaticResource HeightColumnHeader}">
+        <Grid ColumnDefinitions="40,*,Auto,96" Margin="20,0">
+          <CheckBox Grid.Column="0" IsThreeState="True" IsChecked="{Binding SelectAllState, Mode=TwoWay}"
+                    VerticalAlignment="Center" AutomationProperties.Name="Select all" />
+
+          <Button Grid.Column="1" Classes="columnHeader" DataContext="{Binding Columns.NameColumn}" Command="{Binding SortCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}">
+              <TextBlock Classes="columnHeader" Classes.sorted="{Binding IsSorted}" Text="{Binding Header}" VerticalAlignment="Center" />
+              <ctl:Icon Glyph="{Binding SortGlyph}" Size="12" Classes="fg2" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Move left" Command="{Binding MoveLeftCommand}" IsEnabled="{Binding CanReorder}" />
+                <MenuItem Header="Move right" Command="{Binding MoveRightCommand}" IsEnabled="{Binding CanReorder}" />
+                <Separator />
+                <MenuItem Header="Show columns" ItemsSource="{Binding Owner.Columns}"
+                          ItemContainerTheme="{StaticResource ColumnToggleItemTheme}" />
+              </ContextMenu>
+            </Button.ContextMenu>
+          </Button>
+
+          <ItemsControl Grid.Column="2" x:Name="TrailingHeaders" ItemsSource="{Binding Columns.VisibleTrailingColumns}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DownloadColumnViewModel">
+                <Grid Width="{Binding Width}" ColumnDefinitions="*,Auto" Background="Transparent">
+                  <Button Grid.Column="0" Classes="columnHeader" Command="{Binding SortCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}">
+                      <TextBlock Classes="columnHeader" Classes.sorted="{Binding IsSorted}" Text="{Binding Header}"
+                                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <ctl:Icon Glyph="{Binding SortGlyph}" Size="12" Classes="fg2" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Border Grid.Column="1" Classes="colGrip" PointerPressed="OnGripPressed" PointerMoved="OnGripMoved"
+                          PointerReleased="OnGripReleased">
+                    <Rectangle />
+                  </Border>
+                  <Grid.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Move left" Command="{Binding MoveLeftCommand}" IsEnabled="{Binding CanReorder}" />
+                      <MenuItem Header="Move right" Command="{Binding MoveRightCommand}" IsEnabled="{Binding CanReorder}" />
+                      <Separator />
+                      <MenuItem Header="Show columns" ItemsSource="{Binding Owner.Columns}"
+                                ItemContainerTheme="{StaticResource ColumnToggleItemTheme}" />
+                    </ContextMenu>
+                  </Grid.ContextMenu>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
+      </Border>
+
+      <!-- ===== List ===== -->
+      <Panel Grid.Row="2">
+        <ListBox x:Name="Rows" Classes="downloads" Padding="12,0" ItemsSource="{Binding FilteredDownloads}"
+                 SelectedItems="{Binding SelectedDownloads}" SelectionMode="Multiple"
+                 DoubleTapped="OnRowDoubleTapped">
+          <ListBox.KeyBindings>
+            <KeyBinding Gesture="Delete" Command="{Binding RemoveSelectionCommand}" />
+          </ListBox.KeyBindings>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:DownloadRowViewModel">
+              <Grid ColumnDefinitions="40,*,Auto,96" Background="Transparent">
+                <Grid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Start now" Command="{Binding StartNowCommand}" IsVisible="{Binding CanStartNow}" />
+                    <MenuItem Header="Pause" Command="{Binding PauseCommand}" IsVisible="{Binding CanPause}" />
+                    <MenuItem Header="{Binding ResumeTip}" Command="{Binding ResumeCommand}" IsVisible="{Binding CanResume}" />
+                    <MenuItem Header="Open file" Command="{Binding OpenFileCommand}" IsVisible="{Binding CanOpenDownload}" />
+                    <MenuItem Header="Open containing folder" Command="{Binding OpenContainingFolderCommand}" />
+                    <MenuItem Header="Copy download link" Command="{Binding CopyLinkCommand}" />
+                    <MenuItem Header="Speed limit…" Click="OnSpeedLimitMenuClick" IsVisible="{Binding CanEditSpeedLimit}" />
+                    <MenuItem Header="Move up in queue" Command="{Binding MoveUpInQueueCommand}" IsVisible="{Binding CanReorderInQueue}" />
+                    <MenuItem Header="Move down in queue" Command="{Binding MoveDownInQueueCommand}" IsVisible="{Binding CanReorderInQueue}" />
+                    <MenuItem Header="Cancel schedule" Command="{Binding CancelScheduleCommand}" IsVisible="{Binding CanCancelSchedule}" />
+                    <Separator />
+                    <MenuItem Header="Remove" InputGesture="Delete" Command="{Binding RemoveCommand}" />
+                    <MenuItem Classes="danger" Header="Delete files…" Command="{Binding DeleteFilesCommand}" />
+                  </ContextMenu>
+                </Grid.ContextMenu>
+
+                <CheckBox Grid.Column="0" VerticalAlignment="Center"
+                          IsChecked="{Binding $parent[ListBoxItem].IsSelected, Mode=TwoWay}"
+                          AutomationProperties.Name="Select download" />
+
+                <!-- Name cell: file tile, middle-truncated name, folder -->
+                <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space12}">
+                  <Border Classes="tile" VerticalAlignment="Center"><TextBlock Text="{Binding TileText}" /></Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource Space4}" Margin="0,0,16,0">
+                    <ctl:MiddleTextBlock Text="{Binding FileName}" FontSize="{StaticResource FontSizeRowName}"
+                                         FontWeight="SemiBold" FontFamily="{StaticResource AppFont}"
+                                         Foreground="{DynamicResource Fg}" />
+                    <TextBlock Classes="caption fg3" Text="{Binding FolderText}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Grid>
+
+                <!-- Trailing cells, one per visible column -->
+                <ItemsControl Grid.Column="2" ItemsSource="{Binding Cells}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DownloadCellViewModel">
+                      <Panel Width="{Binding Column.Width}">
+                        <!-- Status: bar + percentage, then the coloured word and detail -->
+                        <Panel IsVisible="{Binding IsStatus}">
+                        <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}"
+                                    Margin="0,0,12,0" DataContext="{Binding Row}" x:DataType="vm:DownloadRowViewModel">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space10}" IsVisible="{Binding ShowBar}">
+                            <ProgressBar VerticalAlignment="Center" Value="{Binding ProgressPercent}"
+                                         IsIndeterminate="{Binding BarIsIndeterminate}" Classes.paused="{Binding BarIsPaused}" />
+                            <TextBlock Grid.Column="1" Classes="secondary fg2" Text="{Binding PercentText}" MinWidth="34" TextAlignment="Right" />
+                          </Grid>
+                          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}" IsVisible="{Binding !ShowBar}">
+                            <ctl:Icon Glyph="{Binding StatusGlyph}" Size="14" ctl:StyleClass.Value="{Binding StatusWordClass}"
+                                      VerticalAlignment="Center" IsVisible="{Binding StatusGlyph, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <TextBlock Classes="rowName" FontSize="{StaticResource FontSizeBody}" Text="{Binding StatusWord}"
+                                       ctl:StyleClass.Value="{Binding StatusWordClass}" />
+                          </StackPanel>
+                          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}">
+                            <TextBlock Classes="secondary" FontWeight="SemiBold" Text="{Binding StatusWord}" IsVisible="{Binding ShowBar}"
+                                       ctl:StyleClass.Value="{Binding StatusWordClass}" />
+                            <TextBlock Classes="secondary fg3" Text="{Binding StatusDetail}" IsVisible="{Binding HasStatusDetail}"
+                                       TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </StackPanel>
+                        </Panel>
+
+                        <!-- Speed: current speed, or an em dash; a gauge icon while a limit holds it back -->
+                        <StackPanel IsVisible="{Binding IsSpeed}" Orientation="Horizontal" Spacing="{StaticResource Space6}" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Text}" Classes="secondary" VerticalAlignment="Center" />
+                          <ctl:Icon Data="{StaticResource IconGauge}" Size="13" Classes="fg3" VerticalAlignment="Center"
+                                    DataContext="{Binding Row}" x:DataType="vm:DownloadRowViewModel"
+                                    IsVisible="{Binding IsSpeedLimited}" ToolTip.Tip="{Binding SpeedLimitTip}" IsHitTestVisible="True" />
+                        </StackPanel>
+
+                        <!-- Everything else -->
+                        <StackPanel IsVisible="{Binding IsPlain}" VerticalAlignment="Center" Margin="0,0,12,0">
+                          <TextBlock Classes="secondary fg2" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="caption fg3" Text="{Binding SubText}" IsVisible="{Binding HasSubText}" />
+                        </StackPanel>
+                      </Panel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Row actions (28 x 28) on hover or selection -->
+                <StackPanel Grid.Column="3" Classes="rowActions" Orientation="Horizontal" Spacing="{StaticResource Space4}"
+                            HorizontalAlignment="Right" VerticalAlignment="Center">
+                  <Button Classes="iconSm" Command="{Binding PauseCommand}" IsVisible="{Binding ShowPause}"
+                          AutomationProperties.Name="Pause" ToolTip.Tip="Pause">
+                    <ctl:Icon Data="{StaticResource IconPause}" Size="14" />
+                  </Button>
+                  <Button Classes="iconSm" Command="{Binding ResumeCommand}" IsVisible="{Binding ShowResume}"
+                          AutomationProperties.Name="{Binding ResumeTip}" ToolTip.Tip="{Binding ResumeTip}">
+                    <ctl:Icon Glyph="{Binding ResumeGlyph}" Size="14" />
+                  </Button>
+                  <Button Classes="iconSm" Command="{Binding StartNowCommand}" IsVisible="{Binding ShowStartNow}"
+                          AutomationProperties.Name="Start now" ToolTip.Tip="Start now">
+                    <ctl:Icon Data="{StaticResource IconPlay}" Size="14" />
+                  </Button>
+                  <Button Classes="iconSm" Command="{Binding CancelCommand}" IsVisible="{Binding ShowCancel}"
+                          AutomationProperties.Name="Cancel" ToolTip.Tip="Cancel">
+                    <ctl:Icon Data="{StaticResource IconClose}" Size="14" />
+                  </Button>
+                  <Button Classes="iconSm" Command="{Binding OpenContainingFolderCommand}" IsVisible="{Binding ShowOpenFolder}"
+                          AutomationProperties.Name="Open folder" ToolTip.Tip="Open folder">
+                    <ctl:Icon Data="{StaticResource IconFolder}" Size="14" />
+                  </Button>
+                  <Button Classes="iconSm" Command="{Binding RemoveCommand}" IsVisible="{Binding ShowRemove}"
+                          AutomationProperties.Name="Remove" ToolTip.Tip="Remove from list">
+                    <ctl:Icon Data="{StaticResource IconTrash}" Size="14" />
+                  </Button>
+                </StackPanel>
+
+                <!-- Anchor of the per-download "Speed limit…" popover (opened from the row menu) -->
+                <Border x:Name="LimitAnchor" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                        Width="1" Height="1" IsHitTestVisible="False">
+                  <FlyoutBase.AttachedFlyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                      <Border Width="{StaticResource WidthPopover}" Padding="16">
+                        <StackPanel Spacing="{StaticResource Space12}">
+                          <TextBlock Classes="panelTitle" Text="Speed limit" />
+                          <ToggleSwitch IsChecked="{Binding SpeedLimitEnabled, Mode=TwoWay}" Content="Limit this download" />
+                          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                            <TextBox Width="110" IsEnabled="{Binding SpeedLimitEnabled}"
+                                     Text="{Binding SpeedLimitMegabytes, Mode=TwoWay, StringFormat=\{0:0.##\}}"
+                                     AutomationProperties.Name="Limit in MB per second" />
+                            <TextBlock Text="MB/s" Classes="fg2" VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Classes="helper" Text="Applies right away. It can be lower than the total limit, never higher." TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Border>
+                    </Flyout>
+                  </FlyoutBase.AttachedFlyout>
+                </Border>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- Empty list / nothing matches -->
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="{StaticResource Space12}"
+                    IsVisible="{Binding IsListEmpty}">
+          <Border Classes="tile large accent" HorizontalAlignment="Center"><ctl:Icon Data="{StaticResource IconDownload}" Size="28" /></Border>
+          <TextBlock Classes="panelTitle" Text="No downloads yet" HorizontalAlignment="Center" />
+          <TextBlock Classes="helper" Text="Add a link, paste one from the clipboard, or drop it on this window." HorizontalAlignment="Center" />
+          <Button Classes="primary" Content="Add download" Command="{Binding AddDownloadCommand}" HorizontalAlignment="Center" />
+        </StackPanel>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="{StaticResource Space12}"
+                    IsVisible="{Binding IsFilterEmpty}">
+          <TextBlock Classes="panelTitle" Text="Nothing matches" HorizontalAlignment="Center" />
+          <TextBlock Classes="helper" Text="No download fits the current search and filters." HorizontalAlignment="Center" />
+          <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Panel>
+
+      <!-- ===== Status bar (32) ===== -->
+      <Border Grid.Row="4" Classes="bar hairTop" Height="{StaticResource HeightStatusBar}">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,0" ColumnSpacing="{StaticResource Space12}">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}" VerticalAlignment="Center">
+            <ctl:Icon Data="{StaticResource IconArrowDown}" Size="13" Classes="fg2" VerticalAlignment="Center" />
+            <TextBlock Classes="secondary fg2" Text="{Binding TotalSpeedText}" />
+          </StackPanel>
+
+          <Button x:Name="LimitChip" Grid.Column="1" Classes="chip" Classes.active="{Binding GlobalLimitEnabled}"
+                  Content="{Binding LimitChipText}" VerticalAlignment="Center" AutomationProperties.Name="Total speed limit">
+            <Button.Flyout>
+              <Flyout Placement="TopEdgeAlignedLeft" VerticalOffset="-6">
+                <Border Width="{StaticResource WidthPopover}" Padding="16">
+                  <StackPanel Spacing="{StaticResource Space12}">
+                    <TextBlock Classes="panelTitle" Text="Total speed limit" />
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="Limit total speed" VerticalAlignment="Center" />
+                      <ToggleSwitch Grid.Column="1" IsChecked="{Binding GlobalLimitEnabled, Mode=TwoWay}"
+                                    HorizontalAlignment="Right" AutomationProperties.Name="Limit total speed" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                      <TextBox Width="120" Text="{Binding GlobalLimitText, Mode=TwoWay}" IsEnabled="{Binding GlobalLimitEnabled}"
+                               Classes.invalid="{Binding HasGlobalLimitError}" AutomationProperties.Name="Total limit in MB per second" />
+                      <TextBlock Text="MB/s" Classes="fg2" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Classes="helper bad" Text="{Binding GlobalLimitError}" IsVisible="{Binding HasGlobalLimitError}" TextWrapping="Wrap" />
+                    <TextBlock Classes="helper" Text="Applies right away" />
+                  </StackPanel>
+                </Border>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+
+          <Button Grid.Column="2" Classes="chip active" Content="{Binding InterruptedChipText}" VerticalAlignment="Center"
+                  Command="{Binding ResumeAllInterruptedCommand}" IsVisible="{Binding HasInterruptedDownloads}" />
+
+          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Center">
+            <TextBlock Classes="secondary fg3" Text="{Binding FilterNote}" IsVisible="{Binding IsFiltering}" />
+            <TextBlock Classes="secondary fg3" Text="{Binding SummaryText}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Dialog layer (confirmations step 3, add / import step 4) goes here. -->
+  </Panel>
+</UserControl>

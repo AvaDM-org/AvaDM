@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctl="using:AvaDM.UI.Controls">
 
   <!-- Typography roles (docs/DESIGN.md section 3). Default text is 13 / 500 Fg in Figtree with
        tabular figures, so sizes, speeds and dates never make columns jitter. Uppercase headings
@@ -66,6 +67,13 @@
   <Style Selector="TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource Warn}" /></Style>
   <Style Selector="TextBlock.bad"><Setter Property="Foreground" Value="{DynamicResource Bad}" /></Style>
   <Style Selector="TextBlock.strong"><Setter Property="FontWeight" Value="{StaticResource WeightLabel}" /></Style>
+
+  <Style Selector="ctl|Icon.fg2"><Setter Property="Foreground" Value="{DynamicResource Fg2}" /></Style>
+  <Style Selector="ctl|Icon.fg3"><Setter Property="Foreground" Value="{DynamicResource Fg3}" /></Style>
+  <Style Selector="ctl|Icon.accent"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Style>
+  <Style Selector="ctl|Icon.ok"><Setter Property="Foreground" Value="{DynamicResource Ok}" /></Style>
+  <Style Selector="ctl|Icon.warn"><Setter Property="Foreground" Value="{DynamicResource Warn}" /></Style>
+  <Style Selector="ctl|Icon.bad"><Setter Property="Foreground" Value="{DynamicResource Bad}" /></Style>
 
   <!-- Key hint such as "Ctrl K" in the search field. -->
   <Style Selector="Border.kbd">

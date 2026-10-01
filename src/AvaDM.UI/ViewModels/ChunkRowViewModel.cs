@@ -5,8 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace AvaDM.UI.ViewModels;
 
 /// <summary>
-/// One chunk of a download, shown in a <see cref="DownloadRowViewModel"/>'s expandable panel
-/// per design.md's <c>chunk-row</c> component. Kept as its own row-scoped instance list
+/// One chunk of a download, shown in a <see cref="DownloadRowViewModel"/>'s detail panel. Kept as its own row-scoped instance list
 /// (created/updated in place from <see cref="DownloadHandle.Chunks"/> snapshots) rather than
 /// rebuilt from scratch on every tick, so bound UI elements (e.g. an expanded row) don't churn.
 /// </summary>
@@ -36,7 +35,7 @@ public sealed partial class ChunkRowViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
-    [NotifyPropertyChangedFor(nameof(StatusChipClass))]
+    [NotifyPropertyChangedFor(nameof(IsActive))]
     [NotifyPropertyChangedFor(nameof(SpeedText))]
     [NotifyPropertyChangedFor(nameof(IsSizeUnknown))]
     private ChunkStatus _status;
@@ -68,16 +67,8 @@ public sealed partial class ChunkRowViewModel : ViewModelBase
         ? FormatHelpers.FormatSpeed(SpeedBytesPerSecond)
         : "-";
 
-    /// <summary>Style-class name for the reusable status chip control, matching the semantic
-    /// mapping documented in <c>Styles/StatusChip.axaml</c>.</summary>
-    public string StatusChipClass => Status switch
-    {
-        ChunkStatus.Completed => "success",
-        ChunkStatus.Downloading => "info",
-        ChunkStatus.Failed => "danger",
-        ChunkStatus.Pending => "neutral",
-        _ => "neutral",
-    };
+    /// <summary>True while this connection is transferring (counted in "5 of 5 active").</summary>
+    public bool IsActive => Status == ChunkStatus.Downloading;
 
     /// <summary>Refreshes this row in place from a fresh snapshot - called from
     /// <see cref="DownloadRowViewModel"/>'s <c>ChunksChanged</c> handler instead of replacing the

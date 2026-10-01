@@ -12,8 +12,8 @@ A fresh session continues from this file + DESIGN.md alone.
 - `png/dark/` and `png/frost/` - `01-Main` ... `20-UpdateNotice`, 2480x1640 (1240x820 @2x), same names/order in both themes.
 
 ## Checklist
-- [ ] 1. Foundation (tokens, theme loader, Figtree, icons, ControlThemes, `--gallery`)
-- [ ] 2. Main window
+- [x] 1. Foundation (tokens, theme loader, Figtree, icons, ControlThemes, `--gallery`)
+- [~] 2. Main window (done: top bar, filters/sort, header, rows, selection mode, status bar, speed popover, interrupted chip, empty states, toasts; detail panel + confirmation dialogs are step 3)
 - [ ] 3. Detail panel + confirmations
 - [ ] 4. Add download + Import downloads
 - [ ] 5. Scheduler window
@@ -21,6 +21,30 @@ A fresh session continues from this file + DESIGN.md alone.
 - [ ] 7. Drag and drop, Glass switch, theme cards, Import theme
 - [ ] 8. Final pass
 
+## How to run / screenshot (no Avalonia MCP screenshot tool is connected in this environment)
+Debug builds only: `dotnet build src/AvaDM.UI && src/AvaDM.UI/bin/Debug/net10.0/AvaDM.UI <flags>` with
+`--gallery` (style gallery), `--theme dark-glass|frost`, `--no-glass`, `--size WxH`, `--shot out.png` (renders the
+window over a stand-in wallpaper after `--delay` ms, then exits), `--scroll Y` (gallery). These skip the
+single-instance lock. Tests: `dotnet run --project test/AvaDM.UI.Tests` (MTP runner; `dotnet test` is refused on .NET 10 SDK).
+
 ## Decisions and deviations
+- Step 1: theme JSONs are copied into `src/AvaDM.UI/Assets/Themes/` (embedded); code never reads `docs/`. Static `Themes/DarkGlass.axaml` /
+  `Frost.axaml` mirror the JSON (test `StaticAxamlDictionary_MatchesTheThemeJson` keeps them in sync); `ThemeManager` overlays the same keys at runtime.
+  Token brush key = token name (`Fg`), color key = `FgColor`. Shadows (`ShadowMenu/Dialog/Window`) live in the per-variant dictionaries.
+- Step 1: Figtree shipped as four static instances (400/500/600/700, made with fontTools instancer from the OFL variable font; `tnum` verified present and
+  rendering) because a single variable file does not give reliable weights in Avalonia. Inter package removed.
+- Step 1: icons are a custom `Icon` control (24 grid, 1.8 stroke scaled with size) over `StreamGeometry` keys `Icon<Name>`; old filled svg assets removed.
+- Step 1: `ToggleSwitch` template must contain `PART_MovingKnobs` and a Panel `PART_SwitchKnob` (compile-time required); knob position is driven by `:checked` Margin.
+- Step 1: ControlThemes done: Button (+variants), TextBox, CheckBox, ToggleSwitch, ProgressBar, Stepper (new control), ListBox/ListBoxItem, segmented ListBox,
+  ContextMenu/MenuFlyoutPresenter/FlyoutPresenter/MenuItem/Separator/ToolTip. Still to style when first used: ComboBox, CalendarDatePicker/TimePicker (step 4), ScrollBar.
+- Old Settings/Add/Import/confirmation views are knowingly broken at runtime (old resource keys) until their steps replace them.
+
+- Step 2: core `CancelDownloadAsync` deletes the `.avadm` file, so DESIGN.md (Cancelled "Partial file kept", cancel dialog) was corrected: Cancelled row line 2 is "Progress discarded", its action is "Restart", and the cancel dialog says the download can't be resumed.
+- Step 2: custom title bar uses Avalonia 12 `WindowDecorations="None"` + `ExtendClientAreaToDecorationsHint` + `WindowDecorationProperties.ElementRole` (TitleBar, Resize*, caption buttons). Fallback: env `AVADM_SYSTEM_DECORATIONS=1` uses the OS title bar. The window asks for AcrylicBlur/Blur/Transparent; `ActualTransparencyLevel == None` switches the theme to its solid Glass and square corners.
+- Step 2: Progress % column removed (merged into the Status cell); "Created" is now "Added"; header text is uppercase via `DownloadColumnViewModel.Header` (menu uses `Title`).
+- Step 2: the quick-add box is gone: the clipboard button opens Add download prefilled for one link, Import downloads for several (nothing starts unconfirmed).
+- Step 2: Remove / Delete files split lives in `RemoveConfirmationViewModel(rows, deleteFiles)`; the old single/bulk remove VMs and views were deleted.
+- Screenshots: no Avalonia MCP screenshot tool is available here, so Debug builds have a harness (`--demo --data <dir> --shot out.png --theme --no-glass --select --show status|type|sort|limit`); real popups are separate surfaces a window render does not capture, so `--show` places the flyout content inline.
+- Menus/popovers have no backdrop blur (Avalonia limit); the translucent `Menu` colour lets row text show through slightly.
 
 ## Open issues

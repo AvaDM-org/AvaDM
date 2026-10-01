@@ -2,6 +2,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -20,7 +22,7 @@ namespace AvaDM.UI.Debug;
 public static class DebugHarness
 {
     public static bool IsHarnessRun(string[] args) =>
-        args.Contains("--gallery") || args.Contains("--shot");
+        args.Contains("--gallery") || args.Contains("--shot") || args.Contains("--demo");
 
     public static string? Arg(string[] args, string name)
     {
@@ -45,6 +47,62 @@ public static class DebugHarness
         }
     }
 
+    /// <summary>With <c>--show status|type|sort|limit</c>: puts that dropdown's flyout content into the overlay
+    /// layer under its button, because a real popup is a separate surface that a window render doesn't include.</summary>
+    public static void ShowFlyoutInline(Window window, string name)
+    {
+        var buttonName = name switch { "status" => "StatusButton", "type" => "TypeButton", "sort" => "SortButton", "limit" => "LimitChip", _ => null };
+        if (buttonName is null) return;
+        var button = window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == buttonName);
+        if (button?.Flyout is not Flyout { Content: Control content } flyout) return;
+        var layer = OverlayLayer.GetOverlayLayer(window);
+        if (layer is null) return;
+
+        flyout.Content = null;
+        var origin = button.TranslatePoint(new Point(0, 0), window) ?? default;
+        var up = flyout.Placement is PlacementMode.TopEdgeAlignedLeft or PlacementMode.Top;
+        var host = new FlyoutPresenter { Content = content, DataContext = button.DataContext };
+        Canvas.SetLeft(host, origin.X);
+        Canvas.SetTop(host, origin.Y + button.Bounds.Height + 6);
+        var canvas = new Canvas { IsHitTestVisible = false };
+        canvas.Children.Add(host);
+        layer.Children.Add(canvas);
+        // Placed after the first layout pass, when the presenter's real size is known (opens upward for the status bar).
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (up) Canvas.SetTop(host, origin.Y - host.Bounds.Height - 6);
+        }, TimeSpan.FromMilliseconds(250));
+        if (button.Classes.Contains("dropdown")) button.Classes.Add("open");
+    }
+
+    /// <summary>Scripted UI state for screenshots: <c>--select 1,2</c> (row indexes), <c>--search text</c>,
+    /// <c>--show status|type|sort|limit</c>, <c>--page settings</c>.</summary>
+    public static void AfterOpened(Window window, ViewModels.MainWindowViewModel vm, string[] args)
+    {
+        DispatcherTimer.RunOnce(() =>
+        {
+            var list = vm.DownloadListViewModel;
+            if (Arg(args, "--search") is { } search) list.SearchText = search;
+            if (Arg(args, "--status") is { } status && list.StatusOptions.FirstOrDefault(o => o.Label.Equals(status, StringComparison.OrdinalIgnoreCase)) is { } so)
+                so.SelectCommand.Execute(null);
+            if (Arg(args, "--page") == "settings") vm.SettingsViewModel.GetType();
+        }, TimeSpan.FromMilliseconds(300));
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            var list = vm.DownloadListViewModel;
+            if (Arg(args, "--select") is { } sel)
+                foreach (var part in sel.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    if (int.TryParse(part, out var i) && i >= 0 && i < list.FilteredDownloads.Count)
+                        list.SelectedDownloads.Add(list.FilteredDownloads[i]);
+        }, TimeSpan.FromMilliseconds(800));
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (Arg(args, "--show") is { } show) ShowFlyoutInline(window, show);
+        }, TimeSpan.FromMilliseconds(1100));
+    }
+
     /// <summary>With --shot: after <c>--delay</c> ms (default 1500) saves the window and shuts down.</summary>
     public static void ScheduleShot(Window window, string[] args, IClassicDesktopStyleApplicationLifetime desktop, Visual? target = null)
     {
@@ -64,24 +122,40 @@ public static class DebugHarness
         var bounds = window.Bounds;
         var size = new PixelSize((int)(bounds.Width * scale), (int)(bounds.Height * scale));
         var dark = Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
-        using var bitmap = new RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale));
-        using (var ctx = bitmap.CreateDrawingContext())
+        var dpi = new Vector(96 * scale, 96 * scale);
+        var wallpaper = new LinearGradientBrush
         {
-            // Stand-in wallpaper so the translucent Glass is visible, like the mockups' backdrop.
-            var wallpaper = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-                GradientStops = dark
-                    ? [new GradientStop(Color.Parse("#1F7896"), 0), new GradientStop(Color.Parse("#090E14"), 0.5), new GradientStop(Color.Parse("#6240AA"), 1)]
-                    : [new GradientStop(Color.Parse("#BFD9EA"), 0), new GradientStop(Color.Parse("#E8F0F6"), 0.5), new GradientStop(Color.Parse("#C9C2EC"), 1)],
-            };
-            ctx.DrawRectangle(wallpaper, null, new Rect(0, 0, bounds.Width, bounds.Height));
-            // A non-window target (the gallery's scrolled content) has no window background of its own.
-            if (window is not Window && Application.Current!.Resources.TryGetValue("Glass", out var glass) && glass is IBrush g)
-                ctx.DrawRectangle(g, null, new Rect(0, 0, bounds.Width, bounds.Height));
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops = dark
+                ? [new GradientStop(Color.Parse("#1F7896"), 0), new GradientStop(Color.Parse("#090E14"), 0.5), new GradientStop(Color.Parse("#6240AA"), 1)]
+                : [new GradientStop(Color.Parse("#BFD9EA"), 0), new GradientStop(Color.Parse("#E8F0F6"), 0.5), new GradientStop(Color.Parse("#C9C2EC"), 1)],
+        };
+
+        // The stand-in wallpaper has to be painted by the window itself: text drawn onto transparent pixels
+        // and composited afterwards gets fringed, and Render clears the target first.
+        using var bitmap = new RenderTargetBitmap(size, dpi);
+        if (window is Window w)
+        {
+            var old = w.Background;
+            w.Background = wallpaper;
+            try { bitmap.Render(window); }
+            finally { w.Background = old; }
         }
-        bitmap.Render(window);
+        else
+        {
+            var host = window as Control;
+            var old = (host as Panel)?.Background;
+            if (host is Panel panel)
+            {
+                var glass = Application.Current!.Resources.TryGetValue("Glass", out var gv) ? gv as IBrush : null;
+                panel.Background = new SolidColorBrush(Color.Parse(dark ? "#11161D" : "#F3F7FA"));
+                _ = glass;
+            }
+            try { bitmap.Render(window); }
+            finally { if (host is Panel p2) p2.Background = old; }
+        }
+
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         bitmap.Save(path);
     }

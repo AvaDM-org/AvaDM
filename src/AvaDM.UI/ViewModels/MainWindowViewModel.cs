@@ -77,7 +77,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     /// Install Update button would.</summary>
     private void ShowUpdateAvailableToast(UpdateCheckResult update) =>
         Toasts.Add(new ToastViewModel(
-            $"AvaDM {update.LatestVersion} is available.",
+            $"AvaDM {update.LatestVersion} is ready to download",
             RemoveToast,
             actionLabel: "Update now",
             onAction: () =>
@@ -85,7 +85,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 NavigateToSettings();
                 _settingsViewModel.InstallUpdateCommand.Execute(null);
             },
-            autoDismiss: false));
+            autoDismiss: false,
+            title: "Update available",
+            glyph: "Download"));
 
     private void RemoveToast(ToastViewModel toast)
     {

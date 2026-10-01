@@ -4,18 +4,49 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AvaDM.UI.ViewModels;
 
-/// <summary>Overlay-hosted confirmation for removing a download from the list, with an optional
-/// deletion of the downloaded file from disk.</summary>
+/// <summary>Result of removing one or more downloads: which were actually removed, and how many (and why) weren't.</summary>
+public sealed record RemoveOutcome(IReadOnlyList<Guid> RemovedIds, int FailureCount, string? FirstError);
+
+/// <summary>
+/// Confirmation for taking downloads out of the list (docs/DESIGN.md section 4, "Menus and confirmations").
+/// Two modes with the same shell: <b>Remove</b> keeps the files on disk; <b>Delete files</b> is its own,
+/// danger-styled dialog that also deletes them. One or many rows; with several, the names are listed. Both
+/// loop <see cref="DownloadManager.RemoveDownloadAsync"/> (an in-progress download is cancelled first).
+/// </summary>
 public sealed partial class RemoveConfirmationViewModel : ViewModelBase
 {
     private readonly DownloadManager _downloadManager;
-    private readonly Guid _downloadId;
+    private readonly IReadOnlyList<DownloadRowViewModel> _rows;
+    private readonly Action<RemoveOutcome> _onOutcome;
+    private readonly Action _onDismissed;
 
-    public string FileName { get; }
-    public bool IsActive { get; }
+    public bool DeleteFiles { get; }
 
-    [ObservableProperty]
-    private bool _deleteFile;
+    public IReadOnlyList<string> FileNames { get; }
+
+    public int Count => _rows.Count;
+
+    public bool ShowNames => Count > 1;
+
+    public bool AnyActive { get; }
+
+    public string Title => DeleteFiles
+        ? Count == 1 ? "Delete file?" : $"Delete {Count} files?"
+        : Count == 1 ? "Remove from list?" : $"Remove {Count} downloads?";
+
+    public string Message => DeleteFiles
+        ? (Count == 1
+            ? $"Delete \"{_rows[0].FileName}\" from disk? This can't be undone."
+            : $"Delete {Count} files from disk? This can't be undone.")
+        : (Count == 1
+            ? $"\"{_rows[0].FileName}\" is taken out of the list. Files already on disk are kept."
+            : "These downloads are taken out of the list. Files already on disk are kept.");
+
+    public string ActiveNote => AnyActive ? "Downloads still in progress are cancelled first." : string.Empty;
+
+    public bool HasActiveNote => AnyActive;
+
+    public string ConfirmText => DeleteFiles ? "Delete files" : "Remove";
 
     [ObservableProperty]
     private bool _isBusy;
@@ -26,46 +57,56 @@ public sealed partial class RemoveConfirmationViewModel : ViewModelBase
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
-    private readonly Action _onRemoved;
-    private readonly Action _onCancelled;
-
     public RemoveConfirmationViewModel(
         DownloadManager downloadManager,
-        DownloadRowViewModel row,
-        Action onRemoved,
-        Action onCancelled)
+        IReadOnlyList<DownloadRowViewModel> rows,
+        bool deleteFiles,
+        Action<RemoveOutcome> onOutcome,
+        Action onDismissed)
     {
         _downloadManager = downloadManager;
-        _downloadId = row.Id;
-        FileName = row.FileName;
-        IsActive = row.IsActive;
-        _onRemoved = onRemoved;
-        _onCancelled = onCancelled;
+        _rows = rows;
+        DeleteFiles = deleteFiles;
+        _onOutcome = onOutcome;
+        _onDismissed = onDismissed;
+        FileNames = rows.Select(r => r.FileName).ToList();
+        AnyActive = rows.Any(r => r.IsActive);
     }
-
-    public string WarningText => IsActive
-        ? "This download is still in progress. Removing it will cancel the download. This cannot be undone."
-        : "This will remove the download from your list. This cannot be undone.";
 
     [RelayCommand]
     private async Task Confirm()
     {
         IsBusy = true;
         ErrorMessage = null;
-        try
+
+        var removed = new List<Guid>();
+        var failures = 0;
+        string? firstError = null;
+
+        foreach (var row in _rows)
         {
-            var (success, error) = await _downloadManager.RemoveDownloadAsync(_downloadId, DeleteFile);
+            var (success, error) = await _downloadManager.RemoveDownloadAsync(row.Id, DeleteFiles);
             if (success)
-                _onRemoved();
+            {
+                removed.Add(row.Id);
+            }
             else
-                ErrorMessage = error ?? "Failed to remove the download.";
+            {
+                failures++;
+                firstError ??= error;
+            }
         }
-        finally
+
+        _onOutcome(new RemoveOutcome(removed, failures, firstError));
+
+        if (failures > 0)
         {
+            ErrorMessage = $"{failures} download{(failures == 1 ? string.Empty : "s")} could not be removed" +
+                           (firstError is null ? "." : $": {firstError}");
             IsBusy = false;
         }
     }
 
     [RelayCommand]
-    private void Cancel() => _onCancelled();
+    private void Dismiss() => _onDismissed();
 }

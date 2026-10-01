@@ -4,62 +4,95 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:AvaDM.UI.ViewModels"
         xmlns:views="using:AvaDM.UI.Views"
-        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="650"
+        xmlns:ctl="using:AvaDM.UI.Controls"
+        mc:Ignorable="d" d:DesignWidth="1120" d:DesignHeight="740"
         x:Class="AvaDM.UI.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="AvaDM"
         Icon="/Assets/avadm-logo.ico"
-        Width="1000" Height="650"
-        MinWidth="800" MinHeight="500"
-        Background="{DynamicResource BackgroundBrush}">
+        Width="1120" Height="740"
+        MinWidth="900" MinHeight="560"
+        Background="Transparent"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="True">
 
-    <!-- Single window, no persistent app-chrome nav bar (per design.md's Layout section) - just
-         swaps the page view model through DataTemplates. Each page's own toolbar carries its
-         navigation entry point (Downloads -> Settings gear, Settings -> its own way back). -->
-    <Window.DataTemplates>
-        <DataTemplate DataType="vm:SettingsViewModel">
-            <views:SettingsView />
-        </DataTemplate>
-    </Window.DataTemplates>
+  <!-- The window is transparent; "Shell" paints the Glass token (translucent over the OS blur, or the
+       solid fallback) inside a 14px rounded frame with a 1px Edge outline. The top bar of the Downloads
+       page is the title bar. No persistent nav chrome: the page view model is swapped through
+       DataTemplates, and each page carries its own way back. Toasts live at the shell level so an
+       update notice is visible whichever page is on screen. -->
+  <Window.Styles>
+    <Style Selector="Window[WindowState=Maximized] Border#Shell">
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Window.opaque Border#Shell">
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+  </Window.Styles>
 
-    <Panel>
+  <Window.DataTemplates>
+    <DataTemplate DataType="vm:DownloadListViewModel">
+      <views:DownloadListView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel">
+      <views:SettingsView />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <Panel>
+    <Border x:Name="Shell" Classes="windowShell" CornerRadius="{StaticResource Radius14}" ClipToBounds="True">
+      <Panel>
         <ContentControl Content="{Binding CurrentPageViewModel}" />
 
-        <!-- Toasts live at the shell level (not per-page) so an update-available toast from a
-             startup check is visible no matter which page is on screen - see
-             MainWindowViewModel.Toasts. -->
         <ItemsControl ItemsSource="{Binding Toasts}"
-                      HorizontalAlignment="Right"
-                      VerticalAlignment="Bottom"
-                      Margin="{StaticResource PanelPadding}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <StackPanel Spacing="{StaticResource SpaceSm}" />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="vm:ToastViewModel">
-                    <Border Classes="toast">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                            <TextBlock Grid.Column="0" Text="{Binding Message}"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       FontSize="{StaticResource BodyMdFontSize}"
-                                       TextWrapping="Wrap"
-                                       MaxWidth="320"
-                                       VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Classes="primary"
-                                    IsVisible="{Binding HasAction}"
-                                    Command="{Binding InvokeActionCommand}"
-                                    Content="{Binding ActionLabel}" />
-                            <Button Grid.Column="2" Classes="icon"
-                                    Command="{Binding DismissCommand}"
-                                    ToolTip.Tip="Dismiss">
-                                <Path Classes="buttonIcon" Data="{StaticResource CloseGeometry}" />
-                            </Button>
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
+                      HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20,20,20,52">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="{StaticResource Space8}" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ToastViewModel">
+              <Border Classes="toast" Padding="16">
+                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space12}"
+                      RowSpacing="{StaticResource Space12}">
+                  <Border Classes="tile accent" VerticalAlignment="Top" Width="36" Height="36">
+                    <ctl:Icon Glyph="{Binding Glyph}" Size="18" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+                    <TextBlock Classes="rowName" FontWeight="Bold" Text="{Binding Title}" IsVisible="{Binding HasTitle}" />
+                    <TextBlock Classes="secondary fg2" Text="{Binding Message}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="iconSm ghost" VerticalAlignment="Top" Command="{Binding DismissCommand}"
+                          AutomationProperties.Name="Dismiss" ToolTip.Tip="Dismiss">
+                    <ctl:Icon Data="{StaticResource IconClose}" Size="14" />
+                  </Button>
+                  <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="primary small" HorizontalAlignment="Right"
+                          IsVisible="{Binding HasAction}" Command="{Binding InvokeActionCommand}" Content="{Binding ActionLabel}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
         </ItemsControl>
+      </Panel>
+    </Border>
+
+    <!-- Resize grips for the borderless window. -->
+    <Panel x:Name="ResizeGrips" IsHitTestVisible="True">
+      <Border HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="{StaticResource WidthResizeGrip}" Background="Transparent"
+              WindowDecorationProperties.ElementRole="ResizeN" Cursor="SizeNorthSouth" />
+      <Border HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="{StaticResource WidthResizeGrip}" Background="Transparent"
+              WindowDecorationProperties.ElementRole="ResizeS" Cursor="SizeNorthSouth" />
+      <Border HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="{StaticResource WidthResizeGrip}" Background="Transparent"
+              WindowDecorationProperties.ElementRole="ResizeW" Cursor="SizeWestEast" />
+      <Border HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="{StaticResource WidthResizeGrip}" Background="Transparent"
+              WindowDecorationProperties.ElementRole="ResizeE" Cursor="SizeWestEast" />
+      <Border HorizontalAlignment="Left" VerticalAlignment="Top" Width="{StaticResource WidthResizeCorner}" Height="{StaticResource WidthResizeCorner}"
+              Background="Transparent" WindowDecorationProperties.ElementRole="ResizeNW" Cursor="TopLeftCorner" />
+      <Border HorizontalAlignment="Right" VerticalAlignment="Top" Width="{StaticResource WidthResizeCorner}" Height="{StaticResource WidthResizeCorner}"
+              Background="Transparent" WindowDecorationProperties.ElementRole="ResizeNE" Cursor="TopRightCorner" />
+      <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="{StaticResource WidthResizeCorner}" Height="{StaticResource WidthResizeCorner}"
+              Background="Transparent" WindowDecorationProperties.ElementRole="ResizeSW" Cursor="BottomLeftCorner" />
+      <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="{StaticResource WidthResizeCorner}" Height="{StaticResource WidthResizeCorner}"
+              Background="Transparent" WindowDecorationProperties.ElementRole="ResizeSE" Cursor="BottomRightCorner" />
     </Panel>
+  </Panel>
 </Window>

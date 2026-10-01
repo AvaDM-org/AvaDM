@@ -17,7 +17,6 @@ public enum DownloadColumnId
     Size,
     Created,
     Speed,
-    ProgressPercent,
     ProgressSize,
     Status,
 }
@@ -50,7 +49,11 @@ public sealed partial class DownloadColumnViewModel : ViewModelBase
 
     public DownloadColumnId Id { get; }
 
-    public string Header { get; }
+    /// <summary>Column header text, in uppercase (docs/DESIGN.md section 3: Avalonia has no text-transform).</summary>
+    public string Header => Title.ToUpperInvariant();
+
+    /// <summary>Sentence-case name, used in the "Show columns" menu.</summary>
+    public string Title { get; }
 
     /// <summary>False only for <see cref="DownloadColumnId.Name"/> - every other column can be
     /// toggled off from the header's right-click menu.</summary>
@@ -69,6 +72,7 @@ public sealed partial class DownloadColumnViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SortGlyph))]
+    [NotifyPropertyChangedFor(nameof(IsSorted))]
     private ColumnSortState _sortState;
 
     public DownloadColumnViewModel(
@@ -80,7 +84,7 @@ public sealed partial class DownloadColumnViewModel : ViewModelBase
         Action<DownloadColumnViewModel, int>? move = null)
     {
         Id = id;
-        Header = header;
+        Title = header;
         CanHide = canHide;
         DefaultWidth = defaultWidth;
         _width = defaultWidth;
@@ -89,15 +93,15 @@ public sealed partial class DownloadColumnViewModel : ViewModelBase
         _move = move;
     }
 
-    /// <summary>Arrow shown next to the header label: up for ascending, down for descending,
-    /// nothing when this isn't the active sort column. A plain string rather than an AXAML
-    /// converter, matching this project's converter-free view-model convention.</summary>
-    public string SortGlyph => SortState switch
+    /// <summary>Icon key (without "Icon") of the arrow next to the header label, or null when this isn't the sort column.</summary>
+    public string? SortGlyph => SortState switch
     {
-        ColumnSortState.Ascending => "▴",
-        ColumnSortState.Descending => "▾",
-        _ => string.Empty,
+        ColumnSortState.Ascending => "ArrowUp",
+        ColumnSortState.Descending => "ArrowDown",
+        _ => null,
     };
+
+    public bool IsSorted => SortState != ColumnSortState.None;
 
     /// <summary>Header-cell click: sort by this column (owner flips direction if it's already
     /// the active sort column).</summary>

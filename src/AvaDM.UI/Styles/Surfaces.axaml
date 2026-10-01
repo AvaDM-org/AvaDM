@@ -215,9 +215,69 @@
     <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
   </Style>
 
-  <!-- Colour dot of the status menu and status cell. -->
+  <!-- Colour dot of the status menu: a filled circle (class = token) or a hollow ring. -->
   <Style Selector="Ellipse.dot">
     <Setter Property="Width" Value="8" />
     <Setter Property="Height" Value="8" />
+  </Style>
+  <Style Selector="Ellipse.dot.accent"><Setter Property="Fill" Value="{DynamicResource Accent}" /></Style>
+  <Style Selector="Ellipse.dot.warn"><Setter Property="Fill" Value="{DynamicResource Warn}" /></Style>
+  <Style Selector="Ellipse.dot.bad"><Setter Property="Fill" Value="{DynamicResource Bad}" /></Style>
+  <Style Selector="Ellipse.dot.ok"><Setter Property="Fill" Value="{DynamicResource Ok}" /></Style>
+  <Style Selector="Ellipse.dot.fg3"><Setter Property="Fill" Value="{DynamicResource Fg3}" /></Style>
+  <Style Selector="Ellipse.dot.hollow">
+    <Setter Property="Fill" Value="Transparent" />
+    <Setter Property="Stroke" Value="{DynamicResource Fg3}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+  </Style>
+
+  <!-- Content layer while a dialog is open: blurred (the scrim sits on top; Avalonia can only blur the
+       element itself, so it's applied to the layer below, only while the overlay is open). -->
+  <Style Selector="Grid.blurred, Panel.blurred">
+    <Setter Property="Effect">
+      <BlurEffect Radius="12" />
+    </Setter>
+  </Style>
+
+  <!-- Search field: Field fill, Line border, Accent border while it holds focus. -->
+  <Style Selector="Border.searchField">
+    <Setter Property="Background" Value="{DynamicResource Field}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius10}" />
+    <Setter Property="Width" Value="{StaticResource WidthSearch}" />
+    <Setter Property="Height" Value="{StaticResource HeightButton}" />
+  </Style>
+  <Style Selector="Border.searchField:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <!-- Resize grip between column headers. -->
+  <Style Selector="Border.colGrip">
+    <Setter Property="Width" Value="9" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+  </Style>
+  <Style Selector="Border.colGrip > Rectangle">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Fill" Value="{DynamicResource Hair}" />
+  </Style>
+  <Style Selector="Border.colGrip:pointerover > Rectangle">
+    <Setter Property="Fill" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <!-- Row actions appear on hover or selection only (docs/DESIGN.md section 4). -->
+  <Style Selector="StackPanel.rowActions">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="ListBoxItem:pointerover StackPanel.rowActions, ListBoxItem:selected StackPanel.rowActions">
+    <Setter Property="Opacity" Value="1" />
   </Style>
 </Styles>

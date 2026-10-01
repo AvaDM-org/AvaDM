@@ -140,6 +140,34 @@
     </ControlTheme>
   </Styles.Resources>
 
+  <!-- Column header cell: flat, left aligned; the active sort column's label turns Fg. -->
+  <Style Selector="Button.columnHeader">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="{StaticResource HeightColumnHeader}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius8}" />
+  </Style>
+  <Style Selector="Button.columnHeader TextBlock.sorted">
+    <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+  </Style>
+
+  <!-- A menu-like row inside a custom flyout (status menu items, queue picker rows). -->
+  <Style Selector="Button.menuRow">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Height" Value="{StaticResource HeightMenuItem}" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius8}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="10,0" />
+  </Style>
+  <Style Selector="Button.menuRow.sel">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+  </Style>
+
   <!-- Icons and text inside a button follow the button's own Foreground (hover/disabled/variants). -->
   <Style Selector="Button ctl|Icon">
     <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" />
