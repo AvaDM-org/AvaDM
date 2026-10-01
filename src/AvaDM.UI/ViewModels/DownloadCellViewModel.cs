@@ -17,11 +17,10 @@ public sealed partial class DownloadCellViewModel : ViewModelBase
 
     public DownloadColumnId Id => Column.Id;
 
-    /// <summary>The Status cell renders the shared status chip.</summary>
+    /// <summary>The Status cell renders the two-line status block (bar, word, detail).</summary>
     public bool IsStatus => Id == DownloadColumnId.Status;
 
-    /// <summary>The Speed cell renders the current speed plus (for a live download) a click-to-open
-    /// speed-limit editor.</summary>
+    /// <summary>The Speed cell renders the current speed plus a gauge icon while a limit holds it back.</summary>
     public bool IsSpeed => Id == DownloadColumnId.Speed;
 
     /// <summary>Every other cell just renders <see cref="Text"/> plus an optional secondary
@@ -50,15 +49,12 @@ public sealed partial class DownloadCellViewModel : ViewModelBase
         {
             DownloadColumnId.Type => Row.Extension,
             DownloadColumnId.Size => Row.SizeText,
-            DownloadColumnId.Created => Row.CreatedText,
+            DownloadColumnId.Created => Row.AddedText,
             DownloadColumnId.Speed => Row.SpeedText,
-            DownloadColumnId.ProgressPercent => Row.ProgressPercentText,
             DownloadColumnId.ProgressSize => Row.BytesText,
             _ => string.Empty,
         };
 
-        SubText = Id is DownloadColumnId.ProgressPercent or DownloadColumnId.ProgressSize
-            ? Row.RunningEtaText
-            : string.Empty;
+        SubText = Id == DownloadColumnId.ProgressSize ? Row.TimeLeftText : string.Empty;
     }
 }

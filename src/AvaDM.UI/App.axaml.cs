@@ -7,7 +7,9 @@ using Avalonia.Threading;
 using AvaDM.Core;
 using AvaDM.Core.Diagnostics;
 using AvaDM.UI.Services;
+using AvaDM.UI.Theming;
 using AvaDM.UI.ViewModels;
+using AvaDM.UI.Views;
 using Serilog;
 
 namespace AvaDM.UI;
@@ -25,6 +27,9 @@ public partial class App : Application
     /// keep it alive for the process lifetime regardless, but an unrooted local would be an easy
     /// target for "why is this here" confusion later.</summary>
     private TrayIconService? _trayIconService;
+
+    /// <summary>Applies themes from JSON at runtime (instant switching, Glass / solid fallback).</summary>
+    public ThemeManager ThemeManager { get; private set; } = null!;
 
     public override void Initialize()
     {
@@ -48,13 +53,37 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+#if DEBUG
+            if (AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []) && desktop.Args!.Contains("--gallery"))
+            {
+                ThemeManager = new ThemeManager(this, null);
+                AvaDM.UI.Debug.DebugHarness.ApplyLook(ThemeManager, desktop.Args!);
+                var gallery = new AvaDM.UI.Debug.GalleryWindow(ThemeManager);
+                AvaDM.UI.Debug.DebugHarness.ApplySize(gallery, desktop.Args!);
+                desktop.MainWindow = gallery;
+                if (double.TryParse(AvaDM.UI.Debug.DebugHarness.Arg(desktop.Args!, "--scroll"), out var scrollY))
+                    gallery.Opened += (_, _) => Avalonia.Threading.DispatcherTimer.RunOnce(() => gallery.ScrollTo(scrollY), TimeSpan.FromMilliseconds(500));
+                AvaDM.UI.Debug.DebugHarness.ScheduleShot(gallery, desktop.Args!, desktop, null);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+#endif
             // No DI container, per the plan - build the small object graph by hand and pass
             // instances through constructors, mirroring AvaDM.Console/Program.cs's wiring.
             var settings = new DownloadSettings();
+#if DEBUG
+            // Developer harness runs keep their data in a scratch folder (--data), never the real database.
+            if (AvaDM.UI.Debug.DebugHarness.Arg(desktop.Args ?? [], "--data") is { } dataDir)
+            {
+                Directory.CreateDirectory(dataDir);
+                settings.RepositoryPath = Path.Combine(dataDir, "avadm.db");
+            }
+#endif
             var uiPreferences = new UiPreferencesRepository(settings.GetResolvedRepositoryPath());
 
             var (closeToTray, doubleClickAction, autoUpdateEnabled, autoResumeDownloadsOnStartup) =
                 LoadStoredPreferences(uiPreferences);
+            ThemeManager = CreateThemeManager(settings, uiPreferences);
             DownloadSettingsStore.LoadInto(uiPreferences, settings);
 
             // Must be applied before DownloadManager is constructed below: it reads this off the
@@ -63,6 +92,14 @@ public partial class App : Application
             // list's first load.
             settings.AutoResumeDownloadsOnStartup = autoResumeDownloadsOnStartup;
 
+#if DEBUG
+            if (desktop.Args?.Contains("--demo") == true && desktop.Args?.Contains("--empty") != true)
+            {
+                if (int.TryParse(AvaDM.UI.Debug.DebugHarness.Arg(desktop.Args!, "--many"), out var many))
+                    AvaDM.UI.Debug.DemoData.Many = many;
+                AvaDM.UI.Debug.DemoData.SeedAsync(settings).GetAwaiter().GetResult();
+            }
+#endif
             _httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             var downloadManager = new DownloadManager(_httpClient, settings);
             // Queue schedules only act while this runs, so it starts with the app, not on first use.
@@ -70,9 +107,21 @@ public partial class App : Application
             var updateService = new UpdateService(_httpClient);
 
             var mainWindowViewModel = new MainWindowViewModel(
-                downloadManager, settings, uiPreferences, closeToTray, doubleClickAction,
-                autoUpdateEnabled, autoResumeDownloadsOnStartup, updateService, () => desktop.Shutdown());
+                downloadManager, settings, uiPreferences, ThemeManager, closeToTray, doubleClickAction,
+                autoUpdateEnabled, autoResumeDownloadsOnStartup, updateService, new LinkProbe(_httpClient), () => desktop.Shutdown());
             var window = new MainWindow { DataContext = mainWindowViewModel };
+#if DEBUG
+            if (AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []))
+            {
+                var args = desktop.Args!;
+                AvaDM.UI.Debug.DebugHarness.ApplyLook(ThemeManager, args);
+                AvaDM.UI.Debug.DebugHarness.ApplySize(window, args);
+                if (args.Contains("--demo") && !args.Contains("--empty"))
+                    _ = AvaDM.UI.Debug.DemoData.StartLiveDownloadsAsync(downloadManager, settings);
+                window.Opened += (_, _) => AvaDM.UI.Debug.DebugHarness.AfterOpened(window, mainWindowViewModel, args);
+                AvaDM.UI.Debug.DebugHarness.ScheduleShot(window, args, desktop);
+            }
+#endif
 
             // AvaDM lives in the tray, so the process has to outlive its last window: a
             // close-to-tray hide, the tray icon's show/hide toggle, and a --minimized login
@@ -82,6 +131,20 @@ public partial class App : Application
             // a window close while close-to-tray is disabled (TrayIconService.OnWindowClosing),
             // or the OS session manager on logout/reboot.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            // "Manage queues…" in the queue picker opens the Scheduler window over the main window.
+            mainWindowViewModel.DownloadListViewModel.OpenScheduler = () =>
+            {
+                SchedulerWindow? scheduler = null;
+                var vm = new SchedulerViewModel(downloadManager, settings, () => scheduler?.Close());
+                scheduler = new SchedulerWindow { DataContext = vm };
+                _ = scheduler.ShowDialog(window);
+            };
+#if DEBUG
+            if (desktop.Args?.Contains("--scheduler") == true)
+                window.Opened += (_, _) => Avalonia.Threading.DispatcherTimer.RunOnce(
+                    () => mainWindowViewModel.DownloadListViewModel.OpenScheduler?.Invoke(), TimeSpan.FromMilliseconds(1200));
+#endif
 
             // AutoStartService registers its login command with --minimized so a launch at
             // login starts hidden in the tray. Earlier builds assigned the window as MainWindow
@@ -130,7 +193,11 @@ public partial class App : Application
             // "don't surface an error/"you're up to date" message", not "don't check"), so there's
             // nothing here to await or observe. An available update still updates
             // SettingsViewModel's state, which both the Settings page and the tray menu pick up.
-            if (mainWindowViewModel.SettingsViewModel.AutoUpdateEnabled)
+            var harnessRun = false;
+#if DEBUG
+            harnessRun = AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []);
+#endif
+            if (mainWindowViewModel.SettingsViewModel.AutoUpdateEnabled && !harnessRun)
             {
                 _ = mainWindowViewModel.SettingsViewModel.CheckForUpdatesAsync(silent: true);
             }
@@ -139,9 +206,44 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    /// <summary>Overrides App.axaml's static "Dark" default with whatever the user last chose in
-    /// Settings > Appearance, read synchronously before the window is created so there's no flash
-    /// of the wrong theme; also reads the close-to-tray and downloaded-item double-click
+    /// <summary>Stored glass strength as 0-1. Falls back to the legacy on/off pref (on = 1, off = 0), then to full glass.</summary>
+    private static double ReadGlassStrength(UiPreferencesRepository uiPreferences)
+    {
+        var strength = uiPreferences.GetValueAsync(UiPreferencesRepository.GlassStrengthKey).GetAwaiter().GetResult();
+        if (int.TryParse(strength, out var percent))
+            return Math.Clamp(percent, 0, 100) / 100.0;
+
+        var legacy = uiPreferences.GetValueAsync(UiPreferencesRepository.GlassEnabledKey).GetAwaiter().GetResult();
+        return !bool.TryParse(legacy, out var enabled) || enabled ? 1 : 0;
+    }
+
+    /// <summary>Builds the <see cref="Theming.ThemeManager"/> and applies the theme the user last chose
+    /// (Settings > Appearance), read synchronously before the window is created so there's no flash of
+    /// the wrong theme. Falls back to Dark glass; an old stored <c>ThemeVariant</c> of "Light" maps to Frost.</summary>
+    private ThemeManager CreateThemeManager(DownloadSettings settings, UiPreferencesRepository uiPreferences)
+    {
+        var themesDir = Path.Combine(Path.GetDirectoryName(settings.GetResolvedRepositoryPath()) ?? AppPaths.GetDataHome(), "themes");
+        var manager = new ThemeManager(this, themesDir);
+        try
+        {
+            var id = uiPreferences.GetValueAsync(UiPreferencesRepository.ThemeIdKey).GetAwaiter().GetResult();
+            if (id is null)
+            {
+                var legacy = uiPreferences.GetValueAsync(UiPreferencesRepository.ThemeVariantKey).GetAwaiter().GetResult();
+                id = legacy == "Light" ? "frost" : ThemeManager.DefaultThemeId;
+            }
+
+            manager.SetGlass(ReadGlassStrength(uiPreferences), osTransparency: true);
+            manager.Apply(manager.Find(id) ?? manager.Find(ThemeManager.DefaultThemeId)!);
+        }
+        catch
+        {
+            manager.Apply(manager.Find(ThemeManager.DefaultThemeId)!);
+        }
+        return manager;
+    }
+
+    /// <summary>Reads the close-to-tray and downloaded-item double-click
     /// preferences the same way so <see cref="TrayIconService"/> and the downloads list have them
     /// from the first frame. All reads share one best-effort try/catch, matching this method's
     /// original theme-only fallback style - a store that can't be read (e.g. permissions issue)
@@ -153,12 +255,6 @@ public partial class App : Application
         try
         {
             uiPreferences.InitializeAsync().GetAwaiter().GetResult();
-
-            var storedTheme = uiPreferences.GetValueAsync(UiPreferencesRepository.ThemeVariantKey).GetAwaiter().GetResult();
-            if (storedTheme is not null)
-            {
-                Current!.RequestedThemeVariant = storedTheme == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
-            }
 
             var storedCloseToTray = uiPreferences.GetValueAsync(UiPreferencesRepository.CloseToTrayKey).GetAwaiter().GetResult();
             var closeToTray = bool.TryParse(storedCloseToTray, out var parsedCloseToTray) ? parsedCloseToTray : true;

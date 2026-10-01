@@ -4,8 +4,5 @@ namespace AvaDM.UI.Views;
 
 public partial class CancelConfirmationView : UserControl
 {
-    public CancelConfirmationView()
-    {
-        InitializeComponent();
-    }
+    public CancelConfirmationView() => InitializeComponent();
 }

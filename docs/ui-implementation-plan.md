@@ -1,3 +1,5 @@
+> **Superseded.** This is the plan for the first Avalonia client (redesign v1). The UI was rebuilt in redesign v2; the current spec is [`DESIGN.md`](./DESIGN.md) and the log of that work is [`redesign-v2/PROGRESS.md`](./redesign-v2/PROGRESS.md). Kept for history only.
+
 # AvaDM.UI Implementation Plan
 
 Status: **planning complete, implementation not started.** This is the resumable task

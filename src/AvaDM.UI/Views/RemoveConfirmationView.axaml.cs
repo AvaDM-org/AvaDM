@@ -4,8 +4,5 @@ namespace AvaDM.UI.Views;
 
 public partial class RemoveConfirmationView : UserControl
 {
-    public RemoveConfirmationView()
-    {
-        InitializeComponent();
-    }
+    public RemoveConfirmationView() => InitializeComponent();
 }

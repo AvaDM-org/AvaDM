@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using AvaDM.Core;
+using AvaDM.UI.Converters;
 using AvaDM.UI.Services;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,173 +10,552 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AvaDM.UI.ViewModels;
 
+/// <summary>One item of the Status or Type menu: label, live count, a coloured dot and whether it's the current choice.</summary>
+public sealed partial class FilterOptionViewModel : ObservableObject
+{
+    public FilterOptionViewModel(string label, string? dotClass, bool hollow, Action<FilterOptionViewModel> select, object value)
+    {
+        Label = label;
+        DotClass = dotClass;
+        IsHollow = hollow;
+        Value = value;
+        _select = select;
+    }
+
+    private readonly Action<FilterOptionViewModel> _select;
+
+    public string Label { get; }
+
+    /// <summary>Text style class ("accent", "warn", ...) colouring the dot; null = no dot (the Type menu).</summary>
+    public string? DotClass { get; }
+
+    public bool HasDot => DotClass is not null || IsHollow;
+
+    public bool IsHollow { get; }
+
+    public object Value { get; }
+
+    [ObservableProperty]
+    private int _count;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    /// <summary>The Interrupted and Cancelled items are only shown while at least one download is in that state.</summary>
+    [ObservableProperty]
+    private bool _isVisible = true;
+
+    [RelayCommand]
+    private void Select() => _select(this);
+}
+
+/// <summary>One entry of the Sort menu; it maps onto the same column sort the headers use.</summary>
+public sealed partial class SortOptionViewModel : ObservableObject
+{
+    public SortOptionViewModel(string label, DownloadColumnId column, bool ascending, Action<SortOptionViewModel> select)
+    {
+        Label = label;
+        Column = column;
+        Ascending = ascending;
+        _select = select;
+    }
+
+    private readonly Action<SortOptionViewModel> _select;
+
+    public string Label { get; }
+    public DownloadColumnId Column { get; }
+    public bool Ascending { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [RelayCommand]
+    private void Select() => _select(this);
+}
+
 /// <summary>
-/// Downloads list page: the full set of persisted downloads (each optionally backed by a live
-/// <see cref="DownloadHandle"/> when active in this process), a text search over the visible
-/// subset, and a periodic reconciliation poll that keeps the list in sync with
-/// downloads started/finished/removed elsewhere (or, after a restart, downloads this process
-/// hasn't touched yet - see <see cref="DownloadRowViewModel"/>'s derived Interrupted status).
+/// Downloads page: the full set of persisted downloads (each optionally backed by a live
+/// <see cref="DownloadHandle"/> when active in this process), search/Status/Type filters and sort,
+/// the multi-selection and its bulk actions, the status bar (speed, total speed limit, counts), and
+/// a periodic reconciliation poll that keeps the list in sync with downloads started/finished/removed
+/// elsewhere (or, after a restart, downloads this process hasn't touched yet - see
+/// <see cref="DownloadRowViewModel"/>'s derived Interrupted status).
 ///
 /// Newly-added downloads (from the Add Download flow) are inserted immediately via
 /// <see cref="AddOrUpdateRow"/> rather than waiting on the next poll tick.
 /// </summary>
-public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
+public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowHost, IDisposable
 {
     private static readonly TimeSpan ReconcileInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SearchDebounceInterval = TimeSpan.FromMilliseconds(250);
+    private const decimal BytesPerMegabyte = 1024 * 1024;
+    private const decimal MinLimitMegabytes = 0.1m;
+    private const decimal MaxLimitMegabytes = 10000m;
 
     private readonly DownloadManager _downloadManager;
     private readonly DownloadSettings _settings;
+    private readonly UiPreferencesRepository _uiPreferences;
+    private readonly LinkProbe _probe;
     private readonly Action _navigateToSettings;
     private readonly Func<DownloadDoubleClickAction> _getDoubleClickAction;
     private readonly Action<string> _showToast;
     private readonly DispatcherTimer _reconcileTimer;
 
     /// <summary>Column layout (order, visibility, widths) and the active sort for the downloads
-    /// table. The view binds its header bar and rows to this; a sort change re-runs
-    /// <see cref="ApplyFilter"/> so <see cref="FilteredDownloads"/> reorders to match.</summary>
+    /// table. A sort change re-runs <see cref="ApplyFilter"/> so <see cref="FilteredDownloads"/> reorders to match.</summary>
     public DownloadColumnsViewModel Columns { get; }
 
     /// <summary>Debounces <see cref="SearchText"/> so <see cref="ApplyFilter"/> - an O(n) scan
-    /// plus O(n) list-diff per call - runs once typing pauses rather than on every keystroke,
-    /// which would otherwise stall the UI thread on a long download list.</summary>
+    /// plus O(n) list-diff per call - runs once typing pauses rather than on every keystroke.</summary>
     private readonly DispatcherTimer _searchDebounceTimer;
     private bool _reconciling;
 
-    /// <summary>Full row set, independent of the current filter/search - reconciliation and
-    /// row-add/remove operate on this; <see cref="FilteredDownloads"/> is derived from it.</summary>
+    /// <summary>Full row set, independent of the current filter/search.</summary>
     private readonly List<DownloadRowViewModel> _allRows = [];
+
+    private Dictionary<Guid, QueueRecord> _queues = [];
 
     public ObservableCollection<DownloadRowViewModel> FilteredDownloads { get; } = new();
 
-    /// <summary>Rows the user has ticked/selected in the table. Two-way bound to the list's
-    /// <c>SelectedItems</c>, so it tracks click / Ctrl+click / Shift+click / row checkbox /
-    /// select-all alike. Drives the toolbar trash icon and the bulk-remove flow.</summary>
-    public ObservableCollection<DownloadRowViewModel> SelectedDownloads { get; } = new();
+    /// <summary>Rows the user has ticked/selected. Two-way bound to the list's <c>SelectedItems</c>, so it
+    /// tracks click / Ctrl+click / Shift+click / row checkbox / select-all alike.</summary>
+    public SelectionCollection<DownloadRowViewModel> SelectedDownloads { get; } = new();
 
-    /// <summary>Guards <see cref="SelectAllState"/> against re-entrancy: user toggles drive the
-    /// selection, and selection changes drive the tri-state back, and neither should trigger the
-    /// other.</summary>
+    /// <summary>Guards <see cref="SelectAllState"/> against re-entrancy.</summary>
     private bool _syncingSelectAll;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(SelectionText))]
+    [NotifyPropertyChangedFor(nameof(SummaryText))]
     private int _selectedCount;
 
     public bool HasSelection => SelectedCount > 0;
 
-    /// <summary>Header select-all checkbox: <c>true</c> = every visible row selected, <c>false</c>
-    /// = none, <c>null</c> = some (shown as the indeterminate dash). Not three-state for the
-    /// user - a click always goes to "select all", then "clear".</summary>
+    public string SelectionText => $"{SelectedCount} selected";
+
+    /// <summary>Header select-all checkbox: true = every visible row selected, false = none, null = some.</summary>
     [ObservableProperty]
     private bool? _selectAllState = false;
 
-    /// <summary>Fires whenever a row is added, removed, or changes <see cref="DownloadRowViewModel.DisplayStatus"/>
-    /// (start, pause, resume, complete, fail, handle attach/detach) - i.e. whenever the set of
-    /// "what's currently happening" genuinely changes, not on every progress tick. Used by
-    /// <see cref="AvaDM.UI.Services.TrayIconService"/> to rebuild the tray menu's structure only
-    /// at meaningful transitions instead of polling on a timer (tried and reverted - see that
-    /// class's doc comment) or relying solely on the unreliable <c>NativeMenu.NeedsUpdate</c>
-    /// event. Progress *percentage* text is a separate concern, kept live by a continuously-
-    /// running timer - see <see cref="AvaDM.UI.Services.TrayIconService.UpdateLiveProgress"/> -
-    /// so this event isn't what drives that.</summary>
+    /// <summary>Fires whenever a row is added, removed, or changes <see cref="DownloadRowViewModel.DisplayStatus"/> -
+    /// i.e. whenever the set of "what's currently happening" genuinely changes, not on every progress tick.
+    /// Used by <see cref="TrayIconService"/> to rebuild the tray menu's structure at meaningful transitions.</summary>
     public event EventHandler? DownloadsChanged;
 
-    private void RaiseDownloadsChanged() => DownloadsChanged?.Invoke(this, EventArgs.Empty);
+    private void RaiseDownloadsChanged()
+    {
+        RecomputeCounts();
+        DownloadsChanged?.Invoke(this, EventArgs.Empty);
+    }
 
-    /// <summary>Subscribes to a newly-added row's status transitions so <see cref="DownloadsChanged"/>
-    /// fires for it. Paired with the unsubscribe in <see cref="RemoveRow"/> - every row added
-    /// via <see cref="AddOrUpdateRow"/> or <see cref="ReconcileAsync"/> must go through this.</summary>
     private void TrackRow(DownloadRowViewModel row) => row.PropertyChanged += OnRowPropertyChanged;
 
     private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(DownloadRowViewModel.DisplayStatus))
+        {
             RaiseDownloadsChanged();
+            RecomputeSelectionActions();
+            RecomputeMulti();
+            // Status filter/sort depend on the status: re-evaluate membership and order.
+            if (StatusFilter != StatusGroup.All || Columns.SortColumnId == DownloadColumnId.Status)
+                ApplyFilter();
+        }
     }
+
+    // ----- search, filters, sort -----
 
     [ObservableProperty]
     private string _searchText = string.Empty;
 
-    /// <summary>The top bar's quick-add link box. <see cref="QuickAdd"/> starts a download from it
-    /// using the current defaults; the clipboard button next to it fills it from the clipboard
-    /// (handled in the view, which has the <c>TopLevel</c> clipboard access).</summary>
     [ObservableProperty]
-    private string _quickAddText = string.Empty;
+    [NotifyPropertyChangedFor(nameof(StatusFilterLabel))]
+    [NotifyPropertyChangedFor(nameof(IsFiltering))]
+    private StatusGroup _statusFilter = StatusGroup.All;
 
-    /// <summary>Non-null while the Add Download overlay is open; a fresh instance is created
-    /// each time <see cref="AddDownload"/> runs, so its state never needs resetting between
-    /// opens. <see cref="IsAddDownloadOpen"/> drives the overlay's visibility in AXAML.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TypeFilterLabel))]
+    [NotifyPropertyChangedFor(nameof(IsFiltering))]
+    private TypeCategory _typeFilter = TypeCategory.All;
+
+    public ObservableCollection<FilterOptionViewModel> StatusOptions { get; } = new();
+
+    public ObservableCollection<FilterOptionViewModel> TypeOptions { get; } = new();
+
+    public ObservableCollection<SortOptionViewModel> SortOptions { get; } = new();
+
+    public string StatusFilterLabel => DownloadStatusMap.LabelOf(StatusFilter);
+
+    public string TypeFilterLabel => DownloadStatusMap.LabelOf(TypeFilter);
+
+    /// <summary>The Sort trigger's value; always agrees with the active column header.</summary>
+    public string SortLabel => SortOptions.FirstOrDefault(o => o.IsSelected)?.Label
+        ?? Columns.Columns.FirstOrDefault(c => c.Id == Columns.SortColumnId)?.Title ?? "Added";
+
+    public bool IsFiltering => StatusFilter != StatusGroup.All || TypeFilter != TypeCategory.All || SearchText.Trim().Length > 0;
+
+    private void BuildFilterMenus()
+    {
+        StatusOptions.Add(new FilterOptionViewModel("All", null, hollow: true, SelectStatus, StatusGroup.All));
+        StatusOptions.Add(new FilterOptionViewModel("Running", "accent", false, SelectStatus, StatusGroup.Running));
+        StatusOptions.Add(new FilterOptionViewModel("Paused", "warn", false, SelectStatus, StatusGroup.Paused));
+        StatusOptions.Add(new FilterOptionViewModel("Queued", null, hollow: true, SelectStatus, StatusGroup.Queued));
+        StatusOptions.Add(new FilterOptionViewModel("Failed", "bad", false, SelectStatus, StatusGroup.Failed));
+        StatusOptions.Add(new FilterOptionViewModel("Completed", "ok", false, SelectStatus, StatusGroup.Completed));
+        StatusOptions.Add(new FilterOptionViewModel("Interrupted", "warn", false, SelectStatus, StatusGroup.Interrupted) { IsVisible = false });
+        StatusOptions.Add(new FilterOptionViewModel("Cancelled", "fg3", false, SelectStatus, StatusGroup.Cancelled) { IsVisible = false });
+        StatusOptions[0].IsSelected = true;
+
+        foreach (var category in Enum.GetValues<TypeCategory>())
+            TypeOptions.Add(new FilterOptionViewModel(DownloadStatusMap.LabelOf(category), null, false, SelectType, category));
+        TypeOptions[0].IsSelected = true;
+
+        SortOptions.Add(new SortOptionViewModel("Newest first", DownloadColumnId.Created, false, SelectSort));
+        SortOptions.Add(new SortOptionViewModel("Name", DownloadColumnId.Name, true, SelectSort));
+        SortOptions.Add(new SortOptionViewModel("Size", DownloadColumnId.Size, false, SelectSort));
+        SortOptions.Add(new SortOptionViewModel("Status", DownloadColumnId.Status, true, SelectSort));
+        SortOptions.Add(new SortOptionViewModel("Speed", DownloadColumnId.Speed, false, SelectSort));
+        SyncSortOptions();
+    }
+
+    [RelayCommand]
+    private void ClearFilters()
+    {
+        SearchText = string.Empty;
+        SelectStatus(StatusOptions[0]);
+        SelectType(TypeOptions[0]);
+    }
+
+    private void SelectStatus(FilterOptionViewModel option)
+    {
+        StatusFilter = (StatusGroup)option.Value;
+        foreach (var o in StatusOptions)
+            o.IsSelected = ReferenceEquals(o, option);
+    }
+
+    private void SelectType(FilterOptionViewModel option)
+    {
+        TypeFilter = (TypeCategory)option.Value;
+        foreach (var o in TypeOptions)
+            o.IsSelected = ReferenceEquals(o, option);
+    }
+
+    private void SelectSort(SortOptionViewModel option)
+    {
+        Columns.SortAscending = option.Ascending;
+        Columns.SortColumnId = option.Column;
+    }
+
+    private void SyncSortOptions()
+    {
+        foreach (var o in SortOptions)
+            o.IsSelected = o.Column == Columns.SortColumnId && o.Ascending == Columns.SortAscending;
+        OnPropertyChanged(nameof(SortLabel));
+    }
+
+    partial void OnStatusFilterChanged(StatusGroup value)
+    {
+        _ = value;
+        ApplyFilter();
+    }
+
+    partial void OnTypeFilterChanged(TypeCategory value)
+    {
+        _ = value;
+        ApplyFilter();
+    }
+
+    partial void OnSearchTextChanged(string value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(IsFiltering));
+        _searchDebounceTimer.Stop();
+        _searchDebounceTimer.Start();
+    }
+
+    // ----- dialogs (each is a fresh view model; the view shows whichever is non-null) -----
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAddDownloadOpen))]
+    [NotifyPropertyChangedFor(nameof(IsAnyDialogOpen))]
     private AddDownloadViewModel? _activeAddDownload;
 
     public bool IsAddDownloadOpen => ActiveAddDownload is not null;
 
-    /// <summary>Non-null while the bulk-import overlay is open (see <see cref="OnImportRequested"/>).
-    /// <see cref="IsBulkImportOpen"/> drives its visibility.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBulkImportOpen))]
+    [NotifyPropertyChangedFor(nameof(IsAnyDialogOpen))]
     private BulkImportViewModel? _activeBulkImport;
 
     public bool IsBulkImportOpen => ActiveBulkImport is not null;
 
-    /// <summary>Non-null while the Remove confirmation overlay is open; a fresh instance is
-    /// created each time a row's Remove command runs. <see cref="IsRemoveConfirmationOpen"/>
-    /// drives the overlay's visibility in AXAML.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRemoveConfirmationOpen))]
+    [NotifyPropertyChangedFor(nameof(IsAnyDialogOpen))]
     private RemoveConfirmationViewModel? _activeRemoveConfirmation;
 
     public bool IsRemoveConfirmationOpen => ActiveRemoveConfirmation is not null;
 
-    /// <summary>Non-null while the Cancel confirmation overlay is open; a fresh instance is
-    /// created each time a row's Cancel command runs. <see cref="IsCancelConfirmationOpen"/>
-    /// drives the overlay's visibility in AXAML.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCancelConfirmationOpen))]
+    [NotifyPropertyChangedFor(nameof(IsAnyDialogOpen))]
     private CancelConfirmationViewModel? _activeCancelConfirmation;
 
     public bool IsCancelConfirmationOpen => ActiveCancelConfirmation is not null;
 
-    /// <summary>Non-null while the bulk-remove confirmation overlay is open (toolbar trash icon
-    /// or the Delete key). <see cref="IsBulkRemoveConfirmationOpen"/> drives its visibility.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBulkRemoveConfirmationOpen))]
-    private BulkRemoveConfirmationViewModel? _activeBulkRemoveConfirmation;
+    /// <summary>True while any dialog is open: the content layer is blurred and dimmed behind it.</summary>
+    public bool IsAnyDialogOpen => IsAddDownloadOpen || IsBulkImportOpen || IsRemoveConfirmationOpen || IsCancelConfirmationOpen;
 
-    public bool IsBulkRemoveConfirmationOpen => ActiveBulkRemoveConfirmation is not null;
+    // ----- interrupted -----
 
-    /// <summary>Drives the toolbar's "Resume downloads" button: enabled whenever at least one row
-    /// is showing the derived Interrupted status (see <see cref="DownloadRowViewModel.DisplayStatus"/>) -
-    /// recomputed on every <see cref="DownloadsChanged"/>, which already fires on exactly the
-    /// events that could add or remove a row from that set (row added/removed, or any row's
-    /// DisplayStatus transitions).</summary>
+    /// <summary>Drives the status bar's "N interrupted · Resume all" chip.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ResumeAllInterruptedCommand))]
+    [NotifyPropertyChangedFor(nameof(InterruptedChipText))]
     private bool _hasInterruptedDownloads;
+
+    public string InterruptedChipText => $"{_interruptedCount} interrupted · Resume all";
+
+    private int _interruptedCount;
+
+    // ----- counts and the status bar -----
+
+    [ObservableProperty]
+    private string _summaryTextBase = string.Empty;
+
+    /// <summary>Right side of the status bar: "1 running · 1 paused · 1 queued ...", or "3 of 8 selected".</summary>
+    public string SummaryText
+    {
+        get
+        {
+            if (HasSelection)
+                return $"{SelectedCount} of {FilteredDownloads.Count} selected";
+            return SummaryTextBase;
+        }
+    }
+
+    /// <summary>Appended to the summary while a filter or search hides rows ("Showing 3 of 9").</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SummaryText))]
+    private string _filterNote = string.Empty;
+
+    partial void OnSummaryTextBaseChanged(string value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(SummaryText));
+    }
+
+    /// <summary>Total download speed: the sum over running rows. There is no upload speed (the core doesn't measure it).</summary>
+    [ObservableProperty]
+    private string _totalSpeedText = "0 B/s";
+
+    public bool IsListEmpty => _allRows.Count == 0;
+
+    public bool IsFilterEmpty => _allRows.Count > 0 && FilteredDownloads.Count == 0;
+
+    public bool HasRows => FilteredDownloads.Count > 0;
+
+    private void RecomputeCounts()
+    {
+        var counts = new Dictionary<StatusGroup, int>();
+        foreach (var row in _allRows)
+            counts[row.Group] = counts.GetValueOrDefault(row.Group) + 1;
+
+        foreach (var option in StatusOptions)
+        {
+            var group = (StatusGroup)option.Value;
+            option.Count = group == StatusGroup.All ? _allRows.Count : counts.GetValueOrDefault(group);
+            if (group is StatusGroup.Interrupted or StatusGroup.Cancelled)
+                option.IsVisible = option.Count > 0 || StatusFilter == group;
+        }
+
+        foreach (var option in TypeOptions)
+        {
+            var category = (TypeCategory)option.Value;
+            option.Count = category == TypeCategory.All ? _allRows.Count : _allRows.Count(r => r.TypeCategory == category);
+        }
+
+        _interruptedCount = counts.GetValueOrDefault(StatusGroup.Interrupted);
+        HasInterruptedDownloads = _interruptedCount > 0;
+        OnPropertyChanged(nameof(InterruptedChipText));
+
+        var parts = new List<string>();
+        void Add(StatusGroup g, string word)
+        {
+            if (counts.GetValueOrDefault(g) is > 0 and var n)
+                parts.Add($"{n} {word}");
+        }
+
+        Add(StatusGroup.Running, "running");
+        Add(StatusGroup.Paused, "paused");
+        Add(StatusGroup.Queued, "queued");
+        Add(StatusGroup.Interrupted, "interrupted");
+        Add(StatusGroup.Failed, "failed");
+        Add(StatusGroup.Cancelled, "cancelled");
+        Add(StatusGroup.Completed, "completed");
+        SummaryTextBase = parts.Count == 0 ? "No downloads" : string.Join(" · ", parts);
+    }
+
+    private void RecomputeTotals()
+    {
+        double total = 0;
+        foreach (var row in _allRows)
+        {
+            if (row.DisplayStatus == DownloadDisplayStatus.Running && row.SpeedBytesPerSecond is > 0)
+                total += row.SpeedBytesPerSecond.Value;
+        }
+
+        TotalSpeedText = FormatHelpers.FormatBytes((long)total) + "/s";
+    }
+
+    // ----- total speed limit (status-bar chip and popover) -----
+
+    private decimal _lastGlobalLimitMegabytes = 5m;
+    private bool _syncingGlobalLimit;
+
+    /// <summary>The popover's switch. Turning it on applies the MB/s value, off clears the limit - live, no Save.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LimitChipText))]
+    private bool _globalLimitEnabled;
+
+    /// <summary>The popover's MB/s field text (1 MB = 1,048,576 bytes; 0.1 to 10000).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GlobalLimitError))]
+    [NotifyPropertyChangedFor(nameof(HasGlobalLimitError))]
+    private string _globalLimitText = "5";
+
+    public string LimitChipText => GlobalLimitEnabled && _downloadManager.GlobalSpeedLimitBytesPerSecond is { } bytes
+        ? "Speed limit: " + FormatLimit(bytes)
+        : "Speed limit: Off";
+
+    /// <summary>"5 MB/s", "512 KB/s".</summary>
+    public static string FormatLimit(long bytesPerSecond)
+    {
+        var mb = (decimal)bytesPerSecond / BytesPerMegabyte;
+        return mb >= 1m
+            ? mb.ToString("0.#", CultureInfo.InvariantCulture) + " MB/s"
+            : Math.Round((decimal)bytesPerSecond / 1024m).ToString("0", CultureInfo.InvariantCulture) + " KB/s";
+    }
+
+    public string? GlobalLimitError => TryParseLimit(GlobalLimitText, out _)
+        ? null
+        : $"Enter a speed from {MinLimitMegabytes} to {MaxLimitMegabytes:0} MB/s.";
+
+    public bool HasGlobalLimitError => GlobalLimitError is not null;
+
+    private static bool TryParseLimit(string text, out decimal megabytes) =>
+        decimal.TryParse(text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out megabytes)
+        && megabytes is >= MinLimitMegabytes and <= MaxLimitMegabytes;
+
+    partial void OnGlobalLimitEnabledChanged(bool value)
+    {
+        _ = value;
+        ApplyGlobalLimit();
+    }
+
+    partial void OnGlobalLimitTextChanged(string value)
+    {
+        if (GlobalLimitEnabled && TryParseLimit(value, out _))
+            ApplyGlobalLimit();
+    }
+
+    /// <summary>Pushes the popover's state to the core (applies live to every running download) and persists it.
+    /// An invalid MB/s value is shown inline and not applied.</summary>
+    private void ApplyGlobalLimit()
+    {
+        if (_syncingGlobalLimit)
+            return;
+
+        long? limit = null;
+        if (GlobalLimitEnabled)
+        {
+            if (!TryParseLimit(GlobalLimitText, out var megabytes))
+                return;
+            _lastGlobalLimitMegabytes = megabytes;
+            limit = (long)Math.Round(megabytes * BytesPerMegabyte);
+        }
+
+        _downloadManager.SetGlobalSpeedLimit(limit);
+        OnPropertyChanged(nameof(LimitChipText));
+        _ = PersistSettingsAsync();
+    }
+
+    private async Task PersistSettingsAsync()
+    {
+        try
+        {
+            await DownloadSettingsStore.SaveAsync(_uiPreferences, _settings);
+        }
+        catch (Exception ex)
+        {
+            _showToast($"Could not save the speed limit: {ex.Message}");
+        }
+    }
+
+    /// <summary>The core's limit changed (here, or from Settings): mirror it into the popover and the rows.</summary>
+    private void OnGlobalSpeedLimitChanged(object? sender, long? limit) =>
+        Dispatcher.UIThread.Post(() => SyncGlobalLimit(limit));
+
+    private void SyncGlobalLimit(long? limit)
+    {
+        _syncingGlobalLimit = true;
+        try
+        {
+            GlobalLimitEnabled = limit is not null;
+            if (limit is { } bytes)
+            {
+                _lastGlobalLimitMegabytes = (decimal)bytes / BytesPerMegabyte;
+                GlobalLimitText = _lastGlobalLimitMegabytes.ToString("0.##", CultureInfo.InvariantCulture);
+            }
+        }
+        finally
+        {
+            _syncingGlobalLimit = false;
+        }
+
+        foreach (var row in _allRows)
+            row.GlobalLimitBytesPerSecond = limit;
+        OnPropertyChanged(nameof(LimitChipText));
+    }
+
+    // ----- construction -----
 
     public DownloadListViewModel(
         DownloadManager downloadManager,
         DownloadSettings settings,
         UiPreferencesRepository uiPreferences,
+        LinkProbe probe,
         Action navigateToSettings,
         Func<DownloadDoubleClickAction> getDoubleClickAction,
         Action<string> showToast)
     {
         _downloadManager = downloadManager;
         _settings = settings;
+        _uiPreferences = uiPreferences;
+        _probe = probe;
         _navigateToSettings = navigateToSettings;
         _getDoubleClickAction = getDoubleClickAction;
         _showToast = showToast;
 
         Columns = new DownloadColumnsViewModel(uiPreferences);
-        Columns.SortChanged += (_, _) => ApplyFilter();
+        Columns.SortChanged += (_, _) =>
+        {
+            SyncSortOptions();
+            ApplyFilter();
+        };
+        BuildFilterMenus();
 
         SelectedDownloads.CollectionChanged += (_, _) =>
         {
             SelectedCount = SelectedDownloads.Count;
             RecomputeSelectAllState();
+            RecomputeSelectionActions();
+            RecomputeMulti();
+            OnPropertyChanged(nameof(DetailRow));
+            OnPropertyChanged(nameof(IsDetailOpen));
+            OnPropertyChanged(nameof(IsSingleDetail));
+            OnPropertyChanged(nameof(IsMultiDetail));
         };
 
         _reconcileTimer = new DispatcherTimer { Interval = ReconcileInterval };
@@ -188,80 +569,232 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
             ApplyFilter();
         };
 
-        DownloadsChanged += (_, _) => RecomputeHasInterruptedDownloads();
+        downloadManager.GlobalSpeedLimitChanged += OnGlobalSpeedLimitChanged;
+        SyncGlobalLimit(downloadManager.GlobalSpeedLimitBytesPerSecond);
+        RecomputeCounts();
 
         _ = ReconcileAsync();
     }
 
-    private void RecomputeHasInterruptedDownloads() =>
-        HasInterruptedDownloads = _allRows.Any(r => r.DisplayStatus == DownloadDisplayStatus.Interrupted);
+    // ----- IDownloadRowHost -----
+
+    public DownloadDoubleClickAction DoubleClickAction => _getDoubleClickAction();
+
+    public void ShowToast(string message) => _showToast(message);
 
     [RelayCommand]
     private void OpenSettings() => _navigateToSettings();
 
-    /// <summary>Toolbar "Resume downloads": bulk-resumes every row currently showing as
-    /// Interrupted in one action, instead of the user resuming each one by hand. The same
-    /// DownloadManager method <see cref="DownloadSettings.AutoResumeDownloadsOnStartup"/> triggers
-    /// automatically at startup - see DownloadManager.ResumeAllInterruptedAsync.</summary>
+    /// <summary>Status-bar chip "N interrupted · Resume all": bulk-resumes every row currently showing as Interrupted -
+    /// the same DownloadManager method <see cref="DownloadSettings.AutoResumeDownloadsOnStartup"/> triggers at startup.</summary>
     [RelayCommand(CanExecute = nameof(HasInterruptedDownloads))]
     private Task ResumeAllInterrupted() => _downloadManager.ResumeAllInterruptedAsync();
 
-    /// <summary>Toolbar trash icon / Delete key: confirm removing every selected row at once.
-    /// No-op with nothing selected (the trash icon is hidden then anyway).</summary>
-    [RelayCommand]
-    private void BulkRemove()
-    {
-        if (SelectedDownloads.Count == 0 || ActiveBulkRemoveConfirmation is not null)
-            return;
+    // ----- selection mode actions -----
 
-        ActiveBulkRemoveConfirmation = new BulkRemoveConfirmationViewModel(
-            _downloadManager,
-            SelectedDownloads.ToList(),
-            OnBulkRemoveOutcome,
-            () => ActiveBulkRemoveConfirmation = null);
+    [ObservableProperty]
+    private bool _canPauseSelection;
+
+    [ObservableProperty]
+    private bool _canResumeSelection;
+
+    private void RecomputeSelectionActions()
+    {
+        CanPauseSelection = SelectedDownloads.Any(r => r.CanPause);
+        CanResumeSelection = SelectedDownloads.Any(r => r.CanResume);
     }
 
-    private void OnBulkRemoveOutcome(BulkRemoveOutcome outcome)
+    [RelayCommand]
+    private async Task PauseSelection()
+    {
+        foreach (var row in SelectedDownloads.Where(r => r.CanPause).ToList())
+            await row.PauseCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private async Task ResumeSelection()
+    {
+        foreach (var row in SelectedDownloads.Where(r => r.CanResume).ToList())
+            await row.ResumeCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private void OpenFolderSelection()
+    {
+        foreach (var row in SelectedDownloads.Take(5).ToList())
+            row.OpenContainingFolderCommand.Execute(null);
+    }
+
+    [RelayCommand]
+    private void ClearSelection() => SelectedDownloads.Clear();
+
+    /// <summary>Selection-mode Remove / Delete key: takes the selection out of the list, keeping files (confirmed).</summary>
+    [RelayCommand]
+    private void RemoveSelection()
+    {
+        if (SelectedDownloads.Count > 0)
+            OpenRemove(SelectedDownloads.ToList(), deleteFiles: false);
+    }
+
+    /// <summary>Multi-select detail panel "Delete files": a separate, confirmed action.</summary>
+    [RelayCommand]
+    private void DeleteSelectionFiles()
+    {
+        if (SelectedDownloads.Count > 0)
+            OpenRemove(SelectedDownloads.ToList(), deleteFiles: true);
+    }
+
+    public void RequestRemove(DownloadRowViewModel row) => OpenRemove(RowsFor(row), deleteFiles: false);
+
+    public void RequestDeleteFiles(DownloadRowViewModel row) => OpenRemove(RowsFor(row), deleteFiles: true);
+
+    /// <summary>A row's Remove / Delete files act on the whole selection when the row is part of a multi-selection.</summary>
+    private List<DownloadRowViewModel> RowsFor(DownloadRowViewModel row) =>
+        SelectedDownloads.Count > 1 && SelectedDownloads.Contains(row) ? SelectedDownloads.ToList() : [row];
+
+    private void OpenRemove(List<DownloadRowViewModel> rows, bool deleteFiles)
+    {
+        if (ActiveRemoveConfirmation is not null || rows.Count == 0)
+            return;
+
+        ActiveRemoveConfirmation = new RemoveConfirmationViewModel(
+            _downloadManager, rows, deleteFiles, OnRemoveOutcome, () => ActiveRemoveConfirmation = null);
+    }
+
+    private void OnRemoveOutcome(RemoveOutcome outcome)
     {
         foreach (var id in outcome.RemovedIds)
             RemoveRow(id);
 
-        // Fully successful: close the overlay. Partial failure: leave it open so its error text
-        // is visible; the user dismisses it with Cancel.
+        // Fully successful: close. Partial failure: leave it open so its error text is visible.
         if (outcome.FailureCount == 0)
-            ActiveBulkRemoveConfirmation = null;
+            ActiveRemoveConfirmation = null;
     }
 
-    /// <summary>Opens the Add Download overlay with a fresh view model wired to close itself
-    /// (submitted or cancelled) via the two callbacks below.</summary>
-    [RelayCommand]
-    private void AddDownload() =>
-        ActiveAddDownload = new AddDownloadViewModel(_downloadManager, _settings, OnAddDownloadSubmitted, OnAddDownloadCancelled, OnImportRequested);
+    public void RequestCancel(DownloadRowViewModel row) =>
+        ActiveCancelConfirmation = new CancelConfirmationViewModel(
+            _downloadManager, row, () => ActiveCancelConfirmation = null, () => ActiveCancelConfirmation = null);
 
-    /// <summary>Top bar quick-add: start a download from <see cref="QuickAddText"/> using the
-    /// defaults (default folder, default connection count, no speed limit). Runs the same
-    /// <see cref="AddDownloadViewModel"/> submit as the advanced dialog, so an invalid URL or a
-    /// conflicting <c>(URL, destination)</c> surfaces there - the overlay stays open on that step
-    /// for the user to fix it. A clean success clears the box.</summary>
+    // ----- detail panel -----
+
+    private bool _detailDismissed;
+
+    /// <summary>The single selected row the detail panel describes; null for none or several.</summary>
+    public DownloadRowViewModel? DetailRow => SelectedDownloads.Count == 1 ? SelectedDownloads[0] : null;
+
+    /// <summary>The panel shows for any selection and can be closed until the selection is cleared.</summary>
+    public bool IsDetailOpen => SelectedDownloads.Count > 0 && !_detailDismissed;
+
     [RelayCommand]
-    private async Task QuickAdd()
+    private void CloseDetail()
     {
-        var text = QuickAddText.Trim();
-        if (text.Length == 0 || ActiveAddDownload is not null)
+        _detailDismissed = true;
+        OnPropertyChanged(nameof(IsDetailOpen));
+    }
+
+    public bool IsSingleDetail => SelectedDownloads.Count == 1;
+
+    public bool IsMultiDetail => SelectedDownloads.Count > 1;
+
+    /// <summary>Which tab of the single-download detail panel is showing (0 General, 1 Progress, 2 Connections).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGeneralTab))]
+    [NotifyPropertyChangedFor(nameof(IsProgressTab))]
+    [NotifyPropertyChangedFor(nameof(IsConnectionsTab))]
+    private int _detailTab;
+
+    public bool IsGeneralTab => DetailTab == 0;
+    public bool IsProgressTab => DetailTab == 1;
+    public bool IsConnectionsTab => DetailTab == 2;
+
+    [RelayCommand]
+    private void SetDetailTab(string tab) => DetailTab = int.TryParse(tab, out var i) ? i : 0;
+
+    // ----- multi-selection summary (detail panel for several downloads) -----
+
+    [ObservableProperty] private string _multiTitle = string.Empty;
+    [ObservableProperty] private string _multiNames = string.Empty;
+    [ObservableProperty] private string _multiTotalSize = string.Empty;
+    [ObservableProperty] private string _multiStatus = string.Empty;
+    [ObservableProperty] private string _multiLocation = string.Empty;
+    [ObservableProperty] private string _multiAdded = string.Empty;
+    [ObservableProperty] private double _multiProgress;
+    [ObservableProperty] private bool _multiAllCompleted;
+
+    private void RecomputeMulti()
+    {
+        var rows = SelectedDownloads;
+        if (rows.Count < 2)
             return;
 
-        var add = new AddDownloadViewModel(_downloadManager, _settings, OnAddDownloadSubmitted, OnAddDownloadCancelled, OnImportRequested)
+        MultiTitle = $"{rows.Count} downloads selected";
+        string first = rows[0].FileName, last = first;
+        foreach (var row in rows)
         {
-            Url = text,
-        };
-        ActiveAddDownload = add;
-        await add.SubmitCommand.ExecuteAsync(null);
+            if (StringComparer.OrdinalIgnoreCase.Compare(row.FileName, first) < 0) first = row.FileName;
+            if (StringComparer.OrdinalIgnoreCase.Compare(row.FileName, last) > 0) last = row.FileName;
+        }
 
-        // OnAddDownloadSubmitted nulls ActiveAddDownload on success; anything else (validation
-        // error, conflict) leaves the overlay open on its resolution step.
-        if (ActiveAddDownload is null)
-            QuickAddText = string.Empty;
+        MultiNames = first + " – " + last;
+        var total = rows.Sum(r => r.TotalBytes);
+        MultiTotalSize = total > 0 ? FormatHelpers.FormatBytes(total) : "—";
+        var done = rows.Sum(r => r.BytesDownloaded);
+        MultiProgress = total > 0 ? done * 100.0 / total : 0;
+        MultiAllCompleted = rows.All(r => r.DisplayStatus == DownloadDisplayStatus.Completed);
+
+        MultiStatus = MultiAllCompleted
+            ? "All completed"
+            : string.Join(" · ", rows.GroupBy(r => r.Group).OrderBy(g => DownloadStatusMap.RankOf(g.First().DisplayStatus))
+                .Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}"));
+
+        var folders = rows.Select(r => Path.GetDirectoryName(r.DestinationPath)).Distinct().ToList();
+        MultiLocation = folders.Count == 1 ? FormatHelpers.FormatFolder(folders[0]) : $"{folders.Count} folders";
+        var added = rows.Max(r => r.CreatedAt).ToLocalTime();
+        MultiAdded = FormatHelpers.FormatRelativeDate(added);
     }
+
+    // ----- add / import -----
+
+    /// <summary>Opens the Add Download dialog with a fresh view model wired to close itself (submitted or cancelled).</summary>
+    [RelayCommand]
+    private void AddDownload() => OpenAdd(null);
+
+    private void OpenAdd(string? url)
+    {
+        if (ActiveAddDownload is not null)
+            return;
+
+        ActiveAddDownload = new AddDownloadViewModel(
+            _downloadManager, _settings, _probe, OnAddDownloadSubmitted, OnAddDownloadCancelled, OnImportRequested, ManageQueues)
+        {
+            Url = url ?? string.Empty,
+        };
+    }
+
+    /// <summary>Top bar clipboard button / dropped text: one link opens Add download prefilled, several open
+    /// Import downloads. Nothing starts without confirmation.</summary>
+    public void AddFromText(string? text)
+    {
+        var links = BulkImportParser.Parse(text);
+        if (links.Count == 0)
+        {
+            _showToast("No download link found.");
+            return;
+        }
+
+        if (links.Count == 1)
+            OpenAdd(links[0].AbsoluteUri);
+        else
+            OnImportRequested(links, null, "clipboard");
+    }
+
+    /// <summary>"Manage queues…" in the queue picker: opens the Scheduler window (set up by the host).</summary>
+    public Action? OpenScheduler { get; set; }
+
+    private void ManageQueues() => OpenScheduler?.Invoke();
+
+    [RelayCommand]
+    private void OpenSchedulerWindow() => OpenScheduler?.Invoke();
 
     private void OnAddDownloadSubmitted(DownloadRecord record, DownloadHandle? handle)
     {
@@ -271,63 +804,21 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
 
     private void OnAddDownloadCancelled() => ActiveAddDownload = null;
 
-    /// <summary>The advanced dialog's import buttons found links: swap it for the bulk-import
-    /// dialog. Its folder starts as whatever was typed in "Save to", else the default download
-    /// folder.</summary>
-    private void OnImportRequested(IReadOnlyList<Uri> links, string? saveDirectory)
+    /// <summary>The import buttons found links: swap the Add dialog for the bulk-import dialog.</summary>
+    private void OnImportRequested(IReadOnlyList<Uri> links, string? saveDirectory, string sourceName)
     {
         ActiveAddDownload = null;
         ActiveBulkImport = new BulkImportViewModel(
             _downloadManager,
+            _probe,
             links,
+            sourceName,
             saveDirectory ?? _settings.DefaultDownloadDirectory,
             (record, handle) => AddOrUpdateRow(record, handle),
             () => ActiveBulkImport = null);
     }
 
-    private void RequestRemove(DownloadRowViewModel row) =>
-        ActiveRemoveConfirmation = new RemoveConfirmationViewModel(
-            _downloadManager,
-            row,
-            () => OnRemoveConfirmed(row),
-            OnRemoveCancelled);
-
-    /// <summary>Context-menu "Remove" on a row: the view has already ensured <paramref name="row"/>
-    /// is selected, so route to the bulk dialog when more than one row is selected and the plain
-    /// single-row dialog otherwise.</summary>
-    private void RequestContextRemove(DownloadRowViewModel row)
-    {
-        if (SelectedDownloads.Count > 1 && SelectedDownloads.Contains(row))
-            BulkRemove();
-        else
-            RequestRemove(row);
-    }
-
-    private void OnRemoveConfirmed(DownloadRowViewModel row)
-    {
-        RemoveRow(row.Id);
-        ActiveRemoveConfirmation = null;
-    }
-
-    private void OnRemoveCancelled() => ActiveRemoveConfirmation = null;
-
-    private void RequestCancel(DownloadRowViewModel row) =>
-        ActiveCancelConfirmation = new CancelConfirmationViewModel(
-            _downloadManager,
-            row,
-            OnCancelConfirmed,
-            OnCancelDismissed);
-
-    private void OnCancelConfirmed() => ActiveCancelConfirmation = null;
-
-    private void OnCancelDismissed() => ActiveCancelConfirmation = null;
-
-    partial void OnSearchTextChanged(string value)
-    {
-        _ = value;
-        _searchDebounceTimer.Stop();
-        _searchDebounceTimer.Start();
-    }
+    // ----- rows -----
 
     /// <summary>Inserts a freshly-started download's row immediately (Add Download flow), or
     /// refreshes an existing row in place if one with the same id is already present.</summary>
@@ -338,11 +829,9 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
         {
             if (handle is not null)
             {
-                // AddDownloadAsync's Resume/Overwrite paths hand back a brand-new handle for this
-                // same id (see DownloadManager.AddDownloadAsync's ResetForRestartAsync comment) -
-                // any handle this row was already wired to is now stale (its download finished,
-                // failed, or was cancelled), so swap it out rather than leaving the row frozen on
-                // the old handle's terminal state while the new download runs invisibly.
+                // AddDownloadAsync's Resume/Overwrite paths hand back a brand-new handle for this same id,
+                // so any handle this row was wired to is now stale - swap it rather than leaving the row
+                // frozen on the old handle's terminal state while the new download runs invisibly.
                 if (existing.HasActiveHandle)
                     existing.Detach();
                 existing.AttachHandle(handle);
@@ -355,9 +844,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
             return existing;
         }
 
-        var row = new DownloadRowViewModel(
-            _downloadManager, Columns, record, handle, RequestRemove, RequestContextRemove, RequestCancel,
-            _showToast, _getDoubleClickAction);
+        var row = NewRow(record, handle);
         _allRows.Add(row);
         TrackRow(row);
         ApplyFilter();
@@ -365,15 +852,22 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
         return row;
     }
 
-    /// <summary>Snapshot of rows that are actively downloading right now (Running only),
-    /// independent of the UI's current filter/search - used by <see cref="AvaDM.UI.Services.TrayIconService"/>
-    /// to populate the tray menu's per-download entries. Deliberately narrower than the "Active"
-    /// toolbar filter (which also includes Paused/Pending/Interrupted): the tray menu is meant to
-    /// be a quick glance at in-progress transfers, not a full queue view.</summary>
+    private DownloadRowViewModel NewRow(DownloadRecord record, DownloadHandle? handle)
+    {
+        var row = new DownloadRowViewModel(_downloadManager, Columns, record, handle, this)
+        {
+            GlobalLimitBytesPerSecond = _downloadManager.GlobalSpeedLimitBytesPerSecond,
+        };
+        row.ApplyQueue(_queues.GetValueOrDefault(record.QueueId));
+        return row;
+    }
+
+    /// <summary>Snapshot of rows that are actively downloading right now (Running only), independent of the
+    /// UI's current filter/search - the tray menu's per-download entries.</summary>
     public IReadOnlyList<DownloadRowViewModel> GetDownloadingDownloads() =>
         _allRows.Where(r => r.DisplayStatus == DownloadDisplayStatus.Running).ToList();
 
-    /// <summary>Drops a row from the list (Remove Download flow) and unhooks its handle events.</summary>
+    /// <summary>Drops a row from the list and unhooks its handle events.</summary>
     public void RemoveRow(Guid id)
     {
         var row = _allRows.FirstOrDefault(r => r.Id == id);
@@ -387,12 +881,12 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
         FilteredDownloads.Remove(row);
         SelectedDownloads.Remove(row);
         RaiseDownloadsChanged();
+        NotifyEmptyStates();
     }
 
-    /// <summary>Merges a fresh repository snapshot into <see cref="_allRows"/>: adds rows for
-    /// records not yet seen, refreshes handle-less rows from their record, drops rows whose
-    /// record no longer exists. Rows already driven by a live handle are left to their own
-    /// events rather than overwritten here - the record snapshot lags behind those.</summary>
+    /// <summary>Merges a fresh repository snapshot into <see cref="_allRows"/>: adds rows for records not
+    /// yet seen, refreshes handle-less rows from their record, drops rows whose record no longer exists.
+    /// Rows already driven by a live handle are left to their own events - the snapshot lags behind those.</summary>
     private async Task ReconcileAsync()
     {
         if (_reconciling)
@@ -402,6 +896,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
         try
         {
             var records = await _downloadManager.GetAllDownloadsAsync();
+            _queues = (await _downloadManager.GetQueuesAsync()).ToDictionary(q => q.Id);
             var recordIds = records.Select(r => r.Id).ToHashSet();
 
             var removed = _allRows.Where(r => !recordIds.Contains(r.Id)).ToList();
@@ -414,27 +909,26 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
                 var existing = _allRows.FirstOrDefault(r => r.Id == record.Id);
                 if (existing is null)
                 {
-                    var newRow = new DownloadRowViewModel(
-                        _downloadManager,
-                        Columns,
-                        record,
-                        _downloadManager.GetActiveHandle(record.Id),
-                        RequestRemove,
-                        RequestContextRemove,
-                        RequestCancel,
-                        _showToast,
-                        _getDoubleClickAction);
+                    var newRow = NewRow(record, _downloadManager.GetActiveHandle(record.Id));
                     _allRows.Add(newRow);
                     TrackRow(newRow);
                     changed = true;
                 }
-                else if (!existing.HasActiveHandle)
+                else
                 {
-                    var handle = _downloadManager.GetActiveHandle(record.Id);
-                    if (handle is not null)
-                        existing.AttachHandle(handle);
+                    existing.ApplyQueue(_queues.GetValueOrDefault(record.QueueId));
+                    if (!existing.HasActiveHandle)
+                    {
+                        var handle = _downloadManager.GetActiveHandle(record.Id);
+                        if (handle is not null)
+                            existing.AttachHandle(handle);
+                        else
+                            existing.UpdateFromRecord(record);
+                    }
                     else
+                    {
                         existing.UpdateFromRecord(record);
+                    }
                 }
             }
 
@@ -444,6 +938,8 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
             // removed.Count > 0 already raised once per row via RemoveRow above.
             if (changed)
                 RaiseDownloadsChanged();
+
+            RecomputeTotals();
         }
         finally
         {
@@ -451,10 +947,12 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // ----- filtering and ordering -----
+
     private void ApplyFilter()
     {
         var search = SearchText.Trim();
-        var matches = _allRows.Where(r => MatchesSearch(r, search)).ToList();
+        var matches = _allRows.Where(r => MatchesFilters(r, search)).ToList();
         SortMatches(matches);
 
         for (var i = FilteredDownloads.Count - 1; i >= 0; i--)
@@ -474,16 +972,35 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
             }
         }
 
-        // Selection only ever covers what's on screen - a row filtered out by search drops out
-        // of the selection too, so the trash icon / Delete key never act on hidden rows.
-        for (var i = SelectedDownloads.Count - 1; i >= 0; i--)
+        // Selection only ever covers what's on screen - a row filtered out drops out of the selection too,
+        // so Delete and the bulk actions never act on hidden rows.
+        if (SelectedDownloads.Count > 0)
         {
-            if (!FilteredDownloads.Contains(SelectedDownloads[i]))
-                SelectedDownloads.RemoveAt(i);
+            var visible = new HashSet<DownloadRowViewModel>(FilteredDownloads);
+            for (var i = SelectedDownloads.Count - 1; i >= 0; i--)
+            {
+                if (!visible.Contains(SelectedDownloads[i]))
+                    SelectedDownloads.RemoveAt(i);
+            }
         }
 
+        FilterNote = IsFiltering ? $"Showing {FilteredDownloads.Count} of {_allRows.Count}" : string.Empty;
         RecomputeSelectAllState();
+        NotifyEmptyStates();
     }
+
+    private void NotifyEmptyStates()
+    {
+        OnPropertyChanged(nameof(IsListEmpty));
+        OnPropertyChanged(nameof(IsFilterEmpty));
+        OnPropertyChanged(nameof(HasRows));
+        OnPropertyChanged(nameof(SummaryText));
+    }
+
+    private bool MatchesFilters(DownloadRowViewModel row, string search) =>
+        (StatusFilter == StatusGroup.All || row.Group == StatusFilter)
+        && (TypeFilter == TypeCategory.All || row.TypeCategory == TypeFilter)
+        && MatchesSearch(row, search);
 
     partial void OnSelectAllStateChanged(bool? value)
     {
@@ -492,11 +1009,8 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
 
         if (value == true)
         {
-            foreach (var row in FilteredDownloads)
-            {
-                if (!SelectedDownloads.Contains(row))
-                    SelectedDownloads.Add(row);
-            }
+            // One Reset instead of a change event per row (see SelectionCollection).
+            SelectedDownloads.ReplaceAll(FilteredDownloads);
         }
         else
         {
@@ -509,10 +1023,20 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
         _syncingSelectAll = true;
         try
         {
-            var selectedVisible = FilteredDownloads.Count(SelectedDownloads.Contains);
+            var selectedVisible = 0;
+            if (SelectedDownloads.Count > 0)
+            {
+                var selected = new HashSet<DownloadRowViewModel>(SelectedDownloads);
+                foreach (var row in FilteredDownloads)
+                    if (selected.Contains(row))
+                        selectedVisible++;
+            }
+
             SelectAllState = selectedVisible == 0
                 ? false
                 : selectedVisible == FilteredDownloads.Count ? true : null;
+            if (SelectedDownloads.Count == 0)
+                _detailDismissed = false;
         }
         finally
         {
@@ -520,9 +1044,8 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>Orders <paramref name="rows"/> by the active sort column + direction (see
-    /// <see cref="Columns"/>). File name then id are the tie-breakers so the order is stable
-    /// across ticks even when the primary key is equal (e.g. two pending downloads, both 0%).</summary>
+    /// <summary>Orders <paramref name="rows"/> by the active sort column + direction. File name then id are the
+    /// tie-breakers so the order is stable across ticks. Status sorts Running, Paused, Queued, Failed, Completed.</summary>
     private void SortMatches(List<DownloadRowViewModel> rows)
     {
         Comparison<DownloadRowViewModel> primary = Columns.SortColumnId switch
@@ -532,9 +1055,8 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
             DownloadColumnId.Size => (a, b) => a.TotalBytes.CompareTo(b.TotalBytes),
             DownloadColumnId.Created => (a, b) => a.CreatedAt.CompareTo(b.CreatedAt),
             DownloadColumnId.Speed => (a, b) => Nullable.Compare(a.SpeedBytesPerSecond, b.SpeedBytesPerSecond),
-            DownloadColumnId.ProgressPercent => (a, b) => a.ProgressPercent.CompareTo(b.ProgressPercent),
             DownloadColumnId.ProgressSize => (a, b) => a.BytesDownloaded.CompareTo(b.BytesDownloaded),
-            DownloadColumnId.Status => (a, b) => a.DisplayStatus.CompareTo(b.DisplayStatus),
+            DownloadColumnId.Status => (a, b) => DownloadStatusMap.RankOf(a.DisplayStatus).CompareTo(DownloadStatusMap.RankOf(b.DisplayStatus)),
             _ => (a, b) => a.CreatedAt.CompareTo(b.CreatedAt),
         };
 
@@ -562,6 +1084,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDisposable
     {
         _reconcileTimer.Stop();
         _searchDebounceTimer.Stop();
+        _downloadManager.GlobalSpeedLimitChanged -= OnGlobalSpeedLimitChanged;
         foreach (var row in _allRows)
         {
             row.Detach();

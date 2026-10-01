@@ -1,0 +1,239 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctl="using:AvaDM.UI.Controls"
+        x:Class="AvaDM.UI.Debug.GalleryWindow"
+        Title="AvaDM style gallery"
+        Width="1180" Height="900"
+        Background="{DynamicResource SolidGlass}">
+
+  <!-- Debug-only (the gallery flag): every control and state of docs/DESIGN.md section 8 on one page, plus the
+       Fg2/Fg3 contrast report for the current theme. Not shipped in Release builds. -->
+  <Window.Styles>
+    <Style Selector="Button.forceFocus /template/ Border#PART_Focus"><Setter Property="IsVisible" Value="True" /></Style>
+    <Style Selector="TextBox.forceFocus /template/ Border#PART_Focus"><Setter Property="IsVisible" Value="True" /></Style>
+    <Style Selector="TextBlock.h">
+      <Setter Property="Margin" Value="0,24,0,8" />
+    </Style>
+    <Style Selector="WrapPanel.row">
+      <Setter Property="Orientation" Value="Horizontal" />
+    </Style>
+  </Window.Styles>
+
+  <ScrollViewer Name="Scroller">
+    <StackPanel Margin="28" Spacing="{StaticResource Space8}" Name="Root">
+
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
+        <TextBlock Classes="pageTitle" Text="Style gallery" VerticalAlignment="Center" />
+        <Button Name="DarkButton" Content="Dark glass" Classes="small" />
+        <Button Name="FrostButton" Content="Frost" Classes="small" />
+        <TextBlock Classes="fg3" Text="Glass" VerticalAlignment="Center" />
+        <Slider Name="GlassSlider" Width="{StaticResource WidthSlider}" Minimum="0" Maximum="100" Value="100" />
+      </StackPanel>
+
+      <TextBlock Classes="sectionHeading h" Text="BUTTONS" />
+      <WrapPanel Classes="row" ItemSpacing="12" LineSpacing="12">
+        <Button Classes="primary forceFocus" Content="Focus ring" Margin="8" />
+        <Button Classes="forceFocus" Content="Focus ring" Margin="8" />
+        <Button Classes="primary" Content="Primary" />
+        <Button Classes="primary" Content="Primary disabled" IsEnabled="False" />
+        <Button Content="Secondary" />
+        <Button Content="Secondary disabled" IsEnabled="False" />
+        <Button Classes="danger" Content="Danger" />
+        <Button Classes="text" Content="Text button" />
+        <Button Classes="small" Content="Small (30)" />
+        <Button Classes="primary">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ctl:Icon Data="{StaticResource IconPlus}" />
+            <TextBlock Text="Add download" Foreground="{Binding $parent[Button].Foreground}" FontWeight="Bold" />
+          </StackPanel>
+        </Button>
+        <Button Classes="icon" AutomationProperties.Name="Settings"><ctl:Icon Data="{StaticResource IconSettings}" Size="16" /></Button>
+        <Button Classes="icon" AutomationProperties.Name="Paste"><ctl:Icon Data="{StaticResource IconClipboard}" /></Button>
+        <Button Classes="iconSm" AutomationProperties.Name="Pause"><ctl:Icon Data="{StaticResource IconPause}" Size="14" /></Button>
+        <Button Classes="iconSm" AutomationProperties.Name="Open folder"><ctl:Icon Data="{StaticResource IconFolder}" Size="14" /></Button>
+        <Button Classes="iconSm danger" AutomationProperties.Name="Cancel"><ctl:Icon Data="{StaticResource IconClose}" Size="14" /></Button>
+        <Button Classes="iconSm" IsEnabled="False" AutomationProperties.Name="Disabled"><ctl:Icon Data="{StaticResource IconPlay}" Size="14" /></Button>
+        <Button Classes="dropdown">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="label" Text="Status" FontSize="13" FontWeight="Medium" />
+            <TextBlock Classes="value strong" Text="All" />
+            <ctl:Icon Data="{StaticResource IconChevronDown}" Size="14" />
+          </StackPanel>
+        </Button>
+        <Button Classes="dropdown open">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="label" Text="Sort" FontSize="13" FontWeight="Medium" />
+            <TextBlock Classes="strong" Text="Status (open)" />
+            <ctl:Icon Data="{StaticResource IconChevronDown}" Size="14" />
+          </StackPanel>
+        </Button>
+        <Button Classes="chip" Content="Speed limit: Off" />
+        <Button Classes="chip active" Content="Speed limit: 5 MB/s" />
+      </WrapPanel>
+
+      <TextBlock Classes="sectionHeading h" Text="TEXT FIELDS" />
+      <WrapPanel Classes="row" ItemSpacing="12" LineSpacing="12">
+        <TextBox Width="260" PlaceholderText="Paste a link" />
+        <TextBox Width="260" Text="https://example.com/file.iso" />
+        <TextBox Width="260" Text="Disabled" IsEnabled="False" />
+        <TextBox Width="260" Text="Invalid" Classes="invalid" />
+        <TextBox Width="320" Text="/home/user/Downloads">
+          <TextBox.InnerRightContent>
+            <Button Classes="iconSm ghost" Margin="0,0,5,0" AutomationProperties.Name="Choose folder"><ctl:Icon Data="{StaticResource IconFolder}" Size="15" /></Button>
+          </TextBox.InnerRightContent>
+        </TextBox>
+        <Border Width="{StaticResource WidthSearch}" Height="{StaticResource HeightButton}" CornerRadius="{StaticResource Radius10}"
+                Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0,10,0" ColumnSpacing="8">
+            <ctl:Icon Data="{StaticResource IconSearch}" Size="15" Foreground="{DynamicResource Fg3}" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Classes="bare" PlaceholderText="Search downloads" VerticalAlignment="Center" />
+            <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Center"><TextBlock Text="Ctrl K" /></Border>
+          </Grid>
+        </Border>
+      </WrapPanel>
+
+      <TextBlock Classes="sectionHeading h" Text="SWITCH, CHECKBOX, STEPPER, SEGMENTED" />
+      <WrapPanel Classes="row" ItemSpacing="24" LineSpacing="12">
+        <ToggleSwitch IsChecked="False" AutomationProperties.Name="Off" />
+        <ToggleSwitch IsChecked="True" AutomationProperties.Name="On" />
+        <ToggleSwitch IsChecked="True" IsEnabled="False" AutomationProperties.Name="Disabled" />
+        <CheckBox IsChecked="False" Content="Unchecked" />
+        <CheckBox IsChecked="True" Content="Checked" />
+        <CheckBox IsChecked="{x:Null}" IsThreeState="True" Content="Mixed" />
+        <CheckBox IsChecked="True" IsEnabled="False" Content="Disabled" />
+        <ctl:Stepper Value="5" Minimum="1" Maximum="64" />
+        <ctl:Stepper Value="1.5" Minimum="0.5" Maximum="9" Increment="0.5" DecimalPlaces="1" Suffix=" s" />
+        <ctl:Stepper Value="1" Minimum="1" Maximum="64" />
+        <ListBox Theme="{StaticResource SegmentedListBox}" SelectedIndex="0">
+          <ListBoxItem Content="Minimize to tray" />
+          <ListBoxItem Content="Quit AvaDM" />
+        </ListBox>
+        <ListBox Theme="{StaticResource SegmentedListBox}" SelectedIndex="1">
+          <ListBoxItem Content="Start now" />
+          <ListBoxItem Content="Add to queue" />
+        </ListBox>
+      </WrapPanel>
+
+      <TextBlock Classes="sectionHeading h" Text="PROGRESS" />
+      <StackPanel Spacing="12" Width="520" HorizontalAlignment="Left">
+        <ProgressBar Value="0" />
+        <ProgressBar Value="42" />
+        <ProgressBar Value="42" Classes="paused" />
+        <ProgressBar Value="100" Classes="ok" />
+        <ProgressBar IsIndeterminate="True" />
+        <ProgressBar Value="64" Classes="panel" />
+      </StackPanel>
+
+      <TextBlock Classes="sectionHeading h" Text="MENU, POPOVER, TOOLTIP" />
+      <WrapPanel Classes="row" ItemSpacing="24" LineSpacing="12">
+        <Border Classes="popover" Padding="6" Width="{StaticResource WidthMenuRow}">
+          <StackPanel>
+            <MenuItem Header="Pause" InputGesture="Space" />
+            <MenuItem Header="Open containing folder" />
+            <MenuItem Header="Disabled item" IsEnabled="False" />
+            <Separator />
+            <MenuItem Header="Checked toggle" ToggleType="CheckBox" IsChecked="True" StaysOpenOnClick="True" />
+            <MenuItem Header="Unchecked toggle" ToggleType="CheckBox" IsChecked="False" StaysOpenOnClick="True" />
+            <Separator />
+            <MenuItem Header="Remove" InputGesture="Delete" />
+            <MenuItem Classes="danger" Header="Delete files…" />
+          </StackPanel>
+        </Border>
+        <Border Classes="popover" Width="{StaticResource WidthPopover}" Padding="16">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="panelTitle" Text="Total speed limit" />
+            <ToggleSwitch IsChecked="True" Content="Limit total speed" />
+            <TextBlock Classes="helper" Text="Applies right away" />
+          </StackPanel>
+        </Border>
+        <Button Content="Hover for tooltip" ToolTip.Tip="Limited to 2 MB/s (this download)" />
+      </WrapPanel>
+
+      <TextBlock Classes="sectionHeading h" Text="FILE TILES, BADGES, DAY CHIPS, CARDS" />
+      <WrapPanel Classes="row" ItemSpacing="16" LineSpacing="12">
+        <Border Classes="tile"><TextBlock Text="ISO" /></Border>
+        <Border Classes="tile large"><TextBlock Text="ZIP" FontSize="16" /></Border>
+        <Border Classes="tile accent"><ctl:Icon Data="{StaticResource IconDownload}" Size="20" /></Border>
+        <Border Classes="tile bad"><ctl:Icon Data="{StaticResource IconAlert}" Size="20" Foreground="{DynamicResource OnAccent}" /></Border>
+        <Border Classes="badge" VerticalAlignment="Center"><TextBlock Text="Default" /></Border>
+        <ToggleButton Classes="dayChip" Content="Mon" IsChecked="True" />
+        <ToggleButton Classes="dayChip" Content="Tue" />
+        <Border Classes="themeCard selected"><TextBlock Text="Theme card (selected)" /></Border>
+        <Border Classes="themeCard"><TextBlock Text="Theme card" /></Border>
+      </WrapPanel>
+
+      <WrapPanel Classes="row" ItemSpacing="16" LineSpacing="12">
+        <Border Classes="settingGroup" Width="480">
+          <StackPanel>
+            <Border Classes="settingRow">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel><TextBlock Classes="rowName" Text="Launch when I log in" /><TextBlock Classes="helper" Text="Starts minimized to the tray" /></StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="True" />
+              </Grid>
+            </Border>
+            <Border Classes="settingRow last">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="rowName" Text="Connections per download" VerticalAlignment="Center" />
+                <ctl:Stepper Grid.Column="1" Value="5" Minimum="1" Maximum="64" />
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
+        <Border Classes="toast" Padding="16">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+            <Border Classes="tile accent" VerticalAlignment="Top"><ctl:Icon Data="{StaticResource IconDownload}" Size="18" /></Border>
+            <StackPanel Grid.Column="1" Spacing="2">
+              <TextBlock Classes="rowName" Text="Update available" FontWeight="Bold" />
+              <TextBlock Classes="secondary fg2" Text="AvaDM 3.2.0 is ready to download" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="2" Classes="iconSm ghost" VerticalAlignment="Top" AutomationProperties.Name="Dismiss"><ctl:Icon Data="{StaticResource IconClose}" Size="14" /></Button>
+          </Grid>
+        </Border>
+        <Border Classes="dialog" Width="{StaticResource WidthDialogSmall}" Padding="24">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="dialogTitle" Text="Cancel download" />
+            <TextBlock Classes="fg2" TextWrapping="Wrap" Text="The partial file is kept, so you can resume later." />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+              <Button Content="Keep downloading" />
+              <Button Classes="danger" Content="Cancel download" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </WrapPanel>
+
+      <TextBlock Classes="sectionHeading h" Text="MIDDLE TRUNCATION" />
+      <StackPanel Spacing="6" Width="300" HorizontalAlignment="Left">
+        <ctl:MiddleTextBlock Text="ubuntu-24.04.1-desktop-amd64-with-a-very-long-name.iso" FontSize="{StaticResource FontSizeRowName}" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" FontFamily="{StaticResource AppFont}" />
+        <ctl:MiddleTextBlock Text="short.zip" FontSize="{StaticResource FontSizeRowName}" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" FontFamily="{StaticResource AppFont}" />
+      </StackPanel>
+
+      <TextBlock Classes="sectionHeading h" Text="TYPOGRAPHY (FIGTREE, TABULAR FIGURES)" />
+      <StackPanel Spacing="4">
+        <TextBlock Classes="pageTitle" Text="Page title 24 / 700" />
+        <TextBlock Classes="dialogTitle" Text="Dialog title 18 / 700" />
+        <TextBlock Classes="panelTitle" Text="Detail panel title 16 / 700" />
+        <TextBlock Classes="rowName" Text="Download name 13.5 / 600" />
+        <TextBlock Text="Body 13 / 500 - 0123456789 1111111111" />
+        <TextBlock Text="Body 13 / 500 - 0123456789 0000000000 (columns must line up with the line above)" />
+        <TextBlock Classes="secondary" Text="Row secondary 12.5 - 365.5 MB  2.8 MB/s  1m 12s" />
+        <TextBlock Classes="helper" Text="Helper 12 (Fg3)" />
+        <TextBlock Classes="caption fg3" Text="Row path 11.5" />
+        <TextBlock Classes="columnHeader" Text="COLUMN HEADER 11 / 600 UPPERCASE" />
+      </StackPanel>
+
+      <TextBlock Classes="sectionHeading h" Text="ICON SET (24 GRID, 1.8 STROKE)" />
+      <ItemsControl Name="IconList">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+
+      <TextBlock Classes="sectionHeading h" Text="TOKENS" />
+      <ItemsControl Name="TokenList">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+
+      <TextBlock Classes="sectionHeading h" Text="CONTRAST OF FG2 / FG3 (TEXT ALPHA COMPOSITED OVER EACH SURFACE; REPORT ONLY)" />
+      <TextBlock Name="ContrastSummary" Classes="helper" />
+      <ItemsControl Name="ContrastList" />
+    </StackPanel>
+  </ScrollViewer>
+</Window>

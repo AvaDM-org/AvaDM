@@ -1,0 +1,305 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctl="using:AvaDM.UI.Controls">
+
+  <!-- Containers (docs/DESIGN.md sections 4-6, 8): the three tonal levels of the window, the
+       dialog shell, setting sections and rows, file tiles, theme cards, day chips, queue items,
+       toasts. Applied with Classes= on Border so views carry no colours or radii. -->
+
+  <!-- Tonal levels: base content is the window Glass; bars one step lighter; panels one step darker. -->
+  <Style Selector="Border.bar">
+    <Setter Property="Background" Value="{DynamicResource Bar}" />
+  </Style>
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource Panel}" />
+  </Style>
+  <Style Selector="Border.hairTop">
+    <Setter Property="BorderBrush" Value="{DynamicResource Hair}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="Border.hairBottom">
+    <Setter Property="BorderBrush" Value="{DynamicResource Hair}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.hairRight">
+    <Setter Property="BorderBrush" Value="{DynamicResource Hair}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+  </Style>
+  <Style Selector="Rectangle.divider">
+    <Setter Property="Fill" Value="{DynamicResource Hair}" />
+    <Setter Property="Height" Value="1" />
+  </Style>
+  <Style Selector="Rectangle.vdivider">
+    <Setter Property="Fill" Value="{DynamicResource Line}" />
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="20" />
+  </Style>
+
+  <!-- Window shell: the glass window background with a 1px Edge outline. -->
+  <Style Selector="Border.windowShell">
+    <Setter Property="Background" Value="{DynamicResource Glass}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Edge}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <!-- Dialog shell: Menu fill, 1px Line, radius 18. -->
+  <Style Selector="Border.dialog">
+    <Setter Property="Background" Value="{DynamicResource Menu}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius18}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource ShadowDialog}" />
+  </Style>
+  <Style Selector="Border.scrim">
+    <Setter Property="Background" Value="{DynamicResource Scrim}" />
+  </Style>
+  <Style Selector="Border.popover">
+    <Setter Property="Background" Value="{DynamicResource Menu}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius14}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource ShadowMenu}" />
+  </Style>
+  <Style Selector="Border.toast">
+    <Setter Property="Background" Value="{DynamicResource Menu}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius14}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource ShadowMenu}" />
+    <Setter Property="Width" Value="{StaticResource WidthToast}" />
+  </Style>
+
+  <!-- Settings: a group is Surface radius 14 with a Hair border; a row is min 52 high. -->
+  <Style Selector="Border.settingGroup">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hair}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius14}" />
+  </Style>
+  <Style Selector="Border.settingRow">
+    <Setter Property="MinHeight" Value="52" />
+    <Setter Property="Padding" Value="18,8" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hair}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.settingRow.last">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <!-- Info card (update card, conflict panel): Surface, radius 14. -->
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hair}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius14}" />
+    <Setter Property="Padding" Value="18" />
+  </Style>
+  <Style Selector="Border.card.warn">
+    <Setter Property="BorderBrush" Value="{DynamicResource Warn}" />
+  </Style>
+  <Style Selector="Border.card.bad">
+    <Setter Property="BorderBrush" Value="{DynamicResource Bad}" />
+  </Style>
+  <Style Selector="Border.listBox">
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius12}" />
+  </Style>
+
+  <!-- File tile: 34 (rows) / 64 (panel), radius 9 / 16, Surface, extension text inside. -->
+  <Style Selector="Border.tile">
+    <Setter Property="Width" Value="{StaticResource SizeFileTileRow}" />
+    <Setter Property="Height" Value="{StaticResource SizeFileTileRow}" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius9}" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hair}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.tile.large">
+    <Setter Property="Width" Value="{StaticResource SizeFileTilePanel}" />
+    <Setter Property="Height" Value="{StaticResource SizeFileTilePanel}" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius16}" />
+  </Style>
+  <Style Selector="Border.tile > TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeTileExt}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightStrong}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
+  </Style>
+  <Style Selector="Border.tile > ctl|Icon, Border.tile > Panel">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.tile.accent">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.tile.accent ctl|Icon">
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+  <Style Selector="Border.tile.bad">
+    <Setter Property="Background" Value="{DynamicResource Bad}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.tile.ok">
+    <Setter Property="Background" Value="{DynamicResource Ok}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.tile.warn">
+    <Setter Property="Background" Value="{DynamicResource Warn}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <!-- Day chip (scheduler): 56 x 40, radius 10; checked uses Accent fill. -->
+  <Style Selector="ToggleButton.dayChip">
+    <Setter Property="Width" Value="56" />
+    <Setter Property="Height" Value="{StaticResource HeightSegmented}" />
+    <Setter Property="Background" Value="{DynamicResource Field}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius10}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center"
+                            VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ToggleButton.dayChip:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+  </Style>
+  <Style Selector="ToggleButton.dayChip:checked">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+  <Style Selector="ToggleButton.dayChip:checked:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <!-- Theme card: 236 wide, 8 padding, radius 16, Accent ring when selected. -->
+  <Style Selector="Border.themeCard">
+    <Setter Property="Width" Value="236" />
+    <Setter Property="Padding" Value="8" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius16}" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.themeCard.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <!-- Queue list item (scheduler): 52 high, radius 12, Sel when selected. -->
+  <Style Selector="ListBoxItem.queueItem">
+    <Setter Property="Height" Value="{StaticResource HeightRow}" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius12}" />
+  </Style>
+
+  <!-- Small status badge ("Default"). -->
+  <Style Selector="Border.badge">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius5}" />
+    <Setter Property="Padding" Value="6,1" />
+  </Style>
+  <Style Selector="Border.badge > TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeHeader}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
+  </Style>
+
+  <!-- Colour dot of the status menu: a filled circle (class = token) or a hollow ring. -->
+  <Style Selector="Ellipse.dot">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+  </Style>
+  <Style Selector="Ellipse.dot.accent"><Setter Property="Fill" Value="{DynamicResource Accent}" /></Style>
+  <Style Selector="Ellipse.dot.warn"><Setter Property="Fill" Value="{DynamicResource Warn}" /></Style>
+  <Style Selector="Ellipse.dot.bad"><Setter Property="Fill" Value="{DynamicResource Bad}" /></Style>
+  <Style Selector="Ellipse.dot.ok"><Setter Property="Fill" Value="{DynamicResource Ok}" /></Style>
+  <Style Selector="Ellipse.dot.fg3"><Setter Property="Fill" Value="{DynamicResource Fg3}" /></Style>
+  <Style Selector="Ellipse.dot.hollow">
+    <Setter Property="Fill" Value="Transparent" />
+    <Setter Property="Stroke" Value="{DynamicResource Fg3}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+  </Style>
+
+  <!-- Content layer while a dialog is open: blurred (the scrim sits on top; Avalonia can only blur the
+       element itself, so it's applied to the layer below, only while the overlay is open). -->
+  <Style Selector="Grid.blurred, Panel.blurred, ContentControl.blurred">
+    <Setter Property="Effect">
+      <BlurEffect Radius="12" />
+    </Setter>
+  </Style>
+
+  <!-- Drag and drop overlay (section 4). -->
+  <Style Selector="Rectangle.dropBorder">
+    <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeDashArray" Value="6,5" />
+  </Style>
+  <Style Selector="Rectangle.dropBorder.warn"><Setter Property="Stroke" Value="{DynamicResource Warn}" /></Style>
+  <Style Selector="Border.tile.dropTile">
+    <Setter Property="Width" Value="76" />
+    <Setter Property="Height" Value="76" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius18}" />
+  </Style>
+  <Style Selector="Border.tile.dropTile.warn"><Setter Property="Background" Value="{DynamicResource Warn}" /></Style>
+
+  <!-- Search field: Field fill, Line border, Accent border while it holds focus. -->
+  <Style Selector="Border.searchField">
+    <Setter Property="Background" Value="{DynamicResource Field}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius10}" />
+    <Setter Property="Width" Value="{StaticResource WidthSearch}" />
+    <Setter Property="Height" Value="{StaticResource HeightButton}" />
+  </Style>
+  <Style Selector="Border.searchField:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <!-- Resize grip between column headers. -->
+  <Style Selector="Border.colGrip">
+    <Setter Property="Width" Value="9" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+  </Style>
+  <Style Selector="Border.colGrip > Rectangle">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Fill" Value="{DynamicResource Hair}" />
+  </Style>
+  <Style Selector="Border.colGrip:pointerover > Rectangle">
+    <Setter Property="Fill" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <!-- Row actions appear on hover or selection only (docs/DESIGN.md section 4). -->
+  <Style Selector="StackPanel.rowActions">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="ListBoxItem:pointerover StackPanel.rowActions, ListBoxItem:selected StackPanel.rowActions">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <!-- With several rows selected (bulk mode) only the hovered row shows its actions. -->
+  <Style Selector="ListBox.multi ListBoxItem:selected:not(:pointerover) StackPanel.rowActions">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+</Styles>

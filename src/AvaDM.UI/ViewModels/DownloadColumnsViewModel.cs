@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Text.Json;
+using Avalonia.Controls;
 using AvaDM.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -21,37 +22,35 @@ namespace AvaDM.UI.ViewModels;
 /// </summary>
 public sealed partial class DownloadColumnsViewModel : ViewModelBase
 {
-    // Id, header text, can-hide, default width (px). Name's width is driven by the layout's
+    // Id, menu title, can-hide, default width (px) - docs/DESIGN.md section 4. Name's width is driven by the layout's
     // flexible "*" column, not this value, so it's left at 0.
-    private static readonly IReadOnlyList<(DownloadColumnId Id, string Header, bool CanHide, double Width)> Meta =
+    private static readonly IReadOnlyList<(DownloadColumnId Id, string Title, bool CanHide, double Width)> Meta =
     [
         (DownloadColumnId.Name, "Name", false, 0),
         (DownloadColumnId.Type, "Type", true, 70),
-        (DownloadColumnId.Size, "Size", true, 90),
-        (DownloadColumnId.Created, "Created", true, 130),
-        (DownloadColumnId.Speed, "Speed", true, 150),
-        (DownloadColumnId.ProgressPercent, "Progress %", true, 90),
+        (DownloadColumnId.Size, "Size", true, 84),
+        (DownloadColumnId.Status, "Status", true, 210),
+        (DownloadColumnId.Speed, "Speed", true, 104),
+        (DownloadColumnId.Created, "Added", true, 116),
         (DownloadColumnId.ProgressSize, "Progress size", true, 150),
-        (DownloadColumnId.Status, "Status", true, 110),
     ];
 
     private static readonly DownloadColumnId[] DefaultOrder =
     [
         DownloadColumnId.Name,
         DownloadColumnId.Size,
-        DownloadColumnId.ProgressPercent,
+        DownloadColumnId.Status,
         DownloadColumnId.Speed,
         DownloadColumnId.Created,
         DownloadColumnId.Type,
         DownloadColumnId.ProgressSize,
-        DownloadColumnId.Status,
     ];
 
     private static readonly HashSet<DownloadColumnId> DefaultVisible =
     [
         DownloadColumnId.Name,
         DownloadColumnId.Size,
-        DownloadColumnId.ProgressPercent,
+        DownloadColumnId.Status,
         DownloadColumnId.Speed,
         DownloadColumnId.Created,
     ];
@@ -77,6 +76,27 @@ public sealed partial class DownloadColumnsViewModel : ViewModelBase
     /// <summary>The pinned Name column (always <see cref="Columns"/>[0]). Its instance is stable
     /// for this view model's lifetime, so bound headers/rows can hold onto it directly.</summary>
     public DownloadColumnViewModel NameColumn { get; private set; } = null!;
+
+    /// <summary>Width of the Name column: flexible (<c>*</c>, absorbing window resizes) until the user drags a
+    /// column's resize grip, then fixed at the width it had, so the dragged edge follows the pointer and the
+    /// columns after it shift instead of Name giving way. Like the other widths it is not persisted.</summary>
+    [ObservableProperty]
+    private GridLength _nameGridLength = new(1, GridUnitType.Star);
+
+    /// <summary>Narrowest the Name column can be dragged - wider than the other columns' minimum, since a file
+    /// name needs room to be recognisable.</summary>
+    public const double NameMinWidth = 220;
+
+    /// <summary>Fixes Name at <paramref name="width"/> (no-op once fixed).</summary>
+    public void FreezeNameWidth(double width)
+    {
+        if (NameGridLength.IsStar && width > 0)
+            SetNameWidth(width);
+    }
+
+    /// <summary>Sets Name's fixed width, not below <see cref="NameMinWidth"/>.</summary>
+    public void SetNameWidth(double width) =>
+        NameGridLength = new GridLength(Math.Max(NameMinWidth, width), GridUnitType.Pixel);
 
     [ObservableProperty]
     private DownloadColumnId _sortColumnId = DefaultSortColumn;
@@ -129,7 +149,7 @@ public sealed partial class DownloadColumnsViewModel : ViewModelBase
             foreach (var id in order)
             {
                 var meta = Meta.First(m => m.Id == id);
-                var col = new DownloadColumnViewModel(id, meta.Header, meta.CanHide, meta.Width, Sort, MoveColumnBy)
+                var col = new DownloadColumnViewModel(id, meta.Title, meta.CanHide, meta.Width, Sort, MoveColumnBy)
                 {
                     IsVisible = id == DownloadColumnId.Name || visible.Contains(id),
                     Owner = this,

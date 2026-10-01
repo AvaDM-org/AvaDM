@@ -1,0 +1,187 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaDM.UI.ViewModels"
+             xmlns:ctl="using:AvaDM.UI.Controls"
+             x:Class="AvaDM.UI.Views.DownloadDetailView"
+             x:DataType="vm:DownloadListViewModel">
+
+  <!-- Detail panel (docs/DESIGN.md section 4): 176 high, Panel background, closable. One selected download shows
+       General / Progress / Connections; several show the Selection summary. -->
+  <UserControl.Styles>
+    <Style Selector="StackPanel.stat">
+      <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="StackPanel.stat > TextBlock:nth-child(1)">
+      <Setter Property="FontSize" Value="{StaticResource FontSizeHeader}" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
+    </Style>
+    <Style Selector="StackPanel.stat > TextBlock:nth-child(2)">
+      <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Classes="panel hairTop" Height="{StaticResource HeightDetailPanel}">
+    <Panel>
+      <!-- ===== One download ===== -->
+      <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsSingleDetail}">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space20}" Margin="20,0,56,0" Height="40">
+          <Button Classes="tab" Classes.selected="{Binding IsGeneralTab}" Content="General" Command="{Binding SetDetailTabCommand}" CommandParameter="0"
+                  ToolTip.Tip="File name, location and key facts" />
+          <Button Classes="tab" Classes.selected="{Binding IsProgressTab}" Content="Progress" Command="{Binding SetDetailTabCommand}" CommandParameter="1"
+                  ToolTip.Tip="How much has been downloaded and how fast" />
+          <Button Classes="tab" Classes.selected="{Binding IsConnectionsTab}" Content="Connections" Command="{Binding SetDetailTabCommand}" CommandParameter="2"
+                  ToolTip.Tip="A big file is fetched in several parts at once. Each connection is one part." />
+        </StackPanel>
+
+        <!-- General -->
+        <Panel Grid.Row="1" IsVisible="{Binding IsGeneralTab}">
+          <Grid DataContext="{Binding DetailRow}" x:DataType="vm:DownloadRowViewModel" ColumnDefinitions="Auto,*,150"
+                ColumnSpacing="{StaticResource Space16}" Margin="20,8,20,12">
+            <Border Classes="tile large" VerticalAlignment="Top"><TextBlock Text="{Binding TileText}" FontSize="{StaticResource FontSizePanelTitle}" /></Border>
+
+            <StackPanel Grid.Column="1" Spacing="{StaticResource Space8}">
+              <TextBlock Classes="panelTitle" Text="{Binding FileName}" ToolTip.Tip="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <ctl:Icon Data="{StaticResource IconFolder}" Size="14" Classes="fg3" VerticalAlignment="Center" />
+                <TextBlock Classes="secondary fg2" Text="{Binding FolderText}" ToolTip.Tip="{Binding FolderPath}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Button Classes="iconSm ghost" Command="{Binding CopyPathCommand}" Width="22" Height="22"
+                        AutomationProperties.Name="Copy folder path" ToolTip.Tip="Copy folder path">
+                  <ctl:Icon Data="{StaticResource IconCopy}" Size="13" />
+                </Button>
+                <TextBlock Classes="secondary fg3" Text="·" VerticalAlignment="Center" />
+                <TextBlock Classes="secondary fg3" Text="{Binding SourceHost}" ToolTip.Tip="{Binding SourceUrl}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </StackPanel>
+
+              <ctl:SegmentedProgressBar Chunks="{Binding DetailChunks}" Value="{Binding ProgressPercent}"
+                                        IsIndeterminate="{Binding IsSizeUnknown}" ctl:StyleClass.Value="{Binding DetailBarClass}" />
+
+              <!-- Finished: Size, Average speed, Took, Connections, Added -->
+              <StackPanel Orientation="Horizontal" Spacing="34" IsVisible="{Binding CanOpenDownload}">
+                <StackPanel Classes="stat"><TextBlock Text="Size" /><TextBlock Text="{Binding SizeText}" /></StackPanel>
+                <StackPanel Classes="stat"><TextBlock Text="Average speed" /><TextBlock Text="{Binding AverageSpeedText}" /></StackPanel>
+                <StackPanel Classes="stat"><TextBlock Text="Took" /><TextBlock Text="{Binding TookText}" /></StackPanel>
+                <StackPanel Classes="stat"><TextBlock Text="Connections" /><TextBlock Text="{Binding ActiveConnectionsText}" /></StackPanel>
+                <StackPanel Classes="stat"><TextBlock Text="Added" /><TextBlock Text="{Binding AddedText}" /></StackPanel>
+              </StackPanel>
+              <!-- Otherwise: Downloaded, Speed, Remaining, Connections, Added, Limit -->
+              <StackPanel Orientation="Horizontal" Spacing="34" IsVisible="{Binding !CanOpenDownload}">
+                <StackPanel Classes="stat"><TextBlock Text="Downloaded" /><TextBlock Text="{Binding DownloadedText}" /></StackPanel>
+                <StackPanel Classes="stat"><TextBlock Text="Speed" /><TextBlock Text="{Binding SpeedText}" /></StackPanel>
+                <StackPanel Classes="stat"><TextBlock Text="Remaining" /><TextBlock Text="{Binding RemainingText}" /></StackPanel>
+                <StackPanel Classes="stat"><TextBlock Text="Connections" /><TextBlock Text="{Binding ActiveConnectionsText}" /></StackPanel>
+                <StackPanel Classes="stat"><TextBlock Text="Added" /><TextBlock Text="{Binding AddedText}" /></StackPanel>
+                <StackPanel Classes="stat"><TextBlock Text="Speed limit" /><TextBlock Text="{Binding SpeedLimitText}" /></StackPanel>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Spacing="{StaticResource Space8}">
+              <Button Content="Pause" Command="{Binding PauseCommand}" IsVisible="{Binding ShowPause}" HorizontalAlignment="Stretch"
+                      ToolTip.Tip="Pause this download. You can resume it later.">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Data="{StaticResource IconPause}" Size="15" /><TextBlock Text="Pause" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+              </Button>
+              <Button Classes="primary" Command="{Binding ResumeCommand}" IsVisible="{Binding ShowResume}" HorizontalAlignment="Stretch">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Glyph="{Binding ResumeGlyph}" Size="15" /><TextBlock Text="{Binding ResumeTip}" FontWeight="Bold" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+              </Button>
+              <Button Classes="primary" Command="{Binding StartNowCommand}" IsVisible="{Binding ShowStartNow}" HorizontalAlignment="Stretch">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Data="{StaticResource IconPlay}" Size="15" /><TextBlock Text="Start now" FontWeight="Bold" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+              </Button>
+              <Button Classes="primary" Command="{Binding OpenFileCommand}" IsVisible="{Binding CanOpenDownload}" HorizontalAlignment="Stretch">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Data="{StaticResource IconFile}" Size="15" /><TextBlock Text="Open file" FontWeight="Bold" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+              </Button>
+              <Button Classes="danger" Command="{Binding CancelCommand}" IsVisible="{Binding ShowCancel}" HorizontalAlignment="Stretch"
+                      ToolTip.Tip="Stop and discard what has been downloaded so far">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Data="{StaticResource IconClose}" Size="15" /><TextBlock Text="Cancel" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+              </Button>
+              <Button Classes="text" Command="{Binding OpenContainingFolderCommand}" HorizontalAlignment="Stretch">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Data="{StaticResource IconFolder}" Size="15" /><TextBlock Text="Open folder" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+              </Button>
+              <Button Classes="text" Command="{Binding RemoveCommand}" IsVisible="{Binding ShowRemove}" HorizontalAlignment="Stretch"
+                      ToolTip.Tip="Take it out of the list. The file stays on your computer.">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Data="{StaticResource IconTrash}" Size="15" /><TextBlock Text="Remove" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Panel>
+
+        <!-- Progress -->
+        <Panel Grid.Row="1" IsVisible="{Binding IsProgressTab}">
+          <StackPanel DataContext="{Binding DetailRow}" x:DataType="vm:DownloadRowViewModel" Margin="20,12,20,12" Spacing="{StaticResource Space12}">
+            <ctl:SegmentedProgressBar Chunks="{Binding DetailChunks}" Value="{Binding ProgressPercent}"
+                                      IsIndeterminate="{Binding IsSizeUnknown}" ctl:StyleClass.Value="{Binding DetailBarClass}" />
+            <StackPanel Orientation="Horizontal" Spacing="34">
+              <StackPanel Classes="stat"><TextBlock Text="Progress" /><TextBlock Text="{Binding PercentText}" /></StackPanel>
+              <StackPanel Classes="stat"><TextBlock Text="Downloaded" /><TextBlock Text="{Binding DownloadedText}" /></StackPanel>
+              <StackPanel Classes="stat"><TextBlock Text="Speed" /><TextBlock Text="{Binding SpeedText}" /></StackPanel>
+              <StackPanel Classes="stat"><TextBlock Text="Remaining" /><TextBlock Text="{Binding RemainingText}" /></StackPanel>
+              <StackPanel Classes="stat"><TextBlock Text="Status" /><TextBlock Text="{Binding StatusWord}" ctl:StyleClass.Value="{Binding StatusWordClass}" /></StackPanel>
+            </StackPanel>
+            <TextBlock Classes="helper" Text="Each bar is one connection, sized to its share of the file." />
+          </StackPanel>
+        </Panel>
+
+        <!-- Connections -->
+        <Panel Grid.Row="1" IsVisible="{Binding IsConnectionsTab}">
+          <ScrollViewer DataContext="{Binding DetailRow}" x:DataType="vm:DownloadRowViewModel" Margin="20,4,20,8">
+            <StackPanel>
+            <TextBlock Classes="helper" Text="Connections are shown while the download is running." Margin="0,12"
+                       IsVisible="{Binding !HasActiveHandle}" />
+            <ItemsControl ItemsSource="{Binding DetailChunks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ChunkRowViewModel">
+                  <Grid ColumnDefinitions="110,*,60,90,170" ColumnSpacing="{StaticResource Space12}" Height="28">
+                    <TextBlock Classes="secondary" Text="{Binding ChunkNumberText}" VerticalAlignment="Center" />
+                    <ProgressBar Grid.Column="1" Value="{Binding ProgressPercent}" IsIndeterminate="{Binding IsSizeUnknown}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="secondary fg2" Text="{Binding ProgressPercent, StringFormat=\{0:0\}%}" VerticalAlignment="Center" TextAlignment="Right" />
+                    <TextBlock Grid.Column="3" Classes="secondary fg2" Text="{Binding SpeedText}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Classes="caption fg3" Text="{Binding ByteRangeText}" ToolTip.Tip="{Binding ByteRangeText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+
+        </Panel>
+      </Grid>
+
+      <!-- ===== Several downloads ===== -->
+      <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsMultiDetail}">
+        <StackPanel Orientation="Horizontal" Margin="20,0,56,0" Height="40">
+          <Button Classes="tab selected" Content="Selection" />
+        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,150" ColumnSpacing="{StaticResource Space16}" Margin="20,8,20,12">
+          <Border Classes="tile large" VerticalAlignment="Top"><TextBlock Text="{Binding SelectedCount}" FontSize="{StaticResource FontSizePageTitle}" /></Border>
+          <StackPanel Grid.Column="1" Spacing="{StaticResource Space8}">
+            <TextBlock Classes="panelTitle" Text="{Binding MultiTitle}" />
+            <TextBlock Classes="secondary fg3" Text="{Binding MultiNames}" ToolTip.Tip="{Binding MultiNames}" TextTrimming="CharacterEllipsis" />
+            <ProgressBar Classes="panel" Classes.ok="{Binding MultiAllCompleted}" Value="{Binding MultiProgress}" />
+            <StackPanel Orientation="Horizontal" Spacing="34">
+              <StackPanel Classes="stat"><TextBlock Text="Total size" /><TextBlock Text="{Binding MultiTotalSize}" /></StackPanel>
+              <StackPanel Classes="stat"><TextBlock Text="Status" /><TextBlock Text="{Binding MultiStatus}" /></StackPanel>
+              <StackPanel Classes="stat"><TextBlock Text="Location" /><TextBlock Text="{Binding MultiLocation}" /></StackPanel>
+              <StackPanel Classes="stat"><TextBlock Text="Added" /><TextBlock Text="{Binding MultiAdded}" /></StackPanel>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="{StaticResource Space8}">
+            <Button Command="{Binding OpenFolderSelectionCommand}" HorizontalAlignment="Stretch">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Data="{StaticResource IconFolder}" Size="15" /><TextBlock Text="Open folder" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+            </Button>
+            <Button Command="{Binding RemoveSelectionCommand}" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="Take the selected downloads out of the list. The files stay on your computer.">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Data="{StaticResource IconTrash}" Size="15" /><TextBlock Text="Remove from list" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+            </Button>
+            <Button Classes="danger" Command="{Binding DeleteSelectionFilesCommand}" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="Delete the selected files from your computer. This can't be undone.">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}"><ctl:Icon Data="{StaticResource IconTrash}" Size="15" /><TextBlock Text="Delete files" Foreground="{Binding $parent[Button].Foreground}" /></StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Grid>
+
+      <Button Classes="iconSm" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,20,0" Command="{Binding CloseDetailCommand}"
+              AutomationProperties.Name="Close details" ToolTip.Tip="Close details">
+        <ctl:Icon Data="{StaticResource IconClose}" Size="14" />
+      </Button>
+    </Panel>
+  </Border>
+</UserControl>

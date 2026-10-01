@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AvaDM.UI.ViewModels;
 
-/// <summary>One transient toast/snackbar notification (design.md has no log panel, so this is
+/// <summary>One transient toast/snackbar notification (there is no log panel, so this is
 /// how non-terminal DownloadHandle.LogMessage text reaches the user - the terminal Failed-state
 /// case instead persists onto the row via DownloadRowViewModel.LastError). Auto-dismisses after a
 /// fixed delay unless <paramref name="autoDismiss"/> is false (used for the update-available
@@ -23,6 +23,14 @@ public sealed partial class ToastViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private string _message;
 
+    /// <summary>Bold first line ("Update available"); null for a plain message toast.</summary>
+    public string? Title { get; }
+
+    public bool HasTitle => Title is not null;
+
+    /// <summary>Icon key for the tile ("Download" for the update notice, "Info" otherwise).</summary>
+    public string Glyph { get; }
+
     public string? ActionLabel { get; }
 
     public bool HasAction => ActionLabel is not null;
@@ -32,9 +40,13 @@ public sealed partial class ToastViewModel : ViewModelBase, IDisposable
         Action<ToastViewModel> onDismissed,
         string? actionLabel = null,
         Action? onAction = null,
-        bool autoDismiss = true)
+        bool autoDismiss = true,
+        string? title = null,
+        string glyph = "Info")
     {
         _message = message;
+        Title = title;
+        Glyph = glyph;
         _onDismissed = onDismissed;
         ActionLabel = actionLabel;
         _onAction = onAction;

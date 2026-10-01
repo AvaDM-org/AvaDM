@@ -10,11 +10,11 @@ using AvaDM.UI.ViewModels;
 namespace AvaDM.UI.Controls;
 
 /// <summary>
-/// The download row's aggregate progress bar (issue #19). Instead of one fill, it lays out one
-/// flat segment per connection, each sized to that connection's share of the file and filled by
-/// that connection's own progress - so the single bar visibly fills unevenly as connections run
-/// at different rates. Falls back to a plain (optionally indeterminate) bar when there are no
-/// per-connection snapshots yet or the total size is unknown.
+/// The detail panel's progress bar. Instead of one fill, it lays out one bar per connection,
+/// each sized to that connection's share of the file and filled by that connection's own progress,
+/// so the bar visibly fills unevenly as connections run at different rates. Falls back to a plain
+/// (optionally indeterminate) bar when there are no per-connection snapshots yet or the total
+/// size is unknown.
 /// </summary>
 public partial class SegmentedProgressBar : UserControl
 {
@@ -117,7 +117,7 @@ public partial class SegmentedProgressBar : UserControl
 
     private static ProgressBar NewSegment(bool indeterminate) => new()
     {
-        Classes = { "segment" },
+        Classes = { "segment", "panel" },
         Minimum = 0,
         Maximum = 100,
         IsIndeterminate = indeterminate,

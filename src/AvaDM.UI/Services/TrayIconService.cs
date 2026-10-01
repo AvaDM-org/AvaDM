@@ -184,7 +184,7 @@ public sealed class TrayIconService
             0,
             100);
 
-        return $"{row.FileName} — {displayedPercent}% ({row.StatusText})";
+        return $"{row.FileName} — {displayedPercent}% ({row.StatusWord})";
     }
     
     /// <summary>Ticks continuously (see the constructor's doc comment on why this isn't gated

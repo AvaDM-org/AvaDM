@@ -19,6 +19,23 @@ public sealed class DownloadColumnsViewModelTests : IDisposable
         vm.VisibleTrailingColumns.Select(c => c.Id).ToList();
 
     [Fact]
+    public void NameWidth_StartsFlexible_FreezesOnce_AndNeverDropsBelowItsMinimum()
+    {
+        var vm = new DownloadColumnsViewModel(NewPreferences());
+        Assert.True(vm.NameGridLength.IsStar);
+
+        vm.FreezeNameWidth(500);
+        Assert.True(vm.NameGridLength.IsAbsolute);
+        Assert.Equal(500, vm.NameGridLength.Value);
+
+        vm.FreezeNameWidth(300);   // already fixed: a later press must not overwrite a width the user set
+        Assert.Equal(500, vm.NameGridLength.Value);
+
+        vm.SetNameWidth(10);
+        Assert.Equal(DownloadColumnsViewModel.NameMinWidth, vm.NameGridLength.Value);
+    }
+
+    [Fact]
     public void FreshInstall_UsesTheDefaultLayout()
     {
         var vm = new DownloadColumnsViewModel(NewPreferences());
@@ -26,7 +43,7 @@ public sealed class DownloadColumnsViewModelTests : IDisposable
         Assert.Equal(DownloadColumnId.Name, vm.Columns[0].Id);
         Assert.All(vm.Columns, c => Assert.True(c.Id != DownloadColumnId.Name || (c.IsVisible && !c.CanHide && !c.CanReorder)));
         Assert.Equal(
-            new[] { DownloadColumnId.Size, DownloadColumnId.ProgressPercent, DownloadColumnId.Speed, DownloadColumnId.Created },
+            new[] { DownloadColumnId.Size, DownloadColumnId.Status, DownloadColumnId.Speed, DownloadColumnId.Created },
             TrailingIds(vm));
         Assert.Equal(DownloadColumnId.Created, vm.SortColumnId);
         Assert.False(vm.SortAscending);
@@ -64,7 +81,7 @@ public sealed class DownloadColumnsViewModelTests : IDisposable
 
         vm.MoveColumnRight(size);
         Assert.Equal(
-            new[] { DownloadColumnId.ProgressPercent, DownloadColumnId.Size, DownloadColumnId.Speed, DownloadColumnId.Created },
+            new[] { DownloadColumnId.Status, DownloadColumnId.Size, DownloadColumnId.Speed, DownloadColumnId.Created },
             TrailingIds(vm));
 
         var created = vm.Columns.First(c => c.Id == DownloadColumnId.Created);
@@ -114,7 +131,7 @@ public sealed class DownloadColumnsViewModelTests : IDisposable
         first.ToggleColumn(first.Columns.First(c => c.Id == DownloadColumnId.Size));       // hide Size
         first.ToggleColumn(first.Columns.First(c => c.Id == DownloadColumnId.Type));       // show Type
         first.MoveColumnRight(first.Columns.First(c => c.Id == DownloadColumnId.Speed));
-        first.Sort(first.Columns.First(c => c.Id == DownloadColumnId.ProgressPercent));
+        first.Sort(first.Columns.First(c => c.Id == DownloadColumnId.ProgressSize));
         await first.LastPersistTask!;
 
         var second = new DownloadColumnsViewModel(preferences);
@@ -135,7 +152,7 @@ public sealed class DownloadColumnsViewModelTests : IDisposable
         var (order, visible, sort, ascending) = DownloadColumnsViewModel.ParseLayout("{ not json");
 
         Assert.Equal(DownloadColumnId.Name, order[0]);
-        Assert.Equal(8, order.Count);
+        Assert.Equal(7, order.Count);
         Assert.Contains(DownloadColumnId.Size, visible);
         Assert.DoesNotContain(DownloadColumnId.Type, visible);
         Assert.Equal(DownloadColumnId.Created, sort);
@@ -156,7 +173,7 @@ public sealed class DownloadColumnsViewModelTests : IDisposable
 
         Assert.Equal(DownloadColumnId.Name, order[0]);
         Assert.Equal(DownloadColumnId.Speed, order[1]);
-        Assert.Equal(8, order.Count);
+        Assert.Equal(7, order.Count);
         Assert.Equal(order.Distinct().Count(), order.Count);
         Assert.Equal(DownloadColumnId.Speed, sort);
         Assert.True(ascending);

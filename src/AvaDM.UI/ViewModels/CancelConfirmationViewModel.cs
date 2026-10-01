@@ -4,15 +4,17 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AvaDM.UI.ViewModels;
 
-/// <summary>Overlay-hosted confirmation for cancelling an in-progress download: cancelling always
-/// deletes the download's <c>.avadm</c> progress file, so this warns the user before doing so
-/// rather than deleting silently.</summary>
+/// <summary>Dialog confirming the cancellation of a download: cancelling always deletes the
+/// download's <c>.avadm</c> working file, so this warns the user before doing so.</summary>
 public sealed partial class CancelConfirmationViewModel : ViewModelBase
 {
     private readonly DownloadManager _downloadManager;
     private readonly Guid _downloadId;
 
     public string FileName { get; }
+
+    public string Message =>
+        $"\"{FileName}\" stops downloading and its partial file is deleted, so it can't be resumed - only started again from the beginning.";
 
     [ObservableProperty]
     private bool _isBusy;

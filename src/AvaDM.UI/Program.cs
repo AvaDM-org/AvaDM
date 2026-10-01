@@ -39,8 +39,14 @@ class Program
         // no evidence in the log that it ever ran.
         AppLogging.Initialize();
 
-        var singleInstance = SingleInstanceService.TryAcquire();
-        if (singleInstance is null)
+#if DEBUG
+        // Developer harness runs (--gallery / --shot) don't take the single-instance lock.
+        var harness = AvaDM.UI.Debug.DebugHarness.IsHarnessRun(args);
+#else
+        const bool harness = false;
+#endif
+        var singleInstance = harness ? null : SingleInstanceService.TryAcquire();
+        if (singleInstance is null && !harness)
         {
             Log.CloseAndFlush();
             return;
@@ -59,7 +65,7 @@ class Program
         }
         finally
         {
-            singleInstance.Dispose();
+            singleInstance?.Dispose();
             Log.CloseAndFlush();
         }
     }
@@ -71,7 +77,6 @@ class Program
 #if DEBUG
             .WithDeveloperTools()
 #endif
-            .WithInterFont()
             // Routes Avalonia's own binding/layout/render warnings (Warning level and above,
             // the same default LogToTrace uses) into the same rolling log file as everything
             // else, instead of System.Diagnostics.Trace - invisible outside an attached debugger.

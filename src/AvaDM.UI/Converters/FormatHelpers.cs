@@ -69,4 +69,42 @@ public static class FormatHelpers
         endByte < startByte
             ? $"[{FormatBytes(startByte)}-???]"
             : $"[{FormatBytes(startByte)}-{FormatBytes(endByte)}]";
+
+    /// <summary>Relative date for the Added column and similar (docs/DESIGN.md section 10): "Today, 22:59",
+    /// "Yesterday, 20:19", then "Sep 24, 14:50". 24-hour time, invariant culture.</summary>
+    public static string FormatRelativeDate(DateTime local, DateTime? nowLocal = null)
+    {
+        var now = nowLocal ?? DateTime.Now;
+        var time = local.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        if (local.Date == now.Date)
+            return $"Today, {time}";
+        if (local.Date == now.Date.AddDays(-1))
+            return $"Yesterday, {time}";
+        if (local.Date == now.Date.AddDays(1))
+            return $"Tomorrow, {time}";
+        return local.ToString("MMM d, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The folder part of a path for display: the user's home folder is shown as "~".</summary>
+    public static string FormatFolder(string? directory)
+    {
+        if (string.IsNullOrEmpty(directory))
+            return string.Empty;
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(home) && directory.StartsWith(home, StringComparison.Ordinal)
+            && (directory.Length == home.Length || directory[home.Length] is '/' or '\\'))
+        {
+            return "~" + directory[home.Length..].Replace('\\', '/');
+        }
+
+        return directory.Replace('\\', '/');
+    }
+
+    /// <summary>"1m 12s left"; empty when the time can't be estimated.</summary>
+    public static string FormatTimeLeft(long bytesRemaining, double? bytesPerSecond)
+    {
+        var eta = FormatEta(bytesRemaining, bytesPerSecond);
+        return eta is "-" or "0s" ? string.Empty : eta + " left";
+    }
 }

@@ -13,6 +13,16 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Added
 
+- The Settings sidebar has a footer with the running version and icon links to GitHub, support (heart) and the
+  website.
+
+- The Glass effect setting is now a 0–100% slider instead of an on/off switch (#61), so the window can be
+  anything from solid to the theme's full glass. An existing on/off choice carries over as 100% or 0%.
+
+- Tooltips throughout the app (#60): column headers explain sorting, moving and resizing; file names,
+  folders, links, hosts, status details and errors show their full value on hover; filters, the speed
+  limit chip and the detail panel buttons say what they do. Long tips wrap instead of overflowing.
+
 - A global speed limit that bounds all downloads combined. It applies on top of any per-download
   limit (the tighter one wins), takes effect immediately on running downloads, and is also
   available from the console harness as `globalspeed <bytesPerSec|off>`.
@@ -59,7 +69,28 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - Downloads now remember when they last started and finished, how long they actually spent
   transferring (pauses, queue waits and gaps between sessions excluded, summed across resumes) and
   how many connections the final run used. The database moves to schema version 3 (a
-  `.bak-v2` backup is written first). Downloads finished by older builds have no such data. Nothing in the UI shows it yet.
+  `.bak-v2` backup is written first). Downloads finished by older builds have no such data. The detail panel shows it for finished downloads.
+
+- A new look for the whole app (UI redesign v2, #38). Two built-in themes, Dark glass and Frost, defined
+  as small JSON files you can also write yourself and import from Settings > Appearance (or by dropping
+  the file on the window); an optional glass effect that falls back to a solid look when your system
+  can't blur; the Figtree font; and one icon set. The main window has a top bar with search and
+  Status / Type / Sort menus with counts, 52 px rows with a status cell for every state, a bulk-action
+  toolbar, a detail panel (General, Progress, Connections; finished downloads show how long they took
+  and their average speed), and a status bar with the total speed, a **Speed limit** chip that applies
+  at once, an "N interrupted · Resume all" chip, and the counts.
+
+- Add download shows what the link is ("name · size · Supports resume", or why it can't be used), how
+  much space is free, and lets you start now, add to a named queue, or pick a Run once time (in an hour,
+  tonight, tomorrow morning, or any date and time). Import downloads checks every link and marks dead
+  ones ("Link expired (404)").
+
+- A Scheduler window to create queues, set repeat days, a start and stop time, a cap and what happens
+  when a queue finishes; one-time queues are listed in their own group. When a queue finishes, AvaDM
+  can quit, sleep or shut down the computer after a 30 second countdown you can cancel.
+
+- Drag a link, text with links, or a .txt / .metalink file onto the window to add it; nothing starts
+  until you confirm.
 
 ### Changed
 
@@ -67,7 +98,30 @@ fail fast if its version has no section here**. Add the entry before pushing the
   default applied to each new download) is now a cap on all downloads together, and is no longer
   copied into each download's own limit.
 
+- Settings moved to five pages (General, Downloads, Appearance, Storage, About & updates) and **apply
+  immediately**: there is no Save button any more, and an invalid value is shown next to its field.
+  Update settings now live on About & updates, with one card for every update step.
+
+- **Remove** and **Delete files** are now separate actions: Remove only takes a download out of the
+  list and keeps its files; Delete files asks first and removes them from disk.
+
+- Cancelling a download is explained honestly: it discards the partial file, so a cancelled download
+  can only be restarted, not resumed.
+
+- The quick-add box in the top bar is gone: use the clipboard button, Add download, or drop a link on
+  the window. The "Progress %" column is now part of the Status column, and "Created" is called "Added".
+
 ### Fixed
+
+- Select all froze the window on long lists (about 10 s for 3,000 downloads) because each row was selected one at a time; it is now a single step (about 20 ms).
+
+- Esc clears the download selection.
+
+- Choosing an option in the Status, Type or Sort dropdown, or in the queue picker, closed the menu without applying the choice.
+
+- Column header titles had no padding inside their hover highlight; the text still lines up with the row cells but the highlight now has room around it.
+
+- The tick in a checked checkbox sat off-centre; it is now centred in the box.
 
 - A speed limit lower than the read size (for example a few KB/s) could stall a download
   forever instead of throttling it.

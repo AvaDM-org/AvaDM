@@ -1,0 +1,221 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctl="using:AvaDM.UI.Controls">
+
+  <!-- Button (docs/DESIGN.md section 8). Default = secondary. Variants by class:
+         primary   Accent fill, OnAccent text, 700
+         secondary Surface fill, 1px Line, Fg (the default)
+         danger    transparent, 1px Line, Bad text
+         text      no border or fill, Fg2, 600
+         icon      36 square icon button on Surface (toolbar); iconSm = 28 (rows, panel), radius 8
+         small     30 high text button
+         ghost     no fill and no border (close "x", icon inside a field)
+         dropdown  trigger of a menu (Fg3 label, 600 value, chevron); chip = status-bar chip
+       Hover/pressed are a Hover/Sel overlay (PART_Overlay) so every variant shares the states;
+       keyboard focus shows a 2px Accent ring with a 2px offset (PART_Focus). -->
+  <Styles.Resources>
+    <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius10}" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="MinHeight" Value="{StaticResource HeightButton}" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="FontWeight" Value="{StaticResource WeightBody}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel ClipToBounds="False">
+            <Border Name="PART_Focus" Margin="-4" CornerRadius="13" BorderThickness="2"
+                    BorderBrush="{DynamicResource Accent}" IsVisible="False" IsHitTestVisible="False" />
+            <Border Name="PART_Chrome" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}">
+              <Border Name="PART_Overlay" CornerRadius="{TemplateBinding CornerRadius}" Background="Transparent">
+                <ContentPresenter Name="PART_ContentPresenter"
+                                  Content="{TemplateBinding Content}"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Padding="{TemplateBinding Padding}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  RecognizesAccessKey="True" />
+              </Border>
+            </Border>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+
+      <Style Selector="^:pointerover /template/ Border#PART_Overlay">
+        <Setter Property="Background" Value="{DynamicResource Hover}" />
+      </Style>
+      <Style Selector="^:pressed /template/ Border#PART_Overlay">
+        <Setter Property="Background" Value="{DynamicResource Sel}" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#PART_Focus">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+      </Style>
+
+      <Style Selector="^.primary">
+        <Setter Property="Background" Value="{DynamicResource Accent}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontWeight" Value="{StaticResource WeightStrong}" />
+      </Style>
+
+      <Style Selector="^.danger">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+      </Style>
+
+      <Style Selector="^.text">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+      </Style>
+      <Style Selector="^.text.danger">
+        <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+      </Style>
+
+      <Style Selector="^.small">
+        <Setter Property="MinHeight" Value="{StaticResource HeightSmallButton}" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius9}" />
+      </Style>
+
+      <Style Selector="^.icon">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Width" Value="{StaticResource HeightButton}" />
+        <Setter Property="Height" Value="{StaticResource HeightButton}" />
+        <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
+      </Style>
+      <Style Selector="^.iconSm">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Width" Value="{StaticResource HeightIconButton}" />
+        <Setter Property="Height" Value="{StaticResource HeightIconButton}" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius8}" />
+        <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
+      </Style>
+      <Style Selector="^.ghost">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+      </Style>
+      <Style Selector="^.danger.iconSm, ^.danger.icon">
+        <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+      </Style>
+
+      <!-- Dropdown trigger: the open menu gets an Accent border and Sel fill. -->
+      <Style Selector="^.dropdown">
+        <Setter Property="Padding" Value="12,0,10,0" />
+      </Style>
+      <Style Selector="^.dropdown:flyout-open, ^.dropdown.open">
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="Background" Value="{DynamicResource Sel}" />
+      </Style>
+
+      <!-- Status-bar chip (22 high); .active = a limit is on (Accent border, Sel fill). -->
+      <Style Selector="^.chip">
+        <Setter Property="MinHeight" Value="{StaticResource HeightChip}" />
+        <Setter Property="Height" Value="{StaticResource HeightChip}" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="CornerRadius" Value="11" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeHelper}" />
+        <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
+      </Style>
+      <Style Selector="^.chip.active">
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="Background" Value="{DynamicResource Sel}" />
+        <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      </Style>
+    </ControlTheme>
+  </Styles.Resources>
+
+  <!-- Tab of the detail panel: label with a 2px Accent underline when selected. -->
+  <Style Selector="Button.tab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+  </Style>
+  <Style Selector="Button.tab.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+  </Style>
+
+  <!-- Day cell of the month calendar. -->
+  <Style Selector="Button.dayCell">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Width" Value="38" />
+    <Setter Property="Height" Value="{StaticResource HeightSegmentedItem}" />
+    <Setter Property="Margin" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius8}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+  </Style>
+  <Style Selector="Button.dayCell.other"><Setter Property="Foreground" Value="{DynamicResource Fg3}" /></Style>
+  <Style Selector="Button.dayCell.today"><Setter Property="BorderBrush" Value="{DynamicResource Accent}" /></Style>
+  <Style Selector="Button.dayCell.selected">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <!-- Column header cell: flat, left aligned; the active sort column's label turns Fg. -->
+  <Style Selector="Button.columnHeader">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="-8,0,0,0" />
+    <Setter Property="MinHeight" Value="{StaticResource HeightColumnHeader}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius8}" />
+  </Style>
+  <Style Selector="Button.columnHeader TextBlock.sorted">
+    <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+  </Style>
+
+  <!-- A menu-like row inside a custom flyout (status menu items, queue picker rows). -->
+  <Style Selector="Button.menuRow">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Height" Value="{StaticResource HeightMenuItem}" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius8}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="10,0" />
+  </Style>
+  <Style Selector="Button.menuRow.sel">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+  </Style>
+
+  <!-- Icons and text inside a button follow the button's own Foreground (hover/disabled/variants). -->
+  <Style Selector="Button ctl|Icon">
+    <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" />
+  </Style>
+  <Style Selector="Button.dropdown TextBlock.label">
+    <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
+  </Style>
+  <Style Selector="Button.dropdown TextBlock.value">
+    <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+  </Style>
+</Styles>
