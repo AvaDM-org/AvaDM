@@ -6,6 +6,7 @@ using AvaDM.UI.Theming;
 using AvaDM.UI.Services;
 using AvaDM.UI.ViewModels;
 using Avalonia.Threading;
+using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using AvaDM.UI.Views;
 

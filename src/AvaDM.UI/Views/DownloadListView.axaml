@@ -46,7 +46,7 @@
               <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0,10,0" ColumnSpacing="8">
                 <ctl:Icon Data="{StaticResource IconSearch}" Size="15" Classes="fg3" VerticalAlignment="Center" />
                 <TextBox x:Name="SearchBox" Grid.Column="1" Classes="bare" Text="{Binding SearchText, Mode=TwoWay}"
-                         Watermark="Search downloads" VerticalAlignment="Center"
+                         PlaceholderText="Search downloads" VerticalAlignment="Center"
                          AutomationProperties.Name="Search downloads" />
                 <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Center"><TextBlock Text="Ctrl K" /></Border>
               </Grid>

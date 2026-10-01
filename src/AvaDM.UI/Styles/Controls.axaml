@@ -8,6 +8,8 @@
 
     <!-- Stepper: 36 high, minus / value / plus, value min-width 44. -->
     <ControlTheme x:Key="{x:Type ctl:Stepper}" TargetType="ctl:Stepper">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
       <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
@@ -49,6 +51,8 @@
     <!-- List item (download rows, queue items, import rows): transparent, Hover, Sel when selected.
          Corner radius and size are set where the list is used. -->
     <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="Padding" Value="0" />
@@ -105,6 +109,8 @@
     <!-- Segmented control: Field frame, 3px padding, 32-high items; the selected item has a Surface
          fill and a 1px inset Accent ring. Use: <ListBox Theme="{StaticResource SegmentedListBox}"> -->
     <ControlTheme x:Key="SegmentedItem" TargetType="ListBoxItem">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
       <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
       <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
@@ -245,6 +251,7 @@
 
     <!-- Dialog shell: see Controls/DialogShell.cs. Width is set where the dialog is used (480 / 540 / 640). -->
     <ControlTheme x:Key="{x:Type ctl:DialogShell}" TargetType="ctl:DialogShell">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
       <Setter Property="Focusable" Value="True" />
       <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
@@ -275,6 +282,7 @@
     </ControlTheme>
 
     <ControlTheme x:Key="{x:Type MenuItem}" TargetType="MenuItem">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="Padding" Value="12,0" />

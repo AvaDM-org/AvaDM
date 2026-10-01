@@ -9,6 +9,8 @@
     <!-- Text field: 38 high, Field fill, 1px Line, radius 10; InnerLeft/InnerRight hold icons
          or a trailing icon button. Focus = Accent border plus the 2px ring. -->
     <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="Background" Value="{DynamicResource Field}" />
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
@@ -43,7 +45,7 @@
                                   VerticalAlignment="Center" />
                 <Panel Grid.Column="1" Margin="{TemplateBinding Padding}" VerticalAlignment="Center">
                   <TextBlock Name="PART_Watermark"
-                             Text="{TemplateBinding Watermark}"
+                             Text="{TemplateBinding PlaceholderText}"
                              Foreground="{DynamicResource Fg3}"
                              IsVisible="{TemplateBinding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}"
                              HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -102,6 +104,8 @@
 
     <!-- Checkbox: 16, radius 5, 1.5px LineStrong; checked = Accent with a check; mixed = a dash. -->
     <ControlTheme x:Key="{x:Type CheckBox}" TargetType="CheckBox">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
       <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
@@ -157,6 +161,8 @@
 
     <!-- Switch: 38 x 22, knob 16, Track off / Accent on. -->
     <ControlTheme x:Key="{x:Type ToggleSwitch}" TargetType="ToggleSwitch">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
       <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />

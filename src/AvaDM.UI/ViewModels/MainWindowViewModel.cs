@@ -10,7 +10,7 @@ namespace AvaDM.UI.ViewModels;
 /// <summary>
 /// Shell view model: owns which page is on screen and is the composition root for the two page
 /// view models (constructed here, not passed in, so each can be handed a navigate-back callback
-/// that closes over this instance's own command methods). Per design.md's Layout section this is
+/// that closes over this instance's own command methods). Per docs/DESIGN.md this is
 /// a single window with no persistent app-chrome nav bar - the Downloads page's own toolbar
 /// carries a "Settings" entry point, and the Settings page carries its own way back, both wired
 /// through the callbacks below. MainWindow.axaml just swaps <see cref="CurrentPageViewModel"/>

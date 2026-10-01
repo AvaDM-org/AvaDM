@@ -492,30 +492,29 @@ Decided by default; the owner can change these:
 
 Still open or unverified (for Claude Code to check in the code and record here):
 
-13. *Checked 2026-10-01.* There is no status bar and no speed-limit chip in the UI yet (`StatusChip` is the per-row status pill). The total limit is only set from Settings > Downloads (`SpeedLimitEditor`), and `SettingsViewModel` calls `SetGlobalSpeedLimit` on Save, so it is not applied live. The Remove / Delete files split is **not built**: the single and bulk remove confirmations (`RemoveConfirmationViewModel`, `BulkRemoveConfirmationViewModel`) still have one "delete files" checkbox passed to `RemoveDownloadAsync(id, deleteFile)`.
-14. *Resolved.* The default is Dark: `App.axaml` sets `RequestedThemeVariant="Dark"`, and the stored `ThemeVariant` preference (`"Dark"` or `"Light"`) overrides it at startup. Only the two variants exist today; there are no theme files, Frost or Glass setting yet.
-15. What the "Pick date and time…" popover and the Cancel-schedule flow look like (not drawn).
+13. *Resolved in redesign v2.* The status bar, the speed-limit chip (applied live), and the Remove / Delete files split are built; the core call is still `RemoveDownloadAsync(id, deleteFile)`.
+14. *Resolved.* The default is Dark glass: `ThemeManager` applies the stored `ThemeId` at startup (a legacy `ThemeVariant` of `"Light"` maps to Frost). Frost, the Glass setting and imported themes exist.
+15. *Decided in v2.* "Pick date and time…" is a second page of the queue picker flyout (month calendar plus hour / minute steppers). "Cancel schedule" in the row menu moves the download to the Main queue.
 16. Not designed yet: Type menu contents, filter empty states, empty list and first run, the Progress and Connections tabs, the confirmation dialogs as boards, the when-finished countdown.
 17. Fairness between downloads under a total limit is not implemented; decide if it is wanted.
 
 ## 13. Build gaps and conflicts with the code or Avalonia
 
-Things in the design with no backing in the code yet:
+Status of the design items that once had no backing in the code (redesign v2, see `redesign-v2/PROGRESS.md`):
 
 | Design item | Status |
 |---|---|
-| Status and Type filters with counts | New filter state and counts in the list view model; Type needs categories (only the extension exists) |
-| Sort menu | Bind to the existing column sort; status order needs a custom comparer |
-| Probe line in Add download ("name · size · Supports resume"), free-space hint | No public probe API and no free-space helper |
-| Import preview host, size, "Link expired (404)" per link | Needs a per-link probe |
-| Queue and Scheduler UI, when-finished countdown and OS action | Core exists (queues, `QueueFinished` event); UI and host actions are not built |
-| Detail panel | Not built; stats exist in the core |
-| Status bar and total speed limit chip | Not built. The total limit is only editable in Settings and applies on Save, not live |
-| Separate Remove / Delete files actions | Not built. Remove confirmations still carry one "delete files" checkbox |
-| Theme cards, Glass effect, Import theme | New |
-| Drag-and-drop | Nothing exists |
-| Ctrl K, Esc, Enter / Ctrl+Enter, paste anywhere | All new |
-| Gauge icon on limited rows, "N interrupted · Resume all" chip | New, not drawn |
+| Status and Type filters with counts, Sort menu | Built in `DownloadListViewModel`; Type is derived from the extension (`DownloadStatusMap.CategoryOf`); status sort uses a custom rank |
+| Probe line in Add download, free-space hint, per-link probe in Import | Built: `LinkProbe` (HEAD, then a one-byte ranged GET) and `DiskSpace` in the UI project; no core change |
+| Queue picker, Run once presets, Scheduler window | Built (`SchedulerWindow`); the status bar also has a **Scheduler** chip (not in the mockups) so the window is reachable without opening Add download |
+| When-finished countdown and OS action | Built host-side: 30 s countdown with Cancel, then quit / sleep / shut down (`PowerActions`); not tested against a real suspend or power-off |
+| Detail panel | Built (General, Progress, Connections; Selection for several) |
+| Status bar and total speed limit chip | Built; the limit applies live and is shared with Settings > Downloads |
+| Separate Remove / Delete files actions | Built (`RemoveConfirmationViewModel`) |
+| Theme cards, Glass effect, Import theme | Built (`ThemeManager`, Settings > Appearance); dropping a `.json` anywhere also imports |
+| Drag-and-drop | Built on the window; untested against a real browser drag in the development environment |
+| Ctrl K, Esc, Enter / Ctrl+Enter, paste anywhere | Ctrl K, Esc, Enter / Ctrl+Enter and Ctrl+V anywhere on the Downloads page (outside a text field) are built |
+| Gauge icon on limited rows, "N interrupted · Resume all" chip | Built |
 
 Conflicts:
 

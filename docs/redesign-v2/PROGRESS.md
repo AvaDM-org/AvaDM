@@ -19,7 +19,7 @@ A fresh session continues from this file + DESIGN.md alone.
 - [x] 5. Scheduler window
 - [x] 6. Settings
 - [x] 7. Drag and drop, Glass switch, theme cards, Import theme
-- [ ] 8. Final pass
+- [x] 8. Final pass
 
 ## How to run / screenshot (no Avalonia MCP screenshot tool is connected in this environment)
 Debug builds only: `dotnet build src/AvaDM.UI && src/AvaDM.UI/bin/Debug/net10.0/AvaDM.UI <flags>` with
@@ -65,4 +65,19 @@ single-instance lock. Tests: `dotnet run --project test/AvaDM.UI.Tests` (MTP run
 - Step 7: drag and drop is handled on the window (`DragDrop` enter / over / leave / drop). `Inspect` accepts `DataFormat.Text`, any text-like platform format (`text/uri-list`, `text/x-moz-url`, `text/plain`, Windows URL) and files, because X11 and Wayland differ; the link count is only shown when the text is readable during the drag. Leave is debounced (150 ms) so the overlay never flickers, and the overlay is not hit-testable. Drop reads links from text and from .txt / .list / .metalink / .xml / .url files (<= 2 MB) with `LinkExtractor`; one link opens Add download, several open Import downloads; a .json file imports a theme. Untested on a real browser drag in this environment (no pointer automation); logic is covered by unit tests only for the link extraction.
 - Step 7: Glass switch and the automatic solid fallback were built in steps 2 and 6 (`ThemeManager.SetGlass`, `MainWindow.UpdateGlass`); theme cards and Import theme are on Settings > Appearance.
 
+- Step 8: audit done: every icon-only button has `AutomationProperties.Name` (scripted check); the keyboard focus ring is a 2px Accent ring with a 2px offset on Button, TextBox, CheckBox, ToggleSwitch, Stepper, list items and segmented items (Avalonia's own focus adorner is switched off; the controls must not clip to their bounds or the ring is cut off); Ctrl+V on the Downloads page adds the clipboard's links; the old `github-logo.png`, `SpeedLimitEditor`, `StatusChip`, the svg icons, the old Dark/Light/Metrics files and the old confirmation / list views are gone. `docs/ui-implementation-plan.md` is marked superseded. CLAUDE.md, DESIGN.md and CHANGELOG.md are updated. Final screenshots are in `docs/redesign-v2/shots/` (stand-in wallpaper behind the glass).
+
+## Summary
+
+The whole UI was rebuilt on branch `redesign/v2` in eight steps (tokens and theme loader; main window; detail panel and confirmations; Add download and Import downloads; Scheduler; Settings; drag and drop; final pass) without touching `AvaDM.Core`. Tests: `dotnet run --project test/AvaDM.UI.Tests` (67 pass); the solution builds in Debug and Release (the gallery / harness is excluded from Release).
+
 ## Open issues
+- **Not verified on a real desktop session.** All screenshots come from the in-app offscreen renderer in this environment, not from a window on a real compositor. Not exercised by hand: dragging / resizing the borderless window and the resize grips on X11 and Wayland, the real OS blur behind Glass (the solid fallback path is covered by the `--no-glass` captures), a real browser drag onto the window, the sleep / shut down commands, autostart and the applications-menu shortcut buttons, and the update install itself (the card's states were rendered with fake data). `AVADM_SYSTEM_DECORATIONS=1` is the escape hatch if a compositor mishandles the borderless window.
+- Menus, popovers and toasts are translucent without backdrop blur (an opaque layer sits underneath so nothing shows through). The mockups' blur cannot be reproduced in Avalonia.
+- The window shadow (`ShadowWindow`) is defined but not drawn: it needs a fully transparent window and most Linux compositors ignore it.
+- Type filter categories come from a fixed extension list; unknown extensions land in "Other".
+- Fairness between downloads under a total limit and a per-queue speed limit are deliberately not implemented (per the brief).
+- View models that use `DispatcherTimer` (`DownloadListViewModel`, `SettingsViewModel`, `SchedulerViewModel`, `AddDownloadViewModel`) have no unit tests; the Avalonia headless platform is not set up in the test project. Their pure helpers (status mapping, formatting, link probe / extraction, theme and contrast) are tested.
+- Scheduler start / stop times are HH:mm text fields, not a time picker.
+- "Pick date and time…" does not let you pick a date in the past, but a time earlier today with today's date is rejected only on submit ("That time has already passed").
+- The tray menu is unchanged and still uses the old wording ("Pause" / "Resume" submenu per running download).

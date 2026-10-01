@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AvaDM.UI.ViewModels;
 
-/// <summary>One transient toast/snackbar notification (design.md has no log panel, so this is
+/// <summary>One transient toast/snackbar notification (there is no log panel, so this is
 /// how non-terminal DownloadHandle.LogMessage text reaches the user - the terminal Failed-state
 /// case instead persists onto the row via DownloadRowViewModel.LastError). Auto-dismisses after a
 /// fixed delay unless <paramref name="autoDismiss"/> is false (used for the update-available

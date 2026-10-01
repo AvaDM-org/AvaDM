@@ -57,13 +57,13 @@ public partial class App : Application
             if (AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []) && desktop.Args!.Contains("--gallery"))
             {
                 ThemeManager = new ThemeManager(this, null);
-                AvaDM.UI.Debug.DebugHarness.ApplyLook(ThemeManager, desktop.Args);
+                AvaDM.UI.Debug.DebugHarness.ApplyLook(ThemeManager, desktop.Args!);
                 var gallery = new AvaDM.UI.Debug.GalleryWindow(ThemeManager);
-                AvaDM.UI.Debug.DebugHarness.ApplySize(gallery, desktop.Args);
+                AvaDM.UI.Debug.DebugHarness.ApplySize(gallery, desktop.Args!);
                 desktop.MainWindow = gallery;
-                if (double.TryParse(AvaDM.UI.Debug.DebugHarness.Arg(desktop.Args, "--scroll"), out var scrollY))
+                if (double.TryParse(AvaDM.UI.Debug.DebugHarness.Arg(desktop.Args!, "--scroll"), out var scrollY))
                     gallery.Opened += (_, _) => Avalonia.Threading.DispatcherTimer.RunOnce(() => gallery.ScrollTo(scrollY), TimeSpan.FromMilliseconds(500));
-                AvaDM.UI.Debug.DebugHarness.ScheduleShot(gallery, desktop.Args, desktop, null);
+                AvaDM.UI.Debug.DebugHarness.ScheduleShot(gallery, desktop.Args!, desktop, null);
                 base.OnFrameworkInitializationCompleted();
                 return;
             }
@@ -93,8 +93,12 @@ public partial class App : Application
             settings.AutoResumeDownloadsOnStartup = autoResumeDownloadsOnStartup;
 
 #if DEBUG
-            if (desktop.Args?.Contains("--demo") == true)
+            if (desktop.Args?.Contains("--demo") == true && desktop.Args?.Contains("--empty") != true)
+            {
+                if (int.TryParse(AvaDM.UI.Debug.DebugHarness.Arg(desktop.Args!, "--many"), out var many))
+                    AvaDM.UI.Debug.DemoData.Many = many;
                 AvaDM.UI.Debug.DemoData.SeedAsync(settings).GetAwaiter().GetResult();
+            }
 #endif
             _httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             var downloadManager = new DownloadManager(_httpClient, settings);
@@ -112,7 +116,7 @@ public partial class App : Application
                 var args = desktop.Args!;
                 AvaDM.UI.Debug.DebugHarness.ApplyLook(ThemeManager, args);
                 AvaDM.UI.Debug.DebugHarness.ApplySize(window, args);
-                if (args.Contains("--demo"))
+                if (args.Contains("--demo") && !args.Contains("--empty"))
                     _ = AvaDM.UI.Debug.DemoData.StartLiveDownloadsAsync(downloadManager, settings);
                 window.Opened += (_, _) => AvaDM.UI.Debug.DebugHarness.AfterOpened(window, mainWindowViewModel, args);
                 AvaDM.UI.Debug.DebugHarness.ScheduleShot(window, args, desktop);

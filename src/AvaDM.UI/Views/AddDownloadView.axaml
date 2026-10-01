@@ -36,7 +36,7 @@
         <!-- Link, with the probe result under it -->
         <StackPanel Spacing="{StaticResource Space6}">
           <TextBlock Classes="label" Text="Link" />
-          <TextBox x:Name="LinkBox" Text="{Binding Url, Mode=TwoWay}" Watermark="https://example.com/file.zip"
+          <TextBox x:Name="LinkBox" Text="{Binding Url, Mode=TwoWay}" PlaceholderText="https://example.com/file.zip"
                    AutomationProperties.Name="Link">
             <TextBox.InnerRightContent>
               <Button Classes="iconSm ghost" Margin="0,0,5,0" Click="OnPasteLinkClick"

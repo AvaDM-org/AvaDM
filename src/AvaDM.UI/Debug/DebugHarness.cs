@@ -161,6 +161,13 @@ public static class DebugHarness
         DispatcherTimer.RunOnce(() =>
         {
             if (Arg(args, "--show") is { } show) ShowFlyoutInline(window, show);
+            if (Arg(args, "--focus") is { } focus)
+            {
+                // Keyboard focus ring check: focus the named control the way Tab would.
+                var target = window.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == focus)
+                    ?? window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains(focus) && b.IsEffectivelyVisible);
+                target?.Focus(Avalonia.Input.NavigationMethod.Tab);
+            }
         }, TimeSpan.FromMilliseconds(1100));
     }
 
@@ -241,7 +248,9 @@ public static class DebugHarness
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        bitmap.Save(path);
+#pragma warning disable CS0618 // the replacement overload takes an abstract options type with no public implementation in this version
+        bitmap.Save(path, (int?)null);
+#pragma warning restore CS0618
     }
 }
 #endif

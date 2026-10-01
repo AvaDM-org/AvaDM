@@ -9,6 +9,8 @@
   <!-- Debug-only (the gallery flag): every control and state of docs/DESIGN.md section 8 on one page, plus the
        Fg2/Fg3 contrast report for the current theme. Not shipped in Release builds. -->
   <Window.Styles>
+    <Style Selector="Button.forceFocus /template/ Border#PART_Focus"><Setter Property="IsVisible" Value="True" /></Style>
+    <Style Selector="TextBox.forceFocus /template/ Border#PART_Focus"><Setter Property="IsVisible" Value="True" /></Style>
     <Style Selector="TextBlock.h">
       <Setter Property="Margin" Value="0,24,0,8" />
     </Style>
@@ -29,6 +31,8 @@
 
       <TextBlock Classes="sectionHeading h" Text="BUTTONS" />
       <WrapPanel Classes="row" ItemSpacing="12" LineSpacing="12">
+        <Button Classes="primary forceFocus" Content="Focus ring" Margin="8" />
+        <Button Classes="forceFocus" Content="Focus ring" Margin="8" />
         <Button Classes="primary" Content="Primary" />
         <Button Classes="primary" Content="Primary disabled" IsEnabled="False" />
         <Button Content="Secondary" />
@@ -68,7 +72,7 @@
 
       <TextBlock Classes="sectionHeading h" Text="TEXT FIELDS" />
       <WrapPanel Classes="row" ItemSpacing="12" LineSpacing="12">
-        <TextBox Width="260" Watermark="Paste a link" />
+        <TextBox Width="260" PlaceholderText="Paste a link" />
         <TextBox Width="260" Text="https://example.com/file.iso" />
         <TextBox Width="260" Text="Disabled" IsEnabled="False" />
         <TextBox Width="260" Text="Invalid" Classes="invalid" />
@@ -81,7 +85,7 @@
                 Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
           <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0,10,0" ColumnSpacing="8">
             <ctl:Icon Data="{StaticResource IconSearch}" Size="15" Foreground="{DynamicResource Fg3}" VerticalAlignment="Center" />
-            <TextBox Grid.Column="1" Classes="bare" Watermark="Search downloads" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Classes="bare" PlaceholderText="Search downloads" VerticalAlignment="Center" />
             <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Center"><TextBlock Text="Ctrl K" /></Border>
           </Grid>
         </Border>

@@ -59,13 +59,47 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - Downloads now remember when they last started and finished, how long they actually spent
   transferring (pauses, queue waits and gaps between sessions excluded, summed across resumes) and
   how many connections the final run used. The database moves to schema version 3 (a
-  `.bak-v2` backup is written first). Downloads finished by older builds have no such data. Nothing in the UI shows it yet.
+  `.bak-v2` backup is written first). Downloads finished by older builds have no such data. The detail panel shows it for finished downloads.
+
+- A new look for the whole app (UI redesign v2, #38). Two built-in themes, Dark glass and Frost, defined
+  as small JSON files you can also write yourself and import from Settings > Appearance (or by dropping
+  the file on the window); an optional glass effect that falls back to a solid look when your system
+  can't blur; the Figtree font; and one icon set. The main window has a top bar with search and
+  Status / Type / Sort menus with counts, 52 px rows with a status cell for every state, a bulk-action
+  toolbar, a detail panel (General, Progress, Connections; finished downloads show how long they took
+  and their average speed), and a status bar with the total speed, a **Speed limit** chip that applies
+  at once, an "N interrupted · Resume all" chip, and the counts.
+
+- Add download shows what the link is ("name · size · Supports resume", or why it can't be used), how
+  much space is free, and lets you start now, add to a named queue, or pick a Run once time (in an hour,
+  tonight, tomorrow morning, or any date and time). Import downloads checks every link and marks dead
+  ones ("Link expired (404)").
+
+- A Scheduler window to create queues, set repeat days, a start and stop time, a cap and what happens
+  when a queue finishes; one-time queues are listed in their own group. When a queue finishes, AvaDM
+  can quit, sleep or shut down the computer after a 30 second countdown you can cancel.
+
+- Drag a link, text with links, or a .txt / .metalink file onto the window to add it; nothing starts
+  until you confirm.
 
 ### Changed
 
 - Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a
   default applied to each new download) is now a cap on all downloads together, and is no longer
   copied into each download's own limit.
+
+- Settings moved to five pages (General, Downloads, Appearance, Storage, About & updates) and **apply
+  immediately**: there is no Save button any more, and an invalid value is shown next to its field.
+  Update settings now live on About & updates, with one card for every update step.
+
+- **Remove** and **Delete files** are now separate actions: Remove only takes a download out of the
+  list and keeps its files; Delete files asks first and removes them from disk.
+
+- Cancelling a download is explained honestly: it discards the partial file, so a cancelled download
+  can only be restarted, not resumed.
+
+- The quick-add box in the top bar is gone: use the clipboard button, Add download, or drop a link on
+  the window. The "Progress %" column is now part of the Status column, and "Created" is called "Added".
 
 ### Fixed
 

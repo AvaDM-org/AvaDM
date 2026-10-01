@@ -15,6 +15,9 @@ public static class DemoData
     /// <summary>Port of the local throttled server once started (0 before).</summary>
     public static int Port { get; private set; }
 
+    /// <summary>With <c>--many N</c>: seeds N extra completed rows for the "very long list" check.</summary>
+    public static int Many { get; set; }
+
     private const long FileSize = 400L * 1024 * 1024;
 
     public static async Task SeedAsync(DownloadSettings settings)
@@ -56,6 +59,8 @@ public static class DemoData
         await Add("https://example.com/debian.iso", "/data/vm/debian-13.1.0-amd64-netinst.iso", DownloadState.Cancelled, 754 * Mb, 0, 90);
         for (var i = 1; i <= 4; i++)
             await Add($"https://example.com/req{i}.rar", $"/data/New Volume/Games/requiem/Resident.Evil.Requiem.FitGirl-DLFOX.part0{i}.rar", DownloadState.Completed, 3000 * Mb, 3000 * Mb, 120);
+        for (var i = 0; i < Many; i++)
+            await Add($"https://example.com/bulk-{i}.bin", P("Downloads/bulk", $"bulk-archive-{i:D5}-part.rar"), DownloadState.Completed, (50 + i % 900) * Mb, (50 + i % 900) * Mb, 200 + i);
         await Add("https://example.com/a-very-long-name.tar.xz",
             P("Downloads", "the-quick-brown-fox-jumps-over-the-lazy-dog-and-keeps-running-until-the-very-end-of-the-extremely-long-file-name-v2.4.17-final.tar.xz"),
             DownloadState.Completed, 146 * Mb, 146 * Mb, 130);
