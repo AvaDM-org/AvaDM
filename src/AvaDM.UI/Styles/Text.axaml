@@ -1,0 +1,81 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Typography roles (docs/DESIGN.md section 3). Default text is 13 / 500 Fg in Figtree with
+       tabular figures, so sizes, speeds and dates never make columns jitter. Uppercase headings
+       are written in uppercase in the text itself (Avalonia has no text-transform). -->
+  <Style Selector="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightBody}" />
+    <Setter Property="FontFeatures" Value="{StaticResource TabularFigures}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+  </Style>
+  <Style Selector="AccessText">
+    <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+  </Style>
+
+  <Style Selector="TextBlock.pageTitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizePageTitle}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightStrong}" />
+  </Style>
+  <Style Selector="TextBlock.dialogTitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeDialogTitle}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightStrong}" />
+  </Style>
+  <Style Selector="TextBlock.panelTitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizePanelTitle}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightStrong}" />
+  </Style>
+  <Style Selector="TextBlock.rowName">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeRowName}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+  </Style>
+  <Style Selector="TextBlock.secondary">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSecondary}" />
+  </Style>
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+  </Style>
+  <Style Selector="TextBlock.helper">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeHelper}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeHelper}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
+  </Style>
+  <!-- Column headers and section headings: uppercase text, 11-12 / 600-700, letter-spacing 0.06em. -->
+  <Style Selector="TextBlock.columnHeader">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeHeader}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+    <Setter Property="LetterSpacing" Value="{StaticResource LetterSpacingHeader}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
+  </Style>
+  <Style Selector="TextBlock.sectionHeading">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeHelper}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightStrong}" />
+    <Setter Property="LetterSpacing" Value="{StaticResource LetterSpacingHeader}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
+  </Style>
+  <Style Selector="TextBlock.fg2"><Setter Property="Foreground" Value="{DynamicResource Fg2}" /></Style>
+  <Style Selector="TextBlock.fg3"><Setter Property="Foreground" Value="{DynamicResource Fg3}" /></Style>
+  <Style Selector="TextBlock.accent"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Style>
+  <Style Selector="TextBlock.ok"><Setter Property="Foreground" Value="{DynamicResource Ok}" /></Style>
+  <Style Selector="TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource Warn}" /></Style>
+  <Style Selector="TextBlock.bad"><Setter Property="Foreground" Value="{DynamicResource Bad}" /></Style>
+  <Style Selector="TextBlock.strong"><Setter Property="FontWeight" Value="{StaticResource WeightLabel}" /></Style>
+
+  <!-- Key hint such as "Ctrl K" in the search field. -->
+  <Style Selector="Border.kbd">
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius5}" />
+    <Setter Property="Padding" Value="6,1" />
+  </Style>
+  <Style Selector="Border.kbd > TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeHeader}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
+  </Style>
+</Styles>

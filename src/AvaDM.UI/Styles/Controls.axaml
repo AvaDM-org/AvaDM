@@ -1,0 +1,333 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctl="using:AvaDM.UI.Controls">
+
+  <!-- Stepper, segmented control, list items, menus, popovers and tooltips
+       (docs/DESIGN.md section 8). -->
+  <Styles.Resources>
+
+    <!-- Stepper: 36 high, minus / value / plus, value min-width 44. -->
+    <ControlTheme x:Key="{x:Type ctl:Stepper}" TargetType="ctl:Stepper">
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+      <Setter Property="FontFeatures" Value="{StaticResource TabularFigures}" />
+      <Setter Property="Height" Value="{StaticResource HeightButton}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Name="PART_Focus" Margin="-4" CornerRadius="13" BorderThickness="2"
+                    BorderBrush="{DynamicResource Accent}" IsVisible="False" IsHitTestVisible="False" />
+            <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius10}">
+              <StackPanel Orientation="Horizontal">
+                <Button Name="PART_Minus" Classes="ghost" Width="34" MinHeight="0" Padding="0"
+                        AutomationProperties.Name="Decrease">
+                  <ctl:Icon Data="{StaticResource IconMinus}" />
+                </Button>
+                <TextBlock Text="{TemplateBinding DisplayText}" MinWidth="44" TextAlignment="Center"
+                           VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" />
+                <Button Name="PART_Plus" Classes="ghost" Width="34" MinHeight="0" Padding="0"
+                        AutomationProperties.Name="Increase">
+                  <ctl:Icon Data="{StaticResource IconPlus}" />
+                </Button>
+              </StackPanel>
+            </Border>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:focus-visible /template/ Border#PART_Focus">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+      </Style>
+    </ControlTheme>
+
+    <!-- List item (download rows, queue items, import rows): transparent, Hover, Sel when selected.
+         Corner radius and size are set where the list is used. -->
+    <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius10}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Name="PART_Focus" CornerRadius="{TemplateBinding CornerRadius}" BorderThickness="2"
+                    BorderBrush="{DynamicResource Accent}" IsVisible="False" IsHitTestVisible="False" />
+            <ContentPresenter Name="PART_ContentPresenter"
+                              Background="{TemplateBinding Background}"
+                              CornerRadius="{TemplateBinding CornerRadius}"
+                              Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              Padding="{TemplateBinding Padding}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource Hover}" />
+      </Style>
+      <Style Selector="^:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource Sel}" />
+      </Style>
+      <Style Selector="^:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource Sel}" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#PART_Focus">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ListBox}" TargetType="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+            <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+              <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"
+                              Margin="{TemplateBinding Padding}" />
+            </ScrollViewer>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
+    <!-- Segmented control: Field frame, 3px padding, 32-high items; the selected item has a Surface
+         fill and a 1px inset Accent ring. Use: <ListBox Theme="{StaticResource SegmentedListBox}"> -->
+    <ControlTheme x:Key="SegmentedItem" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+      <Setter Property="Height" Value="{StaticResource HeightSegmentedItem}" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Name="PART_Focus" Margin="-2" CornerRadius="10" BorderThickness="2"
+                    BorderBrush="{DynamicResource Accent}" IsVisible="False" IsHitTestVisible="False" />
+            <Border Name="item" CornerRadius="{StaticResource Radius8}" BorderThickness="1" BorderBrush="Transparent"
+                    Background="Transparent" Padding="{TemplateBinding Padding}">
+              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#item">
+        <Setter Property="Background" Value="{DynamicResource Hover}" />
+      </Style>
+      <Style Selector="^:selected">
+        <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      </Style>
+      <Style Selector="^:selected /template/ Border#item">
+        <Setter Property="Background" Value="{DynamicResource Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#PART_Focus">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="SegmentedListBox" TargetType="ListBox">
+      <Setter Property="Background" Value="{DynamicResource Field}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius12}" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="SelectionMode" Value="Single" />
+      <Setter Property="ItemContainerTheme" Value="{StaticResource SegmentedItem}" />
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="2" />
+        </ItemsPanelTemplate>
+      </Setter>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                  Padding="{TemplateBinding Padding}">
+            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
+    <!-- Menu surface: Menu fill, 1px Line, radius 14, 6px padding, shadow. -->
+    <ControlTheme x:Key="{x:Type ContextMenu}" TargetType="ContextMenu">
+      <Setter Property="Background" Value="{DynamicResource Menu}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius14}" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="MinWidth" Value="180" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                  Padding="{TemplateBinding Padding}" BoxShadow="{DynamicResource ShadowMenu}">
+            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type MenuFlyoutPresenter}" TargetType="MenuFlyoutPresenter">
+      <Setter Property="Background" Value="{DynamicResource Menu}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius14}" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="MinWidth" Value="180" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                  Padding="{TemplateBinding Padding}" BoxShadow="{DynamicResource ShadowMenu}">
+            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
+    <!-- Popover / custom flyout content (status menu, speed limit, queue picker): same Menu surface,
+         no padding - the content lays itself out. -->
+    <ControlTheme x:Key="{x:Type FlyoutPresenter}" TargetType="FlyoutPresenter">
+      <Setter Property="Background" Value="{DynamicResource Menu}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius14}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                  Padding="{TemplateBinding Padding}" BoxShadow="{DynamicResource ShadowMenu}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type MenuItem}" TargetType="MenuItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Height" Value="{StaticResource HeightMenuItem}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="PART_LayoutRoot" Background="{TemplateBinding Background}"
+                  CornerRadius="{StaticResource Radius8}" Padding="{TemplateBinding Padding}">
+            <Panel>
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                <ContentPresenter Name="PART_IconPresenter" Content="{TemplateBinding Icon}"
+                                  Width="16" Height="16" VerticalAlignment="Center" IsVisible="False" />
+                <ContentPresenter Name="PART_HeaderPresenter" Grid.Column="1"
+                                  Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                  RecognizesAccessKey="True" VerticalAlignment="Center" />
+                <TextBlock Name="PART_InputGestureText" Grid.Column="2" Text="{TemplateBinding InputGesture}"
+                           Foreground="{DynamicResource Fg3}" FontSize="{StaticResource FontSizeHelper}"
+                           VerticalAlignment="Center" />
+                <ctl:Icon Name="chevron" Grid.Column="3" Data="{StaticResource IconChevronRight}" Size="14"
+                          Foreground="{DynamicResource Fg3}" IsVisible="False" />
+              </Grid>
+              <Popup Name="PART_Popup" Placement="RightEdgeAlignedTop" HorizontalOffset="6"
+                     IsLightDismissEnabled="False" IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}"
+                     OverlayInputPassThroughElement="{Binding $parent[Menu]}">
+                <Border Background="{DynamicResource Menu}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                        CornerRadius="{StaticResource Radius14}" Padding="6" MinWidth="180"
+                        BoxShadow="{DynamicResource ShadowMenu}">
+                  <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                </Border>
+              </Popup>
+            </Panel>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource Hover}" />
+      </Style>
+      <Style Selector="^:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource Hover}" />
+      </Style>
+      <Style Selector="^:open /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource Hover}" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+      </Style>
+      <Style Selector="^:icon /template/ ContentPresenter#PART_IconPresenter">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:submenu /template/ ctl|Icon#chevron">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^.danger">
+        <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type Separator}" TargetType="Separator">
+      <Setter Property="Height" Value="9" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Rectangle Height="1" Fill="{DynamicResource Hair}" VerticalAlignment="Center" Margin="6,0" />
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ToolTip}" TargetType="ToolTip">
+      <Setter Property="Background" Value="{DynamicResource Menu}" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeHelper}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius8}"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              TextElement.Foreground="{TemplateBinding Foreground}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+  </Styles.Resources>
+
+  <!-- A menu-like row inside a custom flyout (status menu items, queue picker rows). -->
+  <Style Selector="Button.menuRow">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Height" Value="{StaticResource HeightMenuItem}" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius8}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="10,0" />
+  </Style>
+</Styles>

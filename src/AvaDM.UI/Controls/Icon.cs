@@ -1,0 +1,48 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Media;
+
+namespace AvaDM.UI.Controls;
+
+/// <summary>
+/// Draws one of the stroke icons from Controls/Icons.axaml: a geometry on a 24-unit grid drawn as a
+/// 1.8-unit stroke with round caps and joins, scaled to <see cref="Size"/> (stroke scales with it, as
+/// in the mockups). Colour comes from the inherited Foreground, so it follows a Button's states.
+/// </summary>
+public class Icon : Control
+{
+    private const double Grid = 24;
+    private const double StrokeWidth = 1.8;
+
+    public static readonly StyledProperty<Geometry?> DataProperty =
+        AvaloniaProperty.Register<Icon, Geometry?>(nameof(Data));
+
+    public static readonly StyledProperty<double> SizeProperty =
+        AvaloniaProperty.Register<Icon, double>(nameof(Size), 16);
+
+    public static readonly StyledProperty<IBrush?> ForegroundProperty =
+        TextElement.ForegroundProperty.AddOwner<Icon>();
+
+    static Icon()
+    {
+        AffectsMeasure<Icon>(SizeProperty);
+        AffectsRender<Icon>(DataProperty, SizeProperty, ForegroundProperty);
+        IsHitTestVisibleProperty.OverrideDefaultValue<Icon>(false);
+    }
+
+    public Geometry? Data { get => GetValue(DataProperty); set => SetValue(DataProperty, value); }
+    public double Size { get => GetValue(SizeProperty); set => SetValue(SizeProperty, value); }
+    public IBrush? Foreground { get => GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+
+    protected override Size MeasureOverride(Size availableSize) => new(Size, Size);
+
+    public override void Render(DrawingContext context)
+    {
+        if (Data is null || Foreground is null) return;
+        var scale = Size / Grid;
+        var pen = new Pen(Foreground, StrokeWidth, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        using (context.PushTransform(Matrix.CreateScale(scale, scale)))
+            context.DrawGeometry(null, pen, Data);
+    }
+}

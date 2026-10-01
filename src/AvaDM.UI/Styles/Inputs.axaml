@@ -1,0 +1,248 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctl="using:AvaDM.UI.Controls">
+
+  <!-- TextBox, CheckBox, ToggleSwitch, ProgressBar (docs/DESIGN.md section 8). All colours are
+       DynamicResource tokens; sizes come from Themes/Metrics.axaml. -->
+  <Styles.Resources>
+
+    <!-- Text field: 38 high, Field fill, 1px Line, radius 10; InnerLeft/InnerRight hold icons
+         or a trailing icon button. Focus = Accent border plus the 2px ring. -->
+    <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox">
+      <Setter Property="Background" Value="{DynamicResource Field}" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius10}" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="MinHeight" Value="{StaticResource HeightField}" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="FontWeight" Value="{StaticResource WeightBody}" />
+      <Setter Property="FontFeatures" Value="{StaticResource TabularFigures}" />
+      <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource Sel}" />
+      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Fg}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Hidden" />
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
+      <Setter Property="Cursor" Value="IBeam" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Name="PART_Focus" Margin="-4" CornerRadius="13" BorderThickness="2"
+                    BorderBrush="{DynamicResource Accent}" IsVisible="False" IsHitTestVisible="False" />
+            <Border Name="PART_BorderElement"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    MinHeight="{TemplateBinding MinHeight}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <ContentPresenter Grid.Column="0" Content="{TemplateBinding InnerLeftContent}"
+                                  VerticalAlignment="Center" />
+                <Panel Grid.Column="1" Margin="{TemplateBinding Padding}" VerticalAlignment="Center">
+                  <TextBlock Name="PART_Watermark"
+                             Text="{TemplateBinding Watermark}"
+                             Foreground="{DynamicResource Fg3}"
+                             IsVisible="{TemplateBinding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}"
+                             HorizontalAlignment="Left" VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
+                  <ScrollViewer Name="PART_ScrollViewer"
+                                HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                                VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}">
+                    <TextPresenter Name="PART_TextPresenter"
+                                   Text="{TemplateBinding Text, Mode=TwoWay}"
+                                   CaretIndex="{TemplateBinding CaretIndex}"
+                                   SelectionStart="{TemplateBinding SelectionStart}"
+                                   SelectionEnd="{TemplateBinding SelectionEnd}"
+                                   TextAlignment="{TemplateBinding TextAlignment}"
+                                   TextWrapping="{TemplateBinding TextWrapping}"
+                                   PasswordChar="{TemplateBinding PasswordChar}"
+                                   RevealPassword="{TemplateBinding RevealPassword}"
+                                   SelectionBrush="{TemplateBinding SelectionBrush}"
+                                   SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                                   CaretBrush="{TemplateBinding CaretBrush}"
+                                   VerticalAlignment="Center" />
+                  </ScrollViewer>
+                </Panel>
+                <ContentPresenter Grid.Column="2" Content="{TemplateBinding InnerRightContent}"
+                                  VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:focus /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#PART_Focus">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.5" />
+      </Style>
+      <Style Selector="^.invalid /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource Bad}" />
+      </Style>
+      <!-- A text field that sits inside another control (search box, stepper value): no chrome. -->
+      <Style Selector="^.bare">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+      </Style>
+      <Style Selector="^.bare /template/ Border#PART_Focus">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="^.bare:focus /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="Transparent" />
+      </Style>
+    </ControlTheme>
+
+    <!-- Checkbox: 16, radius 5, 1.5px LineStrong; checked = Accent with a check; mixed = a dash. -->
+    <ControlTheme x:Key="{x:Type CheckBox}" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}">
+            <Grid ColumnDefinitions="Auto,*">
+              <Panel Width="{StaticResource SizeCheckBox}" Height="{StaticResource SizeCheckBox}" VerticalAlignment="Center">
+                <Border Name="PART_Focus" Margin="-4" CornerRadius="8" BorderThickness="2"
+                        BorderBrush="{DynamicResource Accent}" IsVisible="False" IsHitTestVisible="False" />
+                <Border Name="box" BorderThickness="1.5" BorderBrush="{DynamicResource LineStrong}"
+                        Background="Transparent" CornerRadius="{StaticResource Radius5}" />
+                <Path Name="check" Data="M4 8.5 L7 11.5 L12 5" Stroke="{DynamicResource OnAccent}" StrokeThickness="2"
+                      StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      IsVisible="False" />
+                <Border Name="dash" Width="8" Height="2" CornerRadius="1" Background="{DynamicResource OnAccent}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False" />
+              </Panel>
+              <ContentPresenter Grid.Column="1" Name="PART_ContentPresenter" Margin="10,0,0,0"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                IsVisible="{TemplateBinding Content, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                RecognizesAccessKey="True"
+                                VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#box">
+        <Setter Property="BorderBrush" Value="{DynamicResource Fg3}" />
+      </Style>
+      <Style Selector="^:checked /template/ Border#box, ^:indeterminate /template/ Border#box">
+        <Setter Property="Background" Value="{DynamicResource Accent}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      </Style>
+      <Style Selector="^:checked /template/ Path#check">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:indeterminate /template/ Border#dash">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#PART_Focus">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+      </Style>
+    </ControlTheme>
+
+    <!-- Switch: 38 x 22, knob 16, Track off / Accent on. -->
+    <ControlTheme x:Key="{x:Type ToggleSwitch}" TargetType="ToggleSwitch">
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="OnContent" Value="{x:Null}" />
+      <Setter Property="OffContent" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}">
+            <Grid ColumnDefinitions="Auto,Auto">
+              <Panel Width="{StaticResource WidthSwitch}" Height="{StaticResource HeightSwitch}" VerticalAlignment="Center">
+                <Border Name="PART_Focus" Margin="-4" CornerRadius="15" BorderThickness="2"
+                        BorderBrush="{DynamicResource Accent}" IsVisible="False" IsHitTestVisible="False" />
+                <Border Name="track" CornerRadius="11" Background="{DynamicResource Track}"
+                        BorderBrush="{DynamicResource Line}" BorderThickness="1" />
+                <!-- PART_MovingKnobs / PART_SwitchKnob are required by ToggleSwitch; the knob's resting
+                     position is driven by the :checked style below (Margin), not by the control. -->
+                <Panel Name="PART_MovingKnobs">
+                  <Panel Name="PART_SwitchKnob" Width="{StaticResource SizeSwitchKnob}" Height="{StaticResource SizeSwitchKnob}"
+                         HorizontalAlignment="Left" Margin="3,0,0,0">
+                    <Panel.Transitions>
+                      <Transitions>
+                        <ThicknessTransition Property="Margin" Duration="0:0:0.14" Easing="CubicEaseOut" />
+                      </Transitions>
+                    </Panel.Transitions>
+                    <Border CornerRadius="8" Background="White" BoxShadow="0 1 3 0 #59000000" />
+                  </Panel>
+                </Panel>
+              </Panel>
+              <ContentPresenter Grid.Column="1" Name="PART_ContentPresenter" Margin="10,0,0,0"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                IsVisible="{TemplateBinding Content, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:checked /template/ Border#track">
+        <Setter Property="Background" Value="{DynamicResource Accent}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      </Style>
+      <Style Selector="^:checked /template/ Panel#PART_SwitchKnob">
+        <Setter Property="Margin" Value="19,0,0,0" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#PART_Focus">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+      </Style>
+    </ControlTheme>
+
+    <!-- Progress bar: 6px (rows) / 8px (panel) via the .panel class, radius half the height, Track behind.
+         The indeterminate sweep is Avalonia's own animation of PART_Indicator. -->
+    <ControlTheme x:Key="{x:Type ProgressBar}" TargetType="ProgressBar">
+      <Setter Property="Background" Value="{DynamicResource Track}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="Height" Value="{StaticResource HeightProgressRow}" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Minimum" Value="0" />
+      <Setter Property="Maximum" Value="100" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="PART_Track" Background="{TemplateBinding Background}" ClipToBounds="True"
+                  CornerRadius="{Binding $self.Bounds.Height, Converter={x:Static ctl:HalfHeightRadiusConverter.Instance}}">
+            <Border Name="PART_Indicator" Background="{TemplateBinding Foreground}"
+                    HorizontalAlignment="Left"
+                    CornerRadius="{Binding $parent[Border].CornerRadius}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^.panel">
+        <Setter Property="Height" Value="{StaticResource HeightProgressPanel}" />
+      </Style>
+      <Style Selector="^.ok">
+        <Setter Property="Foreground" Value="{DynamicResource Ok}" />
+      </Style>
+      <Style Selector="^.paused">
+        <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
+      </Style>
+      <Style Selector="^.chunk">
+        <Setter Property="Height" Value="3" />
+      </Style>
+    </ControlTheme>
+  </Styles.Resources>
+</Styles>
