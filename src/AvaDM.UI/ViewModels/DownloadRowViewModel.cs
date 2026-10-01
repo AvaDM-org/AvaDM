@@ -37,6 +37,9 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
 
     private readonly DownloadManager _downloadManager;
     private readonly DownloadColumnsViewModel _columns;
+
+    /// <summary>The shared column layout; the row grid binds the Name column's width from it.</summary>
+    public DownloadColumnsViewModel ColumnLayout => _columns;
     private readonly IDownloadRowHost _host;
     private DownloadHandle? _handle;
     private QueueRecord? _queue;

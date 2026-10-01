@@ -37,6 +37,45 @@ public partial class DownloadListView : UserControl
         // A right-click on a row that isn't part of the selection selects just that row first, so the
         // context menu (and Remove) act on what the user pointed at.
         Rows.AddHandler(PointerPressedEvent, OnRowsPointerPressed, RoutingStrategies.Tunnel);
+
+        TableScroller.SizeChanged += (_, _) => UpdateTableWidth();
+    }
+
+    private DownloadColumnsViewModel? _layout;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_layout is not null)
+            _layout.PropertyChanged -= OnLayoutPropertyChanged;
+        _layout = (DataContext as DownloadListViewModel)?.Columns;
+        if (_layout is not null)
+            _layout.PropertyChanged += OnLayoutPropertyChanged;
+        UpdateTableWidth();
+    }
+
+    private void OnLayoutPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DownloadColumnsViewModel.NameGridLength))
+            UpdateTableWidth();
+    }
+
+    /// <summary>While Name is flexible the table is exactly as wide as the window (otherwise a long file name,
+    /// measured without a width limit, would always force a scrollbar). Once Name is fixed the table takes the
+    /// width of its columns, at least the window's, and the scroller scrolls when it is wider.</summary>
+    private void UpdateTableWidth()
+    {
+        var viewport = TableScroller.Bounds.Width;
+        if (_layout is null || _layout.NameGridLength.IsStar)
+        {
+            TableContent.MinWidth = 0;
+            TableContent.Width = viewport > 0 ? viewport : double.NaN;
+        }
+        else
+        {
+            TableContent.Width = double.NaN;
+            TableContent.MinWidth = viewport;
+        }
     }
 
     /// <summary>Ctrl+K: focus the search field.</summary>
@@ -120,9 +159,11 @@ public partial class DownloadListView : UserControl
         if (sender is Border { DataContext: DownloadColumnViewModel column } grip
             && e.GetCurrentPoint(grip).Properties.IsLeftButtonPressed)
         {
+            if (DataContext is DownloadListViewModel vm)
+                vm.Columns.FreezeNameWidth(NameHeader.Bounds.Width);
             _resizeColumn = column;
             _resizeStartX = e.GetPosition(this).X;
-            _resizeStartWidth = column.Width;
+            _resizeStartWidth = column.Id == DownloadColumnId.Name ? NameHeader.Bounds.Width : column.Width;
             e.Pointer.Capture(grip);
             e.Handled = true;
         }
@@ -134,7 +175,10 @@ public partial class DownloadListView : UserControl
             return;
 
         var offset = e.GetPosition(this).X - _resizeStartX;
-        _resizeColumn.Width = Math.Max(MinColumnWidth, _resizeStartWidth + offset);
+        if (_resizeColumn.Id == DownloadColumnId.Name)
+            (DataContext as DownloadListViewModel)?.Columns.SetNameWidth(_resizeStartWidth + offset);
+        else
+            _resizeColumn.Width = Math.Max(MinColumnWidth, _resizeStartWidth + offset);
         e.Handled = true;
     }
 

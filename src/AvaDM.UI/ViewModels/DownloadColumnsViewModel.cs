@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Text.Json;
+using Avalonia.Controls;
 using AvaDM.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -75,6 +76,27 @@ public sealed partial class DownloadColumnsViewModel : ViewModelBase
     /// <summary>The pinned Name column (always <see cref="Columns"/>[0]). Its instance is stable
     /// for this view model's lifetime, so bound headers/rows can hold onto it directly.</summary>
     public DownloadColumnViewModel NameColumn { get; private set; } = null!;
+
+    /// <summary>Width of the Name column: flexible (<c>*</c>, absorbing window resizes) until the user drags a
+    /// column's resize grip, then fixed at the width it had, so the dragged edge follows the pointer and the
+    /// columns after it shift instead of Name giving way. Like the other widths it is not persisted.</summary>
+    [ObservableProperty]
+    private GridLength _nameGridLength = new(1, GridUnitType.Star);
+
+    /// <summary>Narrowest the Name column can be dragged - wider than the other columns' minimum, since a file
+    /// name needs room to be recognisable.</summary>
+    public const double NameMinWidth = 220;
+
+    /// <summary>Fixes Name at <paramref name="width"/> (no-op once fixed).</summary>
+    public void FreezeNameWidth(double width)
+    {
+        if (NameGridLength.IsStar && width > 0)
+            SetNameWidth(width);
+    }
+
+    /// <summary>Sets Name's fixed width, not below <see cref="NameMinWidth"/>.</summary>
+    public void SetNameWidth(double width) =>
+        NameGridLength = new GridLength(Math.Max(NameMinWidth, width), GridUnitType.Pixel);
 
     [ObservableProperty]
     private DownloadColumnId _sortColumnId = DefaultSortColumn;

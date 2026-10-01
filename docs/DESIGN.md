@@ -246,7 +246,7 @@ There are two limits and they combine; **the tighter one wins**.
 
 ### Menus and confirmations
 
-**Header context menu** (right-click on the column header): Move left, Move right, Show columns (per-column toggles; Name is pinned). Columns can also be dragged, resized by an edge grip, and sorted by clicking. Order, visibility and sort are saved as JSON; widths are not.
+**Header context menu** (right-click on the column header): Move left, Move right, Show columns (per-column toggles; Name is pinned). Columns can also be dragged, resized by an edge grip, and sorted by clicking. Every column, Name included, has a grip on its right edge: the edge follows the pointer and the columns after it shift. The first drag fixes Name's width (until then it is flexible and absorbs window resizes); Name's minimum is 220 px, the others' 48 px. The table never caps growth at the window width - header and list share one horizontal scroller. Order, visibility and sort are saved as JSON; widths are not.
 
 **Row context menu** (`ContextMenu` board; `Menu` panel, 244 wide, items 36 high; show only items that apply to the row): Start now (queued rows), Pause or Resume, Open file (completed rows), Open containing folder, Copy download link, Speed limit…, Move up in queue and Move down in queue (queued rows only), Cancel schedule (rows waiting for a start time), then a divider, **Remove** (right hint "Del") and **Delete files…** (`Bad`). The Delete key removes the selection.
 

@@ -19,6 +19,23 @@ public sealed class DownloadColumnsViewModelTests : IDisposable
         vm.VisibleTrailingColumns.Select(c => c.Id).ToList();
 
     [Fact]
+    public void NameWidth_StartsFlexible_FreezesOnce_AndNeverDropsBelowItsMinimum()
+    {
+        var vm = new DownloadColumnsViewModel(NewPreferences());
+        Assert.True(vm.NameGridLength.IsStar);
+
+        vm.FreezeNameWidth(500);
+        Assert.True(vm.NameGridLength.IsAbsolute);
+        Assert.Equal(500, vm.NameGridLength.Value);
+
+        vm.FreezeNameWidth(300);   // already fixed: a later press must not overwrite a width the user set
+        Assert.Equal(500, vm.NameGridLength.Value);
+
+        vm.SetNameWidth(10);
+        Assert.Equal(DownloadColumnsViewModel.NameMinWidth, vm.NameGridLength.Value);
+    }
+
+    [Fact]
     public void FreshInstall_UsesTheDefaultLayout()
     {
         var vm = new DownloadColumnsViewModel(NewPreferences());

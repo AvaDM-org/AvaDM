@@ -201,12 +201,23 @@
       </Border>
 
       <!-- ===== Column header (36) ===== -->
-      <Border Grid.Row="1" Classes="hairBottom" Height="{StaticResource HeightColumnHeader}">
-        <Grid ColumnDefinitions="40,*,Auto,96" Margin="20,0">
+      <!-- Header and list share one horizontal scroller: once a column is dragged wider than the window
+           allows, the table scrolls sideways instead of Name giving way (see DownloadColumnsViewModel.NameGridLength). -->
+      <ScrollViewer x:Name="TableScroller" Grid.Row="1" Grid.RowSpan="2"
+                    HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+      <Grid x:Name="TableContent" RowDefinitions="Auto,*">
+      <Border Grid.Row="0" Classes="hairBottom" Height="{StaticResource HeightColumnHeader}">
+        <Grid Margin="20,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="40" />
+            <ColumnDefinition Width="{Binding Columns.NameGridLength}" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="96" />
+          </Grid.ColumnDefinitions>
           <CheckBox Grid.Column="0" IsThreeState="True" IsChecked="{Binding SelectAllState, Mode=TwoWay}"
                     VerticalAlignment="Center" AutomationProperties.Name="Select all" />
 
-          <Button Grid.Column="1" Classes="columnHeader" DataContext="{Binding Columns.NameColumn}" Command="{Binding SortCommand}">
+          <Button x:Name="NameHeader" Grid.Column="1" Classes="columnHeader" DataContext="{Binding Columns.NameColumn}" Command="{Binding SortCommand}">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}">
               <TextBlock Classes="columnHeader" Classes.sorted="{Binding IsSorted}" Text="{Binding Header}" VerticalAlignment="Center" />
               <ctl:Icon Glyph="{Binding SortGlyph}" Size="12" Classes="fg2" VerticalAlignment="Center" />
@@ -221,6 +232,11 @@
               </ContextMenu>
             </Button.ContextMenu>
           </Button>
+
+          <Border Grid.Column="1" Classes="colGrip" HorizontalAlignment="Right" DataContext="{Binding Columns.NameColumn}"
+                  PointerPressed="OnGripPressed" PointerMoved="OnGripMoved" PointerReleased="OnGripReleased">
+            <Rectangle />
+          </Border>
 
           <ItemsControl Grid.Column="2" x:Name="TrailingHeaders" ItemsSource="{Binding Columns.VisibleTrailingColumns}">
             <ItemsControl.ItemsPanel>
@@ -257,7 +273,7 @@
       </Border>
 
       <!-- ===== List ===== -->
-      <Panel Grid.Row="2">
+      <Panel Grid.Row="1">
         <ListBox x:Name="Rows" Classes="downloads" Classes.multi="{Binding IsMultiDetail}" Padding="12,0" ItemsSource="{Binding FilteredDownloads}"
                  SelectedItems="{Binding SelectedDownloads}" SelectionMode="Multiple"
                  DoubleTapped="OnRowDoubleTapped">
@@ -266,7 +282,13 @@
           </ListBox.KeyBindings>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:DownloadRowViewModel">
-              <Grid ColumnDefinitions="40,*,Auto,96" Background="Transparent">
+              <Grid Background="Transparent">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="40" />
+                  <ColumnDefinition Width="{Binding ColumnLayout.NameGridLength}" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="96" />
+                </Grid.ColumnDefinitions>
                 <Grid.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="Start now" Command="{Binding StartNowCommand}" IsVisible="{Binding CanStartNow}" />
@@ -420,6 +442,8 @@
           <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" />
         </StackPanel>
       </Panel>
+      </Grid>
+      </ScrollViewer>
 
       <!-- ===== Detail panel (176) ===== -->
       <views:DownloadDetailView Grid.Row="3" IsVisible="{Binding IsDetailOpen}" />
