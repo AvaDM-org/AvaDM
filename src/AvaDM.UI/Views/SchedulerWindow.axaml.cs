@@ -11,6 +11,7 @@ public partial class SchedulerWindow : Window
     public SchedulerWindow()
     {
         InitializeComponent();
+        AvaDM.UI.Controls.WindowChrome.Attach(this);
         TransparencyLevelHint =
         [
             WindowTransparencyLevel.AcrylicBlur,

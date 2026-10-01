@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         InitializeDragDrop();
+        AvaDM.UI.Controls.WindowChrome.Attach(this);
 
         if (UseSystemDecorations)
         {

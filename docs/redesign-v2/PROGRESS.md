@@ -81,3 +81,4 @@ The whole UI was rebuilt on branch `redesign/v2` in eight steps (tokens and them
 - Scheduler start / stop times are HH:mm text fields, not a time picker.
 - "Pick date and time…" does not let you pick a date in the past, but a time earlier today with today's date is rejected only on submit ("That time has already passed").
 - The tray menu is unchanged and still uses the old wording ("Pause" / "Resume" submenu per running download).
+- Fix: on Linux (Wayland session, Avalonia 12.1.1) the borderless window's resize cursor showed but neither the title bar drag nor the resize grips did anything - `ElementRole` alone isn't acted on there. `Controls/WindowChrome` now honours the roles itself (`BeginMoveDrag` / `BeginResizeDrag`, double-click on the title bar maximizes), attached to `MainWindow` and `SchedulerWindow`. Buttons and text boxes in the title bar handle their own press, so they still work. Needs a manual check on X11 and Wayland.
