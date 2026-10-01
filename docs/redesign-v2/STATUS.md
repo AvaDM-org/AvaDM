@@ -22,6 +22,9 @@ Remove/Delete files split; settings apply immediately with per-field validation;
 `core-global-speed-limit.md` and `core-queues-scheduler.md` hold the audit, open owner decisions and task lists. Next: owner answers the
 decisions listed in each, then file issues per track. Sequencing proposal is at the end of PLAN.md.
 
+## Core track B (queues/scheduler) progress
+Decisions all answered; B1-B3a implemented in stacked, unmerged PRs #47, #49, #51 (docs PR #45). See "Work log" in `core-queues-scheduler.md` for the stack, as-built notes and what is next (B3b blocked on a question, then B4, B6, B7).
+
 ## Pause (owner closed the session)
 Redesign is **paused after Stage 0** (PR #39 open). Owner will implement core tracks A (global speed limit), C (finish time + connections) and B
 (queues/scheduler) with the current UI first; each track's questions are in its `core-*.md`. Resume: read PLAN.md, pick the next unfinished track or

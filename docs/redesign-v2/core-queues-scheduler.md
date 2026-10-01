@@ -1,6 +1,6 @@
-# Core track B: named queues + recurring scheduler (plan only, not started)
+# Core track B: named queues + recurring scheduler (in progress, core only)
 
-Status: **planned, no code** (tracking issue #44; all decisions answered below). Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
+Status: **in progress** (tracking issue #44; all decisions answered below). B1-B3a are implemented in open PRs (see "Work log"); no UI yet, by design: the owner will test through the UI redesign. Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
 
 ## Target (from the mockup)
 - Scheduler window: queue list on the left (name, summary like "Mon-Fri · 01:00 to 07:00", on/off switch, "Default" badge on Main queue, "New queue"), editor on the right, "Delete queue".
@@ -41,15 +41,34 @@ Status: **planned, no code** (tracking issue #44; all decisions answered below).
 9. **Per-queue settings overlap:** queue speed limit vs global vs per-download (depends on track A decision 1).
 10. **Sort order within a queue and cross-queue moves** in the UI (context menu "Move to queue" is assumed; drag and drop is not).
 
-## Proposed order of work
-- [ ] B0 issue + owner answers; update this file; split into core issues
-- [ ] B1 Data model: `Queues` table, `Downloads.QueueId`, `user_version` migration, persisted per-download options (tests: migration from current schema, default queue backfill)
-- [ ] B2 Per-queue admission and ordering, `MoveToQueue`, per-queue concurrency (tests: extend the existing queue tests; keep races guarded)
-- [ ] B3 Recurrence engine (pure, `TimeProvider`-driven, DST tests) and queue open/close, stop-time pause/requeue, eager start
-- [ ] B4 Queue finished event + when-finished callback
+## Work log (resume here)
+
+PR stack, each branch built on the previous one, **none merged yet** (owner tests and merges; the stack must be merged in this order, retargeting each PR's base to `master` after the one before it merges):
+
+| Step | Issue | PR | Branch |
+|---|---|---|---|
+| B0 decisions doc | #44 | #45 | `docs/44-queues-scheduler-decisions` (this file; branches off `master`, independent of the stack) |
+| B1 data model | #46 | #47 | `feat/46-queues-schema` |
+| B2 per-queue admission | #48 | #49 | `feat/48-per-queue-admission` |
+| B3a recurrence + open/close | #50 | #51 | `feat/50-queue-schedule` |
+
+- [x] B0 issue + owner answers (all of 1-14 answered above)
+- [x] B1 `Queues` table, `Downloads.QueueId`, `PRAGMA user_version` = 1 migration (transactional, `VACUUM INTO` backup `<db>.bak-v0` first), queue CRUD. Persisted per-download options turned out to be done already in #42 (speed limit); `ChunkCount` stays a global setting.
+- [x] B2 admission = global cap + queue cap + queue enabled/open; priority start-now, then queue list order, then position; `MoveToQueueAsync`, `StartNowAsync`, queue create/update/delete (delete modes: move to Main / remove from list / remove and delete files); per-queue `QueueOrder`; atomic reorder under the admission lock.
+- [x] B3a `QueueSchedule` (pure local-time recurrence, DST) + `DownloadManager.StartScheduling()` loop and public `EvaluateSchedulesAsync()`; stop time / disable requeues running downloads (start-now exempt); no-stop-time queues close when out of work; late start inside a window, passed windows skipped. Scheduling is started at launch in `App.axaml.cs` and the console `Program.cs`.
+- [ ] **B3b** fold the one-shot `Scheduled` state (`DownloadScheduler`, `ScheduleDownloadAsync`, `Downloads.ScheduledStartAtUtc`) into run-once queues, with a migration for existing `Scheduled` rows. **Blocked on Q11's open detail:** is "Schedule" in the Add dialog backed by an auto-created run-once queue, and is that queue hidden from or visible in the Scheduler list? A run-once queue also needs a date column (schema version 2). Ask the owner before building.
+- [ ] B4 queue-finished event (every item completed or failed) + host callback; actions Quit / Shut down / Sleep with a cancellable countdown (Settings, default 1 minute); OS commands are listed after the answers list (below answer 14). Core raises the event, the UI/host runs the OS action.
 - [x] ~~B5 Per-queue speed limit~~ dropped (answer 9)
-- [ ] B6 Console commands to drive and test it (`queue add/list/...`)
-- [ ] B7 UI: Scheduler window, Add download "Add to queue", queue column/menu items (redesign stages 2-3)
+- [ ] B6 console commands (`queue add/list/delete/update`, `start-now`, `move`) so the core can be driven without the UI
+- [ ] B7 UI: Scheduler window, Add download Start now / Schedule / Add to queue, status wording (answer 12), queue column and "Move to queue" menu item (redesign stages 2-3). Call `EvaluateSchedulesAsync()` after a system resume.
+
+### As-built notes worth knowing
+- Main queue id is the fixed `QueueRecord.MainQueueId` (`00000000-0000-0000-0000-000000000001`); always enabled, no schedule, not deletable (enforced in the repository).
+- `DownloadHandle`s are mapped to their queue in `_handleQueues`, written before the handle enters `_activeHandles` and removed with it, all under `_admissionLock`. The three races in memory note "download-queue-feature" are still guarded (register under the lock, persist `Running` before creating the handle, await `_pendingFinalizations` before writing another state); `RequeueRunningAsync` is the shared "stop and put back" helper.
+- A running download moved into a full queue keeps running and may exceed that queue's cap until something finishes. "Start now" requests are in memory only.
+- Schedules are level-triggered: state is recomputed from the clock on every wake (at most every minute), so sleep and clock jumps self-correct. Tests drive it with `FakeTimeProvider` and call `EvaluateSchedulesAsync()` directly.
+- Running tests: `dotnet test` does not work under the .NET 10 SDK here; use `dotnet run --project test/AvaDM.Core.Tests` (and `test/AvaDM.UI.Tests`). Optional filter: `-- --filter-class "*QueueScheduleTests"`.
+- The owner's real database was migrated to schema 1 during development (backup `avadm.db.bak-v0` next to it in `~/.local/share/AvaDM/`).
 
 ## Open risks
 Two-bucket limiter starvation; recurring timers vs system sleep; DST; migrating live user databases (back up before migrating, test on a copy); unobserved fire-and-forget admission exceptions; reorder atomicity.
