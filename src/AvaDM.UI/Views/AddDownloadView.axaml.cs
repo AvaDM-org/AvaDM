@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using AvaDM.UI.ViewModels;
 using AvaDM.UI.Services;
 
@@ -64,7 +65,9 @@ public partial class AddDownloadView : UserControl
     }
 
     /// <summary>A queue, preset or picked time was chosen: close the picker flyout.</summary>
-    private void OnPickerChoiceClick(object? sender, RoutedEventArgs e) => PickerButton.Flyout?.Hide();
+    /// <summary>Click fires before the button's Command; hide after it has run or the closing popup drops the command.</summary>
+    private void OnPickerChoiceClick(object? sender, RoutedEventArgs e) =>
+        Dispatcher.UIThread.Post(() => PickerButton.Flyout?.Hide());
 
     private async void OnImportClipboardClick(object? sender, RoutedEventArgs e)
     {

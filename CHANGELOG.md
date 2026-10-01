@@ -103,6 +103,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Fixed
 
+- Choosing an option in the Status, Type or Sort dropdown, or in the queue picker, closed the menu without applying the choice.
+
 - Column header titles had no padding inside their hover highlight; the text still lines up with the row cells but the highlight now has room around it.
 
 - The tick in a checked checkbox sat off-centre; it is now centred in the box.

@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaDM.UI.ViewModels;
 
@@ -47,11 +48,16 @@ public partial class DownloadListView : UserControl
 
     // ----- menus (close the flyout once an item was picked) -----
 
-    private void OnStatusOptionClick(object? sender, RoutedEventArgs e) => StatusButton.Flyout?.Hide();
+    /// <summary>Click is raised before the button's Command runs; closing the flyout right away detaches its content and
+    /// clears the bound command, so the choice would never apply. Hide once the command has executed.</summary>
+    private static void HideAfterCommand(Button owner) =>
+        Dispatcher.UIThread.Post(() => owner.Flyout?.Hide());
 
-    private void OnTypeOptionClick(object? sender, RoutedEventArgs e) => TypeButton.Flyout?.Hide();
+    private void OnStatusOptionClick(object? sender, RoutedEventArgs e) => HideAfterCommand(StatusButton);
 
-    private void OnSortOptionClick(object? sender, RoutedEventArgs e) => SortButton.Flyout?.Hide();
+    private void OnTypeOptionClick(object? sender, RoutedEventArgs e) => HideAfterCommand(TypeButton);
+
+    private void OnSortOptionClick(object? sender, RoutedEventArgs e) => HideAfterCommand(SortButton);
 
     /// <summary>Clipboard button: one link opens Add download prefilled, several open Import downloads.</summary>
     private async void OnPasteClick(object? sender, RoutedEventArgs e)
