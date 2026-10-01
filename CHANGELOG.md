@@ -103,6 +103,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Fixed
 
+- The tick in a checked checkbox sat off-centre; it is now centred in the box.
+
 - A speed limit lower than the read size (for example a few KB/s) could stall a download
   forever instead of throttling it.
 
