@@ -76,4 +76,6 @@ Answers (owner, 2026-09-30):
 12. **Queued row status depends on why it waits:** "Waiting for a free slot" (queue open but full), "Starts Wed 01:00" (queue closed), "Queue is off" (queue disabled). The status-bar "1 queued" counts all three.
 13. **"Start now" on a queued row starts immediately**, ignoring the queue's schedule and its own cap, but still counting against the global cap (if that is full it is next in line).
 
+14. **Stop time is optional.** With a stop time, the window closes then (running downloads go back to the queue). With none, the queue opens at its start time on each repeat day and closes once it has nothing left to do; a download added after that waits for the next start. Repeat days require a start time; start and stop can't be equal.
+
 OS commands for B4 (proposed, verify on each OS when built): Quit = normal shutdown path; Shut down = Linux `systemctl poweroff`, Windows `shutdown /s /t 0`, macOS `osascript -e 'tell app "System Events" to shut down'`; Sleep = Linux `systemctl suspend`, Windows `rundll32 powrprof.dll,SetSuspendState 0,1,0` (may hibernate instead if hibernation is enabled), macOS `pmset sleepnow`.
