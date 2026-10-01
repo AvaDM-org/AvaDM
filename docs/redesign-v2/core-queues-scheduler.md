@@ -1,6 +1,6 @@
 # Core track B: named queues + recurring scheduler (in progress, core only)
 
-Status: **in progress** (tracking issue #44; all decisions answered below). B1-B3a are implemented in open PRs (see "Work log"); no UI yet, by design: the owner will test through the UI redesign. Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
+Status: **in progress** (tracking issue #44; all decisions answered below). B1-B3a are implemented and merged to `master` (see "Work log"); no UI yet, by design: the owner will test through the UI redesign. Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
 
 ## Target (from the mockup)
 - Scheduler window: queue list on the left (name, summary like "Mon-Fri · 01:00 to 07:00", on/off switch, "Default" badge on Main queue, "New queue"), editor on the right, "Delete queue".
@@ -43,11 +43,11 @@ Status: **in progress** (tracking issue #44; all decisions answered below). B1-B
 
 ## Work log (resume here)
 
-PR stack, each branch built on the previous one, **none merged yet** (owner tests and merges; the stack must be merged in this order, retargeting each PR's base to `master` after the one before it merges):
+All merged to `master` on 2026-10-01 (PRs #45, #47, #49, #51, in that order). Merged branches are kept on the remote:
 
 | Step | Issue | PR | Branch |
 |---|---|---|---|
-| B0 decisions doc | #44 | #45 | `docs/44-queues-scheduler-decisions` (this file; branches off `master`, independent of the stack) |
+| B0 decisions doc | #44 | #45 | `docs/44-queues-scheduler-decisions` |
 | B1 data model | #46 | #47 | `feat/46-queues-schema` |
 | B2 per-queue admission | #48 | #49 | `feat/48-per-queue-admission` |
 | B3a recurrence + open/close | #50 | #51 | `feat/50-queue-schedule` |
