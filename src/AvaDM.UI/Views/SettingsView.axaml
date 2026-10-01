@@ -38,7 +38,7 @@
     </Border>
 
     <Grid Grid.Column="1" RowDefinitions="Auto,*">
-      <Border Height="{StaticResource HeightTopBar}" WindowDecorationProperties.ElementRole="TitleBar">
+      <Border Height="{StaticResource HeightTopBar}" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
         <views:WindowControls HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0" />
       </Border>
       <ScrollViewer Grid.Row="1">

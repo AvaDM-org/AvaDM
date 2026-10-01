@@ -24,7 +24,7 @@
         <Grid RowDefinitions="Auto,*,Auto" Classes.blurred="{Binding IsDeleteDialogOpen}">
 
           <!-- Header (title bar) -->
-          <Border Grid.Row="0" Classes="hairBottom" Height="{StaticResource HeightTopBar}" WindowDecorationProperties.ElementRole="TitleBar">
+          <Border Grid.Row="0" Classes="hairBottom" Height="{StaticResource HeightTopBar}" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
             <Grid ColumnDefinitions="*,Auto" Margin="24,0,16,0">
               <TextBlock Classes="dialogTitle" Text="Scheduler" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="iconSm" Command="{Binding DoneCommand}" AutomationProperties.Name="Close" ToolTip.Tip="Close (Esc)">
