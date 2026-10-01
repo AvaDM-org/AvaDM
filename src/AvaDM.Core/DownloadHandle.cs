@@ -85,6 +85,9 @@ public sealed class DownloadHandle
     private volatile ChunkTracker[] _chunkTrackers = [];
     private readonly SpeedTracker _speedTracker = new();
     private readonly Lock _progressReportLock = new();
+    private readonly Lock _activeTimeLock = new();
+    private long _activeSinceTimestamp;
+    private TimeSpan _activeTime;
 
     internal DownloadHandle(Uri uri, string destinationPath, DownloadOptions options)
     {
@@ -100,6 +103,37 @@ public sealed class DownloadHandle
     public long TotalBytes { get; internal set; }
     public long BytesDownloaded => Interlocked.Read(ref _bytesDownloaded);
     public DownloadState State => _state;
+
+    /// <summary>Time this handle has spent actually transferring: from <see cref="Start"/> until it
+    /// ends, minus any time spent <see cref="Pause">paused</see>.</summary>
+    public TimeSpan ActiveTime
+    {
+        get
+        {
+            lock (_activeTimeLock)
+                return _activeSinceTimestamp == 0 ? _activeTime : _activeTime + Stopwatch.GetElapsedTime(_activeSinceTimestamp);
+        }
+    }
+
+    private void BeginActiveSpan()
+    {
+        lock (_activeTimeLock)
+        {
+            if (_activeSinceTimestamp == 0)
+                _activeSinceTimestamp = Stopwatch.GetTimestamp();
+        }
+    }
+
+    private void EndActiveSpan()
+    {
+        lock (_activeTimeLock)
+        {
+            if (_activeSinceTimestamp == 0)
+                return;
+            _activeTime += Stopwatch.GetElapsedTime(_activeSinceTimestamp);
+            _activeSinceTimestamp = 0;
+        }
+    }
 
     /// <summary>Snapshot of every chunk's byte range and progress, in chunk order. Empty until
     /// the engine has determined how the file will be split (right after the HEAD request).</summary>
@@ -141,6 +175,7 @@ public sealed class DownloadHandle
             return;
 
         PauseTokenSource.Pause();
+        EndActiveSpan();
         _state = DownloadState.Paused;
         ReportProgress(force: true);
     }
@@ -151,6 +186,7 @@ public sealed class DownloadHandle
             return;
 
         PauseTokenSource.Resume();
+        BeginActiveSpan();
         _state = DownloadState.Running;
         ReportProgress(force: true);
     }
@@ -170,6 +206,7 @@ public sealed class DownloadHandle
     /// return the handle immediately without waiting on the download.</summary>
     internal void Start(Func<CancellationToken, Task> run)
     {
+        BeginActiveSpan();
         _state = DownloadState.Running;
         Completion = RunAndTrackAsync(run);
     }
@@ -193,6 +230,7 @@ public sealed class DownloadHandle
         }
         finally
         {
+            EndActiveSpan();
             ReportProgress(force: true);
         }
     }
