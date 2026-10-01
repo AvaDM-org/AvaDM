@@ -43,6 +43,12 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - Deleting a queue can now move its downloads to the Main queue (the default), remove them from
   the list while keeping their files, or remove them and delete their files too (#44).
 
+- Queues now announce when they are finished, so a "when finished" action (quit, shut down, sleep)
+  can run after a countdown. A queue counts as finished when a download of it just ended and none of
+  it is running or waiting for a free slot; completed, failed, cancelled, paused and scheduled
+  downloads don't hold it back, and a failed one waits for its automatic retries. Core only: the
+  action itself arrives with the Scheduler screen (#44).
+
 ### Changed
 
 - Settings > "Total Speed Limit" (formerly "Speed Limit") now sets the global limit. A value saved under the old meaning (a

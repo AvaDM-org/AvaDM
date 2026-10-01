@@ -1438,6 +1438,100 @@ public sealed class DownloadManagerTests : IDisposable
         await manager.CancelDownloadAsync(a.Id!.Value);
     }
 
+    // ---- Queue finished event (B4 of #44) ----
+
+    private static async Task<bool> WaitForAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!condition() && DateTime.UtcNow < deadline)
+            await Task.Delay(25);
+        return condition();
+    }
+
+    [Fact]
+    public async Task QueueFinished_RaisedOnceWhenTheLastDownloadOfAQueueCompletes()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+        await manager.UpdateQueueAsync(queue with { WhenFinished = QueueFinishedAction.Shutdown });
+        var raised = new List<QueueFinishedEventArgs>();
+        manager.QueueFinished += (_, e) => { lock (raised) raised.Add(e); };
+
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "one.bin"), queueId: queue.Id);
+
+        Assert.True(await WaitForAsync(() => { lock (raised) return raised.Count > 0; }));
+        await Task.Delay(200);
+        lock (raised)
+        {
+            var only = Assert.Single(raised);
+            Assert.Equal(queue.Id, only.Queue.Id);
+            Assert.Equal(QueueFinishedAction.Shutdown, only.Queue.WhenFinished);
+        }
+    }
+
+    [Fact]
+    public async Task QueueFinished_WaitsForADownloadStillWaitingForASlotInAnOpenQueue()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, maxConcurrentDownloads: 1);
+        var raised = 0;
+        manager.QueueFinished += (_, _) => Interlocked.Increment(ref raised);
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin");
+        var (b, sb) = await AddHeldAsync(manager, "b.bin"); // Main, queued behind a
+        await using var _a = sa; await using var _b = sb;
+        Assert.NotNull(a.Handle);
+        Assert.Null(b.Handle);
+
+        await manager.CancelDownloadAsync(a.Id!.Value); // a ends; b is admitted and keeps the queue busy
+        await Task.Delay(300);
+        Assert.Equal(0, Volatile.Read(ref raised));
+
+        await manager.CancelDownloadAsync(b.Id!.Value);
+        Assert.True(await WaitForAsync(() => Volatile.Read(ref raised) == 1));
+    }
+
+    [Fact]
+    public async Task QueueFinished_NotRaisedByAnIdleQueue()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Idle");
+        var raised = 0;
+        manager.QueueFinished += (_, _) => Interlocked.Increment(ref raised);
+
+        await manager.UpdateQueueAsync(queue with { Name = "Renamed" });
+        await manager.EvaluateSchedulesAsync();
+        await Task.Delay(200);
+
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public async Task QueueFinished_RaisedAtStopTimeWhenOnlyClosedQueueDownloadsRemain_NotForCapRequeues()
+    {
+        var clock = ClockAt("2026-09-30T02:00:00Z"); // inside 01:00-07:00
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await CreateScheduledQueueAsync(manager, "01:00", "07:00");
+        var raised = 0;
+        manager.QueueFinished += (_, _) => Interlocked.Increment(ref raised);
+
+        var (a, sa) = await AddHeldAsync(manager, "a.bin", queue.Id);
+        await using var _a = sa;
+        Assert.NotNull(a.Handle);
+
+        clock.Advance(TimeSpan.FromHours(5)); // 07:00: a goes back to the closed queue
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, a.Id!.Value, DownloadState.Queued);
+
+        Assert.True(await WaitForAsync(() => Volatile.Read(ref raised) == 1));
+        await Task.Delay(200);
+        Assert.Equal(1, raised);
+    }
+
     // ---- Queue schedules (B3a of #44) ----
 
     private static FakeTimeProvider ClockAt(string utc)
