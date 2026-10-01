@@ -3,7 +3,7 @@
 Status: **planned, no code**. Owner decision (DESIGN.md 13.6 #5): persist these so the detail panel can show Took, Average speed and Connections for finished downloads.
 
 ## Current state
-`DownloadRecord` has Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder, ScheduledStartAtUtc (DownloadRepository.cs:14-24). No start/finish time and no chunk count. Schema changes are idempotent `MigrateXColumnAsync` ALTERs (no `user_version`); new columns must be added to the private `DownloadRow` and `ToRecord`.
+`DownloadRecord` has Id, Uri, DestinationPath, State, TotalBytes, BytesDownloaded, CreatedAt, LastModifiedAt, QueueOrder, SpeedLimitBytesPerSecond, QueueId (`DownloadRepository.cs`; `ScheduledStartAtUtc` was dropped from the record in #54). No start/finish time and no chunk count. Older columns use idempotent `MigrateXColumnAsync` ALTERs; the schema is now versioned (`PRAGMA user_version` = 2, backup `<db>.bak-v<old>` before migrating), so these columns should be a version 3 step following `MigrateToRunOnceQueuesAsync`. New columns must be added to the private `DownloadRow` and `ToRecord`.
 
 ## Needed
 - Columns: `StartedAtUtc`, `CompletedAtUtc` (nullable TEXT, ISO "O"), `ConnectionCount` (nullable INT).
