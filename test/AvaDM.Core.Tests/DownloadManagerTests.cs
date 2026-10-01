@@ -362,6 +362,29 @@ public sealed class DownloadManagerTests : IDisposable
     /// <see cref="DownloadHandle.FinalizeUnknownSizeDownload"/>) and be backfilled with the real
     /// size once the download finishes.</summary>
     [Fact]
+    public async Task CompletedDownload_RecordsFinishTimeConnectionsAndActiveTime()
+    {
+        var payload = CreatePayload(64 * 1024);
+        await using var server = await LocalHttpServer.StartAsync(payload, holdBody: false);
+        var destination = Path.Combine(_tempDirectory, "finish-time.bin");
+        using var client = CreateHttpClient();
+        var manager = CreateManager(client);
+
+        var added = await manager.AddDownloadAsync(server.Uri, destination);
+        Assert.True(added.Success);
+        await added.Handle!.Completion;
+        await Task.Delay(300); // the terminal DB write runs from a Completion continuation
+
+        var record = (await manager.GetDownloadAsync(added.Id!.Value))!;
+        Assert.Equal(DownloadState.Completed, record.State);
+        Assert.NotNull(record.StartedAtUtc);
+        Assert.NotNull(record.CompletedAtUtc);
+        Assert.Equal(added.Handle.Chunks.Count, record.ConnectionCount);
+        Assert.True(record.Took > TimeSpan.Zero);
+        Assert.NotNull(record.AverageSpeedBytesPerSecond);
+    }
+
+    [Fact]
     public async Task AddDownloadAsync_NoContentLength_FallsBackToSingleChunkAndBackfillsSizeOnCompletion()
     {
         var payload = CreatePayload(256 * 1024);

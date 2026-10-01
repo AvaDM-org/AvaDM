@@ -25,7 +25,7 @@ public sealed class QueueRepositoryTests : IDisposable
         Assert.Equal(QueueDays.None, main.Days);
         Assert.Null(main.StartTime);
         Assert.Null(main.StopTime);
-        Assert.Equal(2, await UserVersionAsync());
+        Assert.Equal(3, await UserVersionAsync());
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class QueueRepositoryTests : IDisposable
         await repository.InitializeAsync();
 
         Assert.Single(await repository.GetQueuesAsync());
-        Assert.Equal(2, await UserVersionAsync());
+        Assert.Equal(3, await UserVersionAsync());
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class QueueRepositoryTests : IDisposable
         Assert.Equal(2, rows.Count);
         Assert.All(rows, r => Assert.Equal(QueueRecord.MainQueueId, r.QueueId));
         Assert.Equal("http://x/a", rows.Single(r => r.Id == firstId).Uri);
-        Assert.Equal(2, await UserVersionAsync());
+        Assert.Equal(3, await UserVersionAsync());
 
         var backup = Directory.GetFiles(_tempDirectory, "avadm.db.bak-v0*").Single();
         using var connection = new SqliteConnection($"Data Source={backup}");
@@ -102,8 +102,76 @@ public sealed class QueueRepositoryTests : IDisposable
         Assert.Equal(new TimeOnly(due.Hour, due.Minute), queue.StartTime);
         Assert.Equal(QueueDays.None, queue.Days);
         Assert.Equal(QueueRecord.MainQueueId, (await repository.GetByIdAsync(otherId))!.QueueId);
-        Assert.Equal(2, await UserVersionAsync());
+        Assert.Equal(3, await UserVersionAsync());
         Assert.Single(Directory.GetFiles(_tempDirectory, "avadm.db.bak-v1*"));
+    }
+
+    [Fact]
+    public async Task Initialize_SchemaV2Database_AddsFinishColumnsAndLeavesOldRowsEmpty()
+    {
+        var id = Guid.NewGuid();
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+        await repository.InsertAsync(id, "http://x/a", "/tmp/a", DownloadState.Completed, 100);
+        await using (var connection = new SqliteConnection($"Data Source={DatabasePath}"))
+        {
+            // Pose as a build that predates the finish-time columns.
+            await connection.ExecuteAsync(
+                "ALTER TABLE Downloads DROP COLUMN StartedAtUtc; ALTER TABLE Downloads DROP COLUMN CompletedAtUtc; " +
+                "ALTER TABLE Downloads DROP COLUMN ConnectionCount; ALTER TABLE Downloads DROP COLUMN ActiveMilliseconds; PRAGMA user_version = 2;");
+        }
+
+        await new DownloadRepository(DatabasePath).InitializeAsync();
+
+        var record = (await repository.GetByIdAsync(id))!;
+        Assert.Equal(3, await UserVersionAsync());
+        Assert.Null(record.StartedAtUtc);
+        Assert.Null(record.CompletedAtUtc);
+        Assert.Null(record.ConnectionCount);
+        Assert.Null(record.Took);
+        Assert.Null(record.AverageSpeedBytesPerSecond);
+        Assert.Single(Directory.GetFiles(_tempDirectory, "avadm.db.bak-v2*"));
+    }
+
+    [Fact]
+    public async Task RecordRunEnded_Completed_StoresFinishTimeConnectionsAndSumsActiveTimeAcrossRuns()
+    {
+        var id = Guid.NewGuid();
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+        await repository.InsertAsync(id, "http://x/a", "/tmp/a", DownloadState.Running, 1000);
+
+        await repository.MarkStartedAsync(id);
+        await repository.RecordRunEndedAsync(id, TimeSpan.FromSeconds(2), completed: false, connectionCount: 3);
+        Assert.Null((await repository.GetByIdAsync(id))!.CompletedAtUtc);
+
+        await repository.MarkStartedAsync(id);
+        await repository.RecordRunEndedAsync(id, TimeSpan.FromSeconds(3), completed: true, connectionCount: 5);
+
+        var record = (await repository.GetByIdAsync(id))!;
+        Assert.NotNull(record.StartedAtUtc);
+        Assert.NotNull(record.CompletedAtUtc);
+        Assert.Equal(5, record.ConnectionCount);
+        Assert.Equal(TimeSpan.FromSeconds(5), record.Took);
+        Assert.Equal(200, record.AverageSpeedBytesPerSecond);
+    }
+
+    [Fact]
+    public async Task ResetForRestart_ClearsFinishDataAndActiveTimeUnlessResuming()
+    {
+        var id = Guid.NewGuid();
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+        await repository.InsertAsync(id, "http://x/a", "/tmp/a", DownloadState.Running, 1000);
+        await repository.RecordRunEndedAsync(id, TimeSpan.FromSeconds(4), completed: false, connectionCount: 2);
+
+        await repository.ResetForRestartAsync(id, DownloadState.Running, 0, null, keepActiveTime: true);
+        Assert.Equal(TimeSpan.FromSeconds(4), (await repository.GetByIdAsync(id))!.ActiveTime);
+
+        await repository.ResetForRestartAsync(id, DownloadState.Running, 0, null);
+        var record = (await repository.GetByIdAsync(id))!;
+        Assert.Equal(TimeSpan.Zero, record.ActiveTime);
+        Assert.Null(record.CompletedAtUtc);
     }
 
     [Fact]
