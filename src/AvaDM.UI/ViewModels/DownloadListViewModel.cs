@@ -156,6 +156,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
         {
             RaiseDownloadsChanged();
             RecomputeSelectionActions();
+            RecomputeMulti();
             // Status filter/sort depend on the status: re-evaluate membership and order.
             if (StatusFilter != StatusGroup.All || Columns.SortColumnId == DownloadColumnId.Status)
                 ApplyFilter();
@@ -547,8 +548,11 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
             SelectedCount = SelectedDownloads.Count;
             RecomputeSelectAllState();
             RecomputeSelectionActions();
+            RecomputeMulti();
             OnPropertyChanged(nameof(DetailRow));
             OnPropertyChanged(nameof(IsDetailOpen));
+            OnPropertyChanged(nameof(IsSingleDetail));
+            OnPropertyChanged(nameof(IsMultiDetail));
         };
 
         _reconcileTimer = new DispatcherTimer { Interval = ReconcileInterval };
@@ -683,6 +687,61 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
     {
         _detailDismissed = true;
         OnPropertyChanged(nameof(IsDetailOpen));
+    }
+
+    public bool IsSingleDetail => SelectedDownloads.Count == 1;
+
+    public bool IsMultiDetail => SelectedDownloads.Count > 1;
+
+    /// <summary>Which tab of the single-download detail panel is showing (0 General, 1 Progress, 2 Connections).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGeneralTab))]
+    [NotifyPropertyChangedFor(nameof(IsProgressTab))]
+    [NotifyPropertyChangedFor(nameof(IsConnectionsTab))]
+    private int _detailTab;
+
+    public bool IsGeneralTab => DetailTab == 0;
+    public bool IsProgressTab => DetailTab == 1;
+    public bool IsConnectionsTab => DetailTab == 2;
+
+    [RelayCommand]
+    private void SetDetailTab(string tab) => DetailTab = int.TryParse(tab, out var i) ? i : 0;
+
+    // ----- multi-selection summary (detail panel for several downloads) -----
+
+    [ObservableProperty] private string _multiTitle = string.Empty;
+    [ObservableProperty] private string _multiNames = string.Empty;
+    [ObservableProperty] private string _multiTotalSize = string.Empty;
+    [ObservableProperty] private string _multiStatus = string.Empty;
+    [ObservableProperty] private string _multiLocation = string.Empty;
+    [ObservableProperty] private string _multiAdded = string.Empty;
+    [ObservableProperty] private double _multiProgress;
+    [ObservableProperty] private bool _multiAllCompleted;
+
+    private void RecomputeMulti()
+    {
+        var rows = SelectedDownloads;
+        if (rows.Count < 2)
+            return;
+
+        MultiTitle = $"{rows.Count} downloads selected";
+        var names = rows.Select(r => r.FileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        MultiNames = names[0] + " – " + names[^1];
+        var total = rows.Sum(r => r.TotalBytes);
+        MultiTotalSize = total > 0 ? FormatHelpers.FormatBytes(total) : "—";
+        var done = rows.Sum(r => r.BytesDownloaded);
+        MultiProgress = total > 0 ? done * 100.0 / total : 0;
+        MultiAllCompleted = rows.All(r => r.DisplayStatus == DownloadDisplayStatus.Completed);
+
+        MultiStatus = MultiAllCompleted
+            ? "All completed"
+            : string.Join(" · ", rows.GroupBy(r => r.Group).OrderBy(g => DownloadStatusMap.RankOf(g.First().DisplayStatus))
+                .Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}"));
+
+        var folders = rows.Select(r => Path.GetDirectoryName(r.DestinationPath)).Distinct().ToList();
+        MultiLocation = folders.Count == 1 ? FormatHelpers.FormatFolder(folders[0]) : $"{folders.Count} folders";
+        var added = rows.Max(r => r.CreatedAt).ToLocalTime();
+        MultiAdded = FormatHelpers.FormatRelativeDate(added);
     }
 
     // ----- add / import -----

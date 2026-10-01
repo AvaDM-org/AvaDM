@@ -174,7 +174,11 @@ public partial class App : Application
             // "don't surface an error/"you're up to date" message", not "don't check"), so there's
             // nothing here to await or observe. An available update still updates
             // SettingsViewModel's state, which both the Settings page and the tray menu pick up.
-            if (mainWindowViewModel.SettingsViewModel.AutoUpdateEnabled)
+            var harnessRun = false;
+#if DEBUG
+            harnessRun = AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []);
+#endif
+            if (mainWindowViewModel.SettingsViewModel.AutoUpdateEnabled && !harnessRun)
             {
                 _ = mainWindowViewModel.SettingsViewModel.CheckForUpdatesAsync(silent: true);
             }

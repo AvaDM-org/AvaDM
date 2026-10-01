@@ -140,6 +140,22 @@
     </ControlTheme>
   </Styles.Resources>
 
+  <!-- Tab of the detail panel: label with a 2px Accent underline when selected. -->
+  <Style Selector="Button.tab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
+    <Setter Property="FontWeight" Value="{StaticResource WeightLabel}" />
+  </Style>
+  <Style Selector="Button.tab.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+  </Style>
+
   <!-- Column header cell: flat, left aligned; the active sort column's label turns Fg. -->
   <Style Selector="Button.columnHeader">
     <Setter Property="Background" Value="Transparent" />

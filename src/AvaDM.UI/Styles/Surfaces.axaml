@@ -280,4 +280,8 @@
   <Style Selector="ListBoxItem:pointerover StackPanel.rowActions, ListBoxItem:selected StackPanel.rowActions">
     <Setter Property="Opacity" Value="1" />
   </Style>
+  <!-- With several rows selected (bulk mode) only the hovered row shows its actions. -->
+  <Style Selector="ListBox.multi ListBoxItem:selected:not(:pointerover) StackPanel.rowActions">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
 </Styles>

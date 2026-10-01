@@ -258,7 +258,7 @@
 
       <!-- ===== List ===== -->
       <Panel Grid.Row="2">
-        <ListBox x:Name="Rows" Classes="downloads" Padding="12,0" ItemsSource="{Binding FilteredDownloads}"
+        <ListBox x:Name="Rows" Classes="downloads" Classes.multi="{Binding IsMultiDetail}" Padding="12,0" ItemsSource="{Binding FilteredDownloads}"
                  SelectedItems="{Binding SelectedDownloads}" SelectionMode="Multiple"
                  DoubleTapped="OnRowDoubleTapped">
           <ListBox.KeyBindings>
@@ -421,6 +421,9 @@
         </StackPanel>
       </Panel>
 
+      <!-- ===== Detail panel (176) ===== -->
+      <views:DownloadDetailView Grid.Row="3" IsVisible="{Binding IsDetailOpen}" />
+
       <!-- ===== Status bar (32) ===== -->
       <Border Grid.Row="4" Classes="bar hairTop" Height="{StaticResource HeightStatusBar}">
         <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,0" ColumnSpacing="{StaticResource Space12}">
@@ -465,6 +468,18 @@
       </Border>
     </Grid>
 
-    <!-- Dialog layer (confirmations step 3, add / import step 4) goes here. -->
+    <!-- Dialog layer: scrim over the (blurred) content layer, the dialog centred. Esc closes, Enter confirms. -->
+    <Border Classes="scrim" IsVisible="{Binding IsCancelConfirmationOpen}">
+      <views:CancelConfirmationView DataContext="{Binding ActiveCancelConfirmation}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Border>
+    <Border Classes="scrim" IsVisible="{Binding IsRemoveConfirmationOpen}">
+      <views:RemoveConfirmationView DataContext="{Binding ActiveRemoveConfirmation}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Border>
+    <Border Classes="scrim" IsVisible="{Binding IsAddDownloadOpen}">
+      <views:AddDownloadView DataContext="{Binding ActiveAddDownload}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Border>
+    <Border Classes="scrim" IsVisible="{Binding IsBulkImportOpen}">
+      <views:BulkImportView DataContext="{Binding ActiveBulkImport}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Border>
   </Panel>
 </UserControl>

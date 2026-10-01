@@ -99,6 +99,22 @@ public static class DebugHarness
 
         DispatcherTimer.RunOnce(() =>
         {
+            var list = vm.DownloadListViewModel;
+            if (int.TryParse(Arg(args, "--tab"), out var tab)) list.SetDetailTabCommand.Execute(tab.ToString());
+            if (Arg(args, "--dialog") is { } dialog && list.SelectedDownloads.FirstOrDefault() is { } row)
+            {
+                switch (dialog)
+                {
+                    case "cancel": row.CancelCommand.Execute(null); break;
+                    case "remove": row.RemoveCommand.Execute(null); break;
+                    case "delete": row.DeleteFilesCommand.Execute(null); break;
+                    case "add": list.AddDownloadCommand.Execute(null); break;
+                }
+            }
+        }, TimeSpan.FromMilliseconds(1000));
+
+        DispatcherTimer.RunOnce(() =>
+        {
             if (Arg(args, "--show") is { } show) ShowFlyoutInline(window, show);
         }, TimeSpan.FromMilliseconds(1100));
     }

@@ -30,9 +30,7 @@ public sealed partial class RemoveConfirmationViewModel : ViewModelBase
 
     public bool AnyActive { get; }
 
-    public string Title => DeleteFiles
-        ? Count == 1 ? "Delete file?" : $"Delete {Count} files?"
-        : Count == 1 ? "Remove from list?" : $"Remove {Count} downloads?";
+    public string Title => DeleteFiles ? "Delete files" : "Remove from list";
 
     public string Message => DeleteFiles
         ? (Count == 1

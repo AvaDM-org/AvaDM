@@ -231,6 +231,36 @@
       </Setter>
     </ControlTheme>
 
+    <!-- Dialog shell: see Controls/DialogShell.cs. Width is set where the dialog is used (480 / 540 / 640). -->
+    <ControlTheme x:Key="{x:Type ctl:DialogShell}" TargetType="ctl:DialogShell">
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Classes="dialog" ClipToBounds="True">
+            <Grid RowDefinitions="Auto,*,Auto">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,20,16,0">
+                <TextBlock Classes="dialogTitle" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button Grid.Column="1" Classes="iconSm ghost" Command="{TemplateBinding CloseCommand}"
+                        AutomationProperties.Name="Close" ToolTip.Tip="Close (Esc)">
+                  <ctl:Icon Data="{StaticResource IconClose}" Size="14" />
+                </Button>
+              </Grid>
+              <ContentPresenter Grid.Row="1" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Margin="24,12,24,20" />
+              <Border Grid.Row="2" Classes="hairTop" Padding="24,16,24,20">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                  <TextBlock Classes="helper" Text="{TemplateBinding Hint}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <ContentPresenter Grid.Column="1" Content="{TemplateBinding Footer}" />
+                </Grid>
+              </Border>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
     <ControlTheme x:Key="{x:Type MenuItem}" TargetType="MenuItem">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />

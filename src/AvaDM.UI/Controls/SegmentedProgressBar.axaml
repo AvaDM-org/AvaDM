@@ -1,29 +1,19 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="using:AvaDM.UI.Controls"
              x:Class="AvaDM.UI.Controls.SegmentedProgressBar">
 
-    <!-- Flat rounded track; the fill is drawn by the child bar(s) added in code-behind and
-         clipped to this border's radius. -->
-    <Border x:Name="Track"
-            Height="6"
-            Background="{DynamicResource SurfaceAltBrush}"
-            CornerRadius="{StaticResource RadiusControl}"
-            ClipToBounds="True">
-        <Grid x:Name="Segments" />
-    </Border>
+    <!-- One bar per connection, each sized to its share of the file, 3px apart (docs/DESIGN.md section 4,
+         detail panel). The bars are added in code-behind. Add the "ok" or "paused" class to the control to
+         recolour them. -->
+    <Grid x:Name="Segments" ColumnSpacing="3" />
 
     <UserControl.Styles>
-        <!-- Each segment: flat primary fill on a transparent track, no radius, no gap - so a row
-             of them reads as one bar that has filled unevenly. -->
-        <Style Selector="ProgressBar.segment">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
-            <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
+        <Style Selector="ctl|SegmentedProgressBar.ok ProgressBar.segment">
+            <Setter Property="Foreground" Value="{DynamicResource Ok}" />
         </Style>
-        <Style Selector="ProgressBar.segment /template/ Border#PART_Indicator">
-            <Setter Property="CornerRadius" Value="0" />
+        <Style Selector="ctl|SegmentedProgressBar.paused ProgressBar.segment">
+            <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
         </Style>
     </UserControl.Styles>
 </UserControl>

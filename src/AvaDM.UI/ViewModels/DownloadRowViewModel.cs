@@ -231,6 +231,25 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
             ? FormatHelpers.FormatTimeLeft(TotalBytes - BytesDownloaded, SpeedBytesPerSecond)
             : string.Empty;
 
+    /// <summary>"139 MB of 365.5 MB" for the detail panel.</summary>
+    public string DownloadedText => TotalBytes > 0
+        ? $"{FormatHelpers.FormatBytes(BytesDownloaded)} of {FormatHelpers.FormatBytes(TotalBytes)}"
+        : $"{FormatHelpers.FormatBytes(BytesDownloaded)} of unknown size";
+
+    /// <summary>"1m 12s" remaining, or an em dash.</summary>
+    public string RemainingText => TimeLeftText.Length > 0 ? TimeLeftText.Replace(" left", string.Empty) : "—";
+
+    /// <summary>The per-connection bars of the detail panel: only while a live handle drives them.</summary>
+    public System.Collections.IEnumerable? DetailChunks => HasActiveHandle ? Chunks : null;
+
+    /// <summary>Colour class of the detail bar: green when finished, grey when paused.</summary>
+    public string DetailBarClass => DisplayStatus switch
+    {
+        DownloadDisplayStatus.Completed => "ok",
+        DownloadDisplayStatus.Paused or DownloadDisplayStatus.OnHold or DownloadDisplayStatus.Interrupted => "paused",
+        _ => string.Empty,
+    };
+
     /// <summary>True while a download is running but its total size isn't known yet (no Content-Length).</summary>
     public bool IsSizeUnknown => HasActiveHandle && State == DownloadState.Running && TotalBytes <= 0;
 
@@ -427,13 +446,15 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
         nameof(ResumeTip), nameof(ResumeGlyph), nameof(CanPause), nameof(CanResume), nameof(CanCancel), nameof(CanStartNow),
         nameof(CanReorderInQueue), nameof(CanCancelSchedule), nameof(CanOpenDownload), nameof(CanEditSpeedLimit),
         nameof(SpeedText), nameof(TimeLeftText), nameof(PercentText), nameof(IsSizeUnknown), nameof(SizeText),
-        nameof(IsSpeedLimited), nameof(SpeedLimitTip),
+        nameof(IsSpeedLimited), nameof(SpeedLimitTip), nameof(DownloadedText), nameof(RemainingText), nameof(DetailChunks),
+        nameof(DetailBarClass), nameof(ActiveConnectionsText),
     ];
 
     private static readonly string[] ProgressProperties =
     [
         nameof(ProgressPercent), nameof(PercentText), nameof(BytesText), nameof(SizeText), nameof(SpeedText),
         nameof(TimeLeftText), nameof(StatusDetail), nameof(HasStatusDetail), nameof(IsSizeUnknown), nameof(BarIsIndeterminate),
+        nameof(DownloadedText), nameof(RemainingText),
         nameof(IsSpeedLimited), nameof(SpeedLimitTip),
     ];
 
@@ -671,6 +692,17 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
     {
         if (!FileLauncher.OpenContainingFolder(DestinationPath))
             _host.ShowToast($"Couldn't open the folder for \"{FileName}\" - it may have been moved or deleted.");
+    }
+
+    [RelayCommand]
+    private async Task CopyPath()
+    {
+        var clipboard = Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime
+        { MainWindow: { } window }
+            ? Avalonia.Controls.TopLevel.GetTopLevel(window)?.Clipboard
+            : null;
+        if (clipboard is not null)
+            await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(clipboard, Path.GetDirectoryName(DestinationPath) ?? DestinationPath);
     }
 
     [RelayCommand]

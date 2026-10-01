@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaDM.UI.ViewModels"
+             xmlns:ctl="using:AvaDM.UI.Controls"
+             x:Class="AvaDM.UI.Views.RemoveConfirmationView"
+             x:DataType="vm:RemoveConfirmationViewModel">
+  <!-- Remove (keeps files) and Delete files share this dialog; Delete files is danger-styled. -->
+  <ctl:DialogShell Title="{Binding Title}" Width="{StaticResource WidthDialogSmall}"
+                   CloseCommand="{Binding DismissCommand}" ConfirmCommand="{Binding ConfirmCommand}">
+    <ctl:DialogShell.Footer>
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+        <Button Content="Cancel" Command="{Binding DismissCommand}" IsEnabled="{Binding !IsBusy}" />
+        <Button Classes.danger="{Binding DeleteFiles}" Classes.primary="{Binding !DeleteFiles}" Content="{Binding ConfirmText}"
+                Command="{Binding ConfirmCommand}" IsEnabled="{Binding !IsBusy}" />
+      </StackPanel>
+    </ctl:DialogShell.Footer>
+    <StackPanel Spacing="{StaticResource Space12}">
+      <TextBlock Classes="fg2" Text="{Binding Message}" TextWrapping="Wrap" />
+      <Border Classes="listBox" IsVisible="{Binding ShowNames}" Padding="12,8">
+        <ScrollViewer MaxHeight="140">
+          <ItemsControl ItemsSource="{Binding FileNames}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="secondary" Text="{Binding}" TextTrimming="CharacterEllipsis" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+      <TextBlock Classes="helper" Text="{Binding ActiveNote}" IsVisible="{Binding HasActiveNote}" TextWrapping="Wrap" />
+      <TextBlock Classes="helper bad" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+    </StackPanel>
+  </ctl:DialogShell>
+</UserControl>

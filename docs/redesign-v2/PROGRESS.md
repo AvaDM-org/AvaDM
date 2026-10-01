@@ -13,8 +13,8 @@ A fresh session continues from this file + DESIGN.md alone.
 
 ## Checklist
 - [x] 1. Foundation (tokens, theme loader, Figtree, icons, ControlThemes, `--gallery`)
-- [~] 2. Main window (done: top bar, filters/sort, header, rows, selection mode, status bar, speed popover, interrupted chip, empty states, toasts; detail panel + confirmation dialogs are step 3)
-- [ ] 3. Detail panel + confirmations
+- [x] 2. Main window
+- [x] 3. Detail panel + confirmations
 - [ ] 4. Add download + Import downloads
 - [ ] 5. Scheduler window
 - [ ] 6. Settings
@@ -46,5 +46,8 @@ single-instance lock. Tests: `dotnet run --project test/AvaDM.UI.Tests` (MTP run
 - Step 2: Remove / Delete files split lives in `RemoveConfirmationViewModel(rows, deleteFiles)`; the old single/bulk remove VMs and views were deleted.
 - Screenshots: no Avalonia MCP screenshot tool is available here, so Debug builds have a harness (`--demo --data <dir> --shot out.png --theme --no-glass --select --show status|type|sort|limit`); real popups are separate surfaces a window render does not capture, so `--show` places the flyout content inline.
 - Menus/popovers have no backdrop blur (Avalonia limit); the translucent `Menu` colour lets row text show through slightly.
+
+- Step 3: `DialogShell` control (Controls/DialogShell.cs) is the shared dialog shell: title + close, body, footer with hint and buttons; Esc closes, Enter / Ctrl+Enter confirms. Confirmations: `CancelConfirmationView`, `RemoveConfirmationView` (Remove keeps files; Delete files is its own danger dialog; names listed when several).
+- Step 3: detail panel (`DownloadDetailView`): General / Progress / Connections for one download, "Selection" summary for several; Took / Average speed / Connections come from the persisted record. Per-connection bars use `SegmentedProgressBar` (rewritten: one rounded bar per connection, 3px gaps).
 
 ## Open issues
