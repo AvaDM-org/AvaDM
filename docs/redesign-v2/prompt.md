@@ -1,12 +1,13 @@
 We're doing the full UI redesign now, end to end, in one pass. The app has no users, so there is no
 need to keep old views working between steps or to write compatibility shims. Replace old views, styles
 and view models outright. What must survive is behavior, not looks: DESIGN.md section 9a
-"Existing behavior to preserve". Stage 0 (audit) is done and DESIGN.md is reconciled with the code.
+"Existing behavior to preserve" (docs/DESIGN.md). Stage 0 (audit) is done and DESIGN.md is reconciled with the code.
 
-Read first: CLAUDE.md, then DESIGN.md (all of it). The mockups are in docs/design-files/:
-the PNGs (every screen, 2x, Dark glass and Frost, same names and order in both), the original HTML
-boards (*.dc.html; open the matching one for exact sizes and colors), and the two theme JSON files.
-List the folder first and tell me the layout in PROGRESS.md. File names: the light Main board is
+Read first: CLAUDE.md, then docs/DESIGN.md (all of it). The mockups are in docs/design-files/:
+png/dark/ and png/frost/ (every screen, 2x, same names and order in both), avadm-boards-html-and-themes/html/
+(the original *.dc.html boards; open the matching one for exact sizes and colors), and the two theme JSON
+files in avadm-boards-html-and-themes/ (copies also in docs/). Its README.md explains the export.
+List the folder first and record the layout in PROGRESS.md. File names: the light Main board is
 Frost.dc.html, other light boards end in "Light", and the PNGs are numbered 01-Main ... 20-UpdateNotice.
 DESIGN.md is the spec. If a picture and DESIGN.md disagree on a number, DESIGN.md wins. The mockups'
 blur is a browser approximation: Avalonia has no backdrop blur (DESIGN.md section 3 and 13).
@@ -30,7 +31,7 @@ Process (so nothing gets lost):
 
 Steps, in order:
 1. Foundation. Replace Dark.axaml/Light.axaml/Metrics.axaml with the two theme dictionaries (Dark glass,
-   Frost) from the theme JSON files, plus shared spac7ing/radius/height/typography resources. Theme
+   Frost) from the theme JSON files, plus shared spacing/radius/height/typography resources. Theme
    loader that parses a theme JSON into the same DynamicResource keys (instant switching, solidFallback
    for Glass; the loader should make the later Glass switch trivial). Keep the stored ThemeVariant
    preference; Dark stays the default. Embed Figtree (check +tnum). One 1.8-stroke icon set on a 24 grid.
