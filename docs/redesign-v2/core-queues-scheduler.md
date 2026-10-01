@@ -1,6 +1,6 @@
-# Core track B: named queues + recurring scheduler (in progress, core only)
+# Core track B: named queues + recurring scheduler (core done, UI pending)
 
-Status: **in progress** (tracking issue #44; all decisions answered below). B1-B3a are implemented and merged to `master` (see "Work log"); no UI yet, by design: the owner will test through the UI redesign. Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler") and to develop the core toward it. Today: one implicit queue, plus a per-download one-shot schedule.
+Status: **in progress** (tracking issue #44; all decisions answered below). The core is implemented and merged to `master`: B1-B4 (see "Work log"). Left: B7 (the UI, including the finished-queue countdown and OS actions) and B6 (console commands, not needed for now). No UI yet, by design: the owner will test through the UI redesign. Owner wants the UX of the Scheduler board (`docs/design-files/scheduler-*.png`, DESIGN.md section 9 "Scheduler"). The sections "Current state" and "Gaps to close in core" below are the pre-implementation audit, kept for history; the work log and as-built notes are the truth.
 
 ## Target (from the mockup)
 - Scheduler window: queue list on the left (name, summary like "Mon-Fri · 01:00 to 07:00", on/off switch, "Default" badge on Main queue, "New queue"), editor on the right, "Delete queue".
@@ -43,7 +43,7 @@ Status: **in progress** (tracking issue #44; all decisions answered below). B1-B
 
 ## Work log (resume here)
 
-All merged to `master` on 2026-10-01 (PRs #45, #47, #49, #51, in that order). Merged branches are kept on the remote:
+All merged to `master` on 2026-10-01 (PRs #45, #47, #49, #51, #53, #55, in that order). Merged branches are kept on the remote:
 
 | Step | Issue | PR | Branch |
 |---|---|---|---|
@@ -51,15 +51,17 @@ All merged to `master` on 2026-10-01 (PRs #45, #47, #49, #51, in that order). Me
 | B1 data model | #46 | #47 | `feat/46-queues-schema` |
 | B2 per-queue admission | #48 | #49 | `feat/48-per-queue-admission` |
 | B3a recurrence + open/close | #50 | #51 | `feat/50-queue-schedule` |
+| B4 queue-finished event (core) | #52 | #53 | `feat/52-queue-finished-event` |
+| B3b run-once queues | #54 | #55 | `feat/54-run-once-queues` |
 
 - [x] B0 issue + owner answers (all of 1-14 answered above)
 - [x] B1 `Queues` table, `Downloads.QueueId`, `PRAGMA user_version` = 1 migration (transactional, `VACUUM INTO` backup `<db>.bak-v0` first), queue CRUD. Persisted per-download options turned out to be done already in #42 (speed limit); `ChunkCount` stays a global setting.
 - [x] B2 admission = global cap + queue cap + queue enabled/open; priority start-now, then queue list order, then position; `MoveToQueueAsync`, `StartNowAsync`, queue create/update/delete (delete modes: move to Main / remove from list / remove and delete files); per-queue `QueueOrder`; atomic reorder under the admission lock.
 - [x] B3a `QueueSchedule` (pure local-time recurrence, DST) + `DownloadManager.StartScheduling()` loop and public `EvaluateSchedulesAsync()`; stop time / disable requeues running downloads (start-now exempt); no-stop-time queues close when out of work; late start inside a window, passed windows skipped. Scheduling is started at launch in `App.axaml.cs` and the console `Program.cs`.
 - [x] B3b (#54) `Scheduled` folded into run-once queues (decisions in answer 11 below): `QueueRecord.RunOnceDate` (schema v2, `<db>.bak-v1` backup), `ScheduleDownloadAsync` = create a run-once queue + `AddDownloadAsync` into it, `DownloadScheduler`/`CancelScheduledDownloadAsync`/`Downloads.ScheduledStartAtUtc` use removed (`DownloadState.Scheduled` stays as a retired raw value, migrated to Queued). The Add dialog still calls `ScheduleDownloadAsync`; UI status wording for these rows waits for B7.
-- [x] B4 (core, #52) `DownloadManager.QueueFinished` event. Semantics (owner, 2026-10-01): run-based (a download of the queue started since the last event; an idle queue never fires); only Running/Pending downloads and Queued ones in an open queue hold it back (Completed, Failed, Cancelled, Paused, Scheduled don't); a Failed download waits for its auto-retries; the Main queue behaves like any other; stop-time/cap requeues are not a download ending, but a stop-time requeue re-checks the queue. Still for the UI/host (B7): the cancellable countdown (Settings, default 1 minute) and the OS commands below (answer 14).
+- [x] B4 (core, #52) `DownloadManager.QueueFinished` event. Semantics (owner, 2026-10-01): run-based (a download of the queue started since the last event; an idle queue never fires); only Running/Pending downloads and Queued ones in an open queue hold it back (Completed, Failed and Cancelled don't, nor Paused ones); a Failed download waits for its auto-retries; the Main queue behaves like any other; stop-time/cap requeues are not a download ending, but a stop-time requeue re-checks the queue. Still for the UI/host (B7): the cancellable countdown (Settings, default 1 minute) and the OS commands below (answer 14).
 - [x] ~~B5 Per-queue speed limit~~ dropped (answer 9)
-- [ ] B6 console commands (owner 2026-10-01: not needed for now) (`queue add/list/delete/update`, `start-now`, `move`) so the core can be driven without the UI
+- [ ] B6 console commands (`queue add/list/delete/update`, `start-now`, `move`) so the core can be driven without the UI. Owner 2026-10-01: not needed for now.
 - [ ] B7 UI: Scheduler window, Add download Start now / Schedule / Add to queue, status wording (answer 12), queue column and "Move to queue" menu item (redesign stages 2-3). Call `EvaluateSchedulesAsync()` after a system resume.
 
 ### As-built notes worth knowing
