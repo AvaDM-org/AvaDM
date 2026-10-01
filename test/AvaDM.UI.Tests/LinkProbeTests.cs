@@ -188,6 +188,14 @@ public sealed class LinkExtractorTests
             links.Select(l => l.AbsoluteUri));
     }
 
+    [Fact]
+    public void ExtractFromHtml_FindsLinksInABrowserFragmentWithAMetaPrefix()
+    {
+        const string html = """<meta http-equiv="content-type" content="text/html; charset=utf-8"><div class="row"> <a class="btn" data-ep-link="1" href="https://dl.example.com/S01E01.mkv?userid=1&amp;md5=abc" rel="nofollow"> <i class="fas fa-link"></i> Episode 1 </a></div>""";
+
+        Assert.Equal(["https://dl.example.com/S01E01.mkv?userid=1&md5=abc"], LinkExtractor.ExtractFromHtml(html).Select(l => l.AbsoluteUri));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

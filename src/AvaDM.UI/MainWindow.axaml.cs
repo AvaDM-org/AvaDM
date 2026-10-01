@@ -118,10 +118,13 @@ public partial class MainWindow : Window
         || identifier.Contains("html", StringComparison.OrdinalIgnoreCase)
         || identifier.Contains("UniformResourceLocator", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The HTML flavour of a drag, where a browser keeps the real links of a multi-selection (its plain text is only the
-    /// visible labels). Read from whichever HTML format the source offers; some hand over bytes (UTF-8 or UTF-16) instead of a string.</summary>
+    /// <summary>The HTML flavours of a drag, where a browser keeps the real links of a multi-selection (its plain text is only the
+    /// visible labels). A source can offer several HTML-ish formats (Firefox adds <c>text/_moz_htmlcontext</c>, which is only the
+    /// enclosing markup, ahead of the real <c>text/html</c>), so every one is read and joined. Some hand over bytes (UTF-8 or
+    /// UTF-16) instead of a string.</summary>
     private static string? ReadHtml(IDataTransfer data)
     {
+        var parts = new List<string>();
         foreach (var format in data.Formats)
         {
             if (!format.Identifier.Contains("html", StringComparison.OrdinalIgnoreCase))
@@ -130,22 +133,21 @@ public partial class MainWindow : Window
             try
             {
                 if (format is DataFormat<string> stringFormat && data.TryGetValue(stringFormat) is { } html)
-                    return html;
-
-                if (format is DataFormat<byte[]> bytesFormat && data.TryGetValue(bytesFormat) is { Length: > 0 } bytes)
+                    parts.Add(html);
+                else if (format is DataFormat<byte[]> bytesFormat && data.TryGetValue(bytesFormat) is { Length: > 0 } bytes)
                 {
                     // UTF-16 payloads (Windows/X11 browsers) start with a BOM or alternate NUL bytes.
                     var utf16 = bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] || (bytes.Length > 1 && bytes[1] == 0);
-                    return utf16 ? System.Text.Encoding.Unicode.GetString(bytes) : System.Text.Encoding.UTF8.GetString(bytes);
+                    parts.Add(utf16 ? System.Text.Encoding.Unicode.GetString(bytes) : System.Text.Encoding.UTF8.GetString(bytes));
                 }
             }
             catch
             {
-                // Not readable on this platform; fall through to the next format.
+                // Not readable on this platform; try the next format.
             }
         }
 
-        return null;
+        return parts.Count == 0 ? null : string.Join('\n', parts);
     }
 
     private void ShowDropOverlay(DragEventArgs e)
@@ -161,11 +163,7 @@ public partial class MainWindow : Window
         e.DragEffects = usable ? DragDropEffects.Copy : DragDropEffects.None;
     }
 
-    private void OnDragEnter(object? sender, DragEventArgs e)
-    {
-        DumpDrop(e.DataTransfer); // TEMP-DNDLOG
-        ShowDropOverlay(e);
-    }
+    private void OnDragEnter(object? sender, DragEventArgs e) => ShowDropOverlay(e);
 
     private void OnDragOver(object? sender, DragEventArgs e) => ShowDropOverlay(e);
 
@@ -186,45 +184,8 @@ public partial class MainWindow : Window
             vm.IsDropActive = false;
     }
 
-    // TEMP-DNDLOG: remove with the DumpDrop call in OnDrop once the drop-link issue (#64) is diagnosed.
-    private static void DumpDrop(IDataTransfer data)
-    {
-        try
-        {
-            Serilog.Log.Information("[DNDLOG] Drop has {Count} format(s)", data.Formats.Count);
-            foreach (var format in data.Formats)
-            {
-                string content;
-                try
-                {
-                    content = format switch
-                    {
-                        DataFormat<string> sf => "string: " + data.TryGetValue(sf),
-                        DataFormat<byte[]> bf when data.TryGetValue(bf) is { } b =>
-                            $"bytes[{b.Length}] utf8: {System.Text.Encoding.UTF8.GetString(b)} | utf16: {System.Text.Encoding.Unicode.GetString(b)}",
-                        _ => "(not string/bytes)",
-                    };
-                }
-                catch (Exception ex)
-                {
-                    content = "read failed: " + ex.Message;
-                }
-
-                Serilog.Log.Information("[DNDLOG] Format {Id} ({Type}), kind {Kind}:\n{Content}", format.Identifier, format.GetType().Name, format.Kind, content);
-            }
-
-            Serilog.Log.Information("[DNDLOG] TryGetText: {Text}", data.TryGetText());
-            Serilog.Log.Information("[DNDLOG] TryGetFiles: {Files}", data.TryGetFiles()?.Select(f => f.TryGetLocalPath() ?? f.Path.ToString()));
-        }
-        catch (Exception ex)
-        {
-            Serilog.Log.Warning(ex, "[DNDLOG] dump failed");
-        }
-    }
-
     private async void OnDrop(object? sender, DragEventArgs e)
     {
-        DumpDrop(e.DataTransfer); // TEMP-DNDLOG
         _dragLeaveTimer?.Stop();
         if (Vm is not { } vm)
             return;
