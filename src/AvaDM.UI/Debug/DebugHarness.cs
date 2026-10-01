@@ -75,7 +75,7 @@ public static class DebugHarness
         if (button.Classes.Contains("dropdown")) button.Classes.Add("open");
     }
 
-    /// <summary>Scripted UI state for screenshots: <c>--select 1,2</c> (row indexes), <c>--search text</c>,
+    /// <summary>Scripted UI state for screenshots: <c>--select 1,2</c> (row indexes) or <c>--select all</c> (timed Select all), <c>--search text</c>,
     /// <c>--show status|type|sort|limit</c>, <c>--page settings</c>.</summary>
     public static void AfterOpened(Window window, ViewModels.MainWindowViewModel vm, string[] args)
     {
@@ -114,7 +114,14 @@ public static class DebugHarness
         DispatcherTimer.RunOnce(() =>
         {
             var list = vm.DownloadListViewModel;
-            if (Arg(args, "--select") is { } sel)
+            if (Arg(args, "--select") == "all")
+            {
+                // The header checkbox path, timed: `--select all --many 3000` is the Select all performance check.
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                list.SelectAllState = true;
+                Console.WriteLine($"[harness] Select all: {list.SelectedDownloads.Count} of {list.FilteredDownloads.Count} rows in {sw.ElapsedMilliseconds} ms");
+            }
+            else if (Arg(args, "--select") is { } sel)
                 foreach (var part in sel.Split(',', StringSplitOptions.RemoveEmptyEntries))
                     if (int.TryParse(part, out var i) && i >= 0 && i < list.FilteredDownloads.Count)
                         list.SelectedDownloads.Add(list.FilteredDownloads[i]);

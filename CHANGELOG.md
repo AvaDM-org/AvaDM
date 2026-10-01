@@ -103,6 +103,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Fixed
 
+- Select all froze the window on long lists (about 10 s for 3,000 downloads) because each row was selected one at a time; it is now a single step (about 20 ms).
+
 - Esc clears the download selection.
 
 - Choosing an option in the Status, Type or Sort dropdown, or in the queue picker, closed the menu without applying the choice.

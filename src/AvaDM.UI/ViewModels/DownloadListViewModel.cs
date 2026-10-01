@@ -119,7 +119,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
 
     /// <summary>Rows the user has ticked/selected. Two-way bound to the list's <c>SelectedItems</c>, so it
     /// tracks click / Ctrl+click / Shift+click / row checkbox / select-all alike.</summary>
-    public ObservableCollection<DownloadRowViewModel> SelectedDownloads { get; } = new();
+    public SelectionCollection<DownloadRowViewModel> SelectedDownloads { get; } = new();
 
     /// <summary>Guards <see cref="SelectAllState"/> against re-entrancy.</summary>
     private bool _syncingSelectAll;
@@ -728,8 +728,14 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
             return;
 
         MultiTitle = $"{rows.Count} downloads selected";
-        var names = rows.Select(r => r.FileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
-        MultiNames = names[0] + " – " + names[^1];
+        string first = rows[0].FileName, last = first;
+        foreach (var row in rows)
+        {
+            if (StringComparer.OrdinalIgnoreCase.Compare(row.FileName, first) < 0) first = row.FileName;
+            if (StringComparer.OrdinalIgnoreCase.Compare(row.FileName, last) > 0) last = row.FileName;
+        }
+
+        MultiNames = first + " – " + last;
         var total = rows.Sum(r => r.TotalBytes);
         MultiTotalSize = total > 0 ? FormatHelpers.FormatBytes(total) : "—";
         var done = rows.Sum(r => r.BytesDownloaded);
@@ -968,10 +974,14 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
 
         // Selection only ever covers what's on screen - a row filtered out drops out of the selection too,
         // so Delete and the bulk actions never act on hidden rows.
-        for (var i = SelectedDownloads.Count - 1; i >= 0; i--)
+        if (SelectedDownloads.Count > 0)
         {
-            if (!FilteredDownloads.Contains(SelectedDownloads[i]))
-                SelectedDownloads.RemoveAt(i);
+            var visible = new HashSet<DownloadRowViewModel>(FilteredDownloads);
+            for (var i = SelectedDownloads.Count - 1; i >= 0; i--)
+            {
+                if (!visible.Contains(SelectedDownloads[i]))
+                    SelectedDownloads.RemoveAt(i);
+            }
         }
 
         FilterNote = IsFiltering ? $"Showing {FilteredDownloads.Count} of {_allRows.Count}" : string.Empty;
@@ -999,11 +1009,8 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
 
         if (value == true)
         {
-            foreach (var row in FilteredDownloads)
-            {
-                if (!SelectedDownloads.Contains(row))
-                    SelectedDownloads.Add(row);
-            }
+            // One Reset instead of a change event per row (see SelectionCollection).
+            SelectedDownloads.ReplaceAll(FilteredDownloads);
         }
         else
         {
@@ -1016,7 +1023,15 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
         _syncingSelectAll = true;
         try
         {
-            var selectedVisible = FilteredDownloads.Count(SelectedDownloads.Contains);
+            var selectedVisible = 0;
+            if (SelectedDownloads.Count > 0)
+            {
+                var selected = new HashSet<DownloadRowViewModel>(SelectedDownloads);
+                foreach (var row in FilteredDownloads)
+                    if (selected.Contains(row))
+                        selectedVisible++;
+            }
+
             SelectAllState = selectedVisible == 0
                 ? false
                 : selectedVisible == FilteredDownloads.Count ? true : null;
