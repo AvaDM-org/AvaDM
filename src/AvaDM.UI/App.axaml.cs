@@ -65,6 +65,8 @@ public partial class App : Application
 
             _httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             var downloadManager = new DownloadManager(_httpClient, settings);
+            // Queue schedules only act while this runs, so it starts with the app, not on first use.
+            downloadManager.StartScheduling();
             var updateService = new UpdateService(_httpClient);
 
             var mainWindowViewModel = new MainWindowViewModel(
