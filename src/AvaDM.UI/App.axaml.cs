@@ -103,7 +103,7 @@ public partial class App : Application
             var updateService = new UpdateService(_httpClient);
 
             var mainWindowViewModel = new MainWindowViewModel(
-                downloadManager, settings, uiPreferences, closeToTray, doubleClickAction,
+                downloadManager, settings, uiPreferences, ThemeManager, closeToTray, doubleClickAction,
                 autoUpdateEnabled, autoResumeDownloadsOnStartup, updateService, new LinkProbe(_httpClient), () => desktop.Shutdown());
             var window = new MainWindow { DataContext = mainWindowViewModel };
 #if DEBUG

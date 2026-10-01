@@ -116,6 +116,9 @@
         <!-- Connections -->
         <Panel Grid.Row="1" IsVisible="{Binding IsConnectionsTab}">
           <ScrollViewer DataContext="{Binding DetailRow}" x:DataType="vm:DownloadRowViewModel" Margin="20,4,20,8">
+            <StackPanel>
+            <TextBlock Classes="helper" Text="Connections are shown while the download is running." Margin="0,12"
+                       IsVisible="{Binding !HasActiveHandle}" />
             <ItemsControl ItemsSource="{Binding DetailChunks}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ChunkRowViewModel">
@@ -129,9 +132,9 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </StackPanel>
           </ScrollViewer>
-          <TextBlock Classes="helper" Text="Connections are shown while the download is running." HorizontalAlignment="Center"
-                     VerticalAlignment="Center" IsVisible="{Binding !DetailRow.HasActiveHandle, FallbackValue=False}" />
+
         </Panel>
       </Grid>
 

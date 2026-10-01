@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using AvaDM.Core;
 using AvaDM.UI.Services;
+using AvaDM.UI.Theming;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -43,6 +44,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         DownloadManager downloadManager,
         DownloadSettings settings,
         UiPreferencesRepository uiPreferences,
+        ThemeManager themes,
         bool closeToTray,
         DownloadDoubleClickAction doubleClickAction,
         bool autoUpdateEnabled,
@@ -52,7 +54,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Action requestAppExit)
     {
         _settingsViewModel = new SettingsViewModel(
-            settings, downloadManager, uiPreferences, NavigateToDownloads, closeToTray, doubleClickAction,
+            settings, downloadManager, uiPreferences, themes, NavigateToDownloads, closeToTray, doubleClickAction,
             autoUpdateEnabled, autoResumeDownloadsOnStartup, updateService, ShowUpdateAvailableToast, requestAppExit);
         _downloadListViewModel = new DownloadListViewModel(
             downloadManager, settings, uiPreferences, linkProbe, NavigateToSettings, () => _settingsViewModel.DoubleClickAction, ShowToast);
@@ -112,6 +114,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             onAction: () =>
             {
                 NavigateToSettings();
+                _settingsViewModel.ShowAbout();
                 _settingsViewModel.InstallUpdateCommand.Execute(null);
             },
             autoDismiss: false,

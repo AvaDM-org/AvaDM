@@ -17,7 +17,7 @@ A fresh session continues from this file + DESIGN.md alone.
 - [x] 3. Detail panel + confirmations
 - [x] 4. Add download + Import downloads
 - [x] 5. Scheduler window
-- [ ] 6. Settings
+- [x] 6. Settings
 - [ ] 7. Drag and drop, Glass switch, theme cards, Import theme
 - [ ] 8. Final pass
 
@@ -57,5 +57,9 @@ single-instance lock. Tests: `dotnet run --project test/AvaDM.UI.Tests` (MTP run
 
 - Step 5: Scheduler = `SchedulerWindow` (modal, 980x640, same borderless glass shell as the main window) + `SchedulerViewModel`. Edits apply after a 350 ms pause through `UpdateQueueAsync`; invalid input (bad HH:mm, start == stop, missing name) is shown inline and not saved. Start / stop are text fields (HH:mm, 24 h) with a clock icon, not a time picker. Opened from "Manage queues…" and from a new "Scheduler" chip in the status bar (not in the mockups; added because otherwise the window is only reachable from inside Add download).
 - Step 5: when-finished host side is built: `CountdownViewModel` (30 s, Cancel) shown top-centre by `MainWindowViewModel` on `QueueFinished`; `PowerActions` runs Sleep / Shut down (systemctl, `shutdown`/rundll32, pmset/osascript) and Quit exits the app. Only one countdown at a time. Not tested against a real suspend/poweroff.
+
+- Step 6: Settings are five pages (`SettingsView`, nav on a Panel). Everything applies at once: switches/segmented controls immediately, Downloads fields after a 400 ms pause, each validated on its own (an invalid folder / MB/s value is shown inline and skipped). Changing "Simultaneous downloads" calls `EnforceConcurrencyLimitAsync` + `AdmitQueuedDownloadsAsync`. "Limit total speed" is the same live limit as the status-bar chip (both follow `GlobalSpeedLimitChanged`). Repository path is read-only with Open folder; a Themes folder row was added to Storage.
+- Step 6: updater is one `UpdateState` enum (Idle, Checking, UpToDate, Available, CheckFailed, Downloading, Paused, Verifying, Installing, Restarting, FinishManually, Failed; Cancelled goes straight back to Available). The card shows bytes / speed (smoothed over ~1 s) / ETA; Cancel is disabled while installing; macOS has no Pause; .deb and unknown channels say "Open release page". `InstallUpdateCommand`, `PauseUpdateCommand`, `ResumeUpdateCommand`, `CancelUpdateCommand`, `CheckForUpdatesCommand` and `UpdateService.ApplyUpdateAsync` are unchanged in contract. The update toast ("Update available") opens Settings > About & updates and starts the install.
+- Step 6: the Appearance page has theme cards with live previews (drawn from each theme's own tokens), the Glass switch, Import theme… (file picker) and a contrast warning; the theme choice persists as `ThemeId` (legacy `ThemeVariant` is still written, and read as Dark/Light on first run).
 
 ## Open issues

@@ -85,7 +85,24 @@ public static class DebugHarness
             if (Arg(args, "--search") is { } search) list.SearchText = search;
             if (Arg(args, "--status") is { } status && list.StatusOptions.FirstOrDefault(o => o.Label.Equals(status, StringComparison.OrdinalIgnoreCase)) is { } so)
                 so.SelectCommand.Execute(null);
-            if (Arg(args, "--page") == "settings") vm.SettingsViewModel.GetType();
+            if (Arg(args, "--page") == "settings")
+            {
+                vm.NavigateToSettingsCommand.Execute(null);
+                if (int.TryParse(Arg(args, "--spage"), out var sp)) vm.SettingsViewModel.PageIndex = sp;
+                if (int.TryParse(Arg(args, "--update"), out var us))
+                {
+                    var settingsVm = vm.SettingsViewModel;
+                    settingsVm.LatestUpdateCheck = new Services.UpdateCheckResult(true, "3.1.0", "3.2.0", "https://example.com", Services.UpdateChannel.LinuxAppImage,
+                        new Services.GitHubReleaseAsset("AvaDM.AppImage", "https://example.com/a", 34_190_000), null);
+                    settingsVm.UpdateTotalBytes = 34_190_000;
+                    settingsVm.UpdateBytes = 13_000_000;
+                    settingsVm.UpdateSpeedText = "2.1 MB/s";
+                    settingsVm.UpdateEtaText = "about 10 s left";
+                    settingsVm.UpdateError = "The checksum didn't match the published one. Try again in a few minutes.";
+                    settingsVm.FinishMessage = "Opened the release page - update the .deb through your package manager, or download it there.";
+                    settingsVm.UpdateState = (ViewModels.UpdateState)us;
+                }
+            }
         }, TimeSpan.FromMilliseconds(300));
 
         DispatcherTimer.RunOnce(() =>

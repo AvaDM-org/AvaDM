@@ -32,6 +32,9 @@ public sealed class ThemeManager
     }
 
     public IReadOnlyList<ThemeDefinition> Themes => _themes;
+
+    /// <summary>Folder user themes are loaded from and imported into.</summary>
+    public string? UserThemesDirectory => _userThemesDirectory;
     public ThemeDefinition Current { get; private set; }
 
     /// <summary>The user's Glass effect setting.</summary>

@@ -1,479 +1,459 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:AvaDM.UI.ViewModels"
-             xmlns:controls="using:AvaDM.UI.Controls"
-             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             xmlns:ctl="using:AvaDM.UI.Controls"
+             xmlns:views="using:AvaDM.UI.Views"
              x:Class="AvaDM.UI.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
-    <ScrollViewer>
-        <StackPanel Margin="{StaticResource PanelPadding}" Spacing="{StaticResource SpaceMd}">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                <Button Grid.Column="0" Classes="icon"
-                        Command="{Binding CloseSettingsCommand}"
-                        ToolTip.Tip="Back to downloads">
-                    <Path Classes="buttonIcon" Data="{StaticResource ChevronLeftGeometry}" />
-                </Button>
-                <TextBlock Grid.Column="1"
-                           Text="Settings"
-                           FontSize="{StaticResource HeadingLgFontSize}"
-                           FontWeight="{StaticResource HeadingLgFontWeight}"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
-                           VerticalAlignment="Center" />
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource SpaceSm}" VerticalAlignment="Center">
-                    <HyperlinkButton NavigateUri="https://github.com/AvaDM-org/AvaDM"
-                                     ToolTip.Tip="Visit GitHub repository">
-                        <Border Background="White"
-                                CornerRadius="3"
-                                Padding="1">
-                            <Image Source="avares://AvaDM.UI/Assets/github-logo.png" Width="25" Height="25" />
-                        </Border>
-                    </HyperlinkButton>
-                </StackPanel>
-            </Grid>
 
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Downloads &amp; Concurrency"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
+  <!-- Settings (docs/DESIGN.md section 6): navigation on a Panel background, one page at a time. Everything applies
+       immediately; there is no Save button. -->
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="{StaticResource GridWidthSettingsNav}" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
 
-                    <StackPanel Spacing="{StaticResource SpaceXs}">
-                        <TextBlock Text="Download directory"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                            <TextBox Grid.Column="0" Text="{Binding DownloadDirectory, Mode=TwoWay}" />
-                            <Button Grid.Column="1" Classes="secondary" Content="Browse..."
-                                    Click="OnBrowseDirectoryClick" />
-                        </Grid>
-                    </StackPanel>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Connections per download"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <NumericUpDown Grid.Column="1" Value="{Binding ChunkCount, Mode=TwoWay}"
-                                       Minimum="1" Maximum="64" Increment="1"
-                                       Width="{StaticResource SettingsNumericFieldWidth}" />
-                    </Grid>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Max concurrent downloads"
-                                   ToolTip.Tip="How many downloads run at once. A download added beyond this limit is queued and starts automatically once a slot frees up - see the downloads list's Queued rows."
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <NumericUpDown Grid.Column="1" Value="{Binding MaxConcurrentDownloads, Mode=TwoWay}"
-                                       Minimum="1" Maximum="100" Increment="1"
-                                       Width="{StaticResource SettingsNumericFieldWidth}" />
-                    </Grid>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Max retry attempts"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <NumericUpDown Grid.Column="1" Value="{Binding MaxRetryAttempts, Mode=TwoWay}"
-                                       Minimum="0" Maximum="20" Increment="1"
-                                       Width="{StaticResource SettingsNumericFieldWidth}" />
-                    </Grid>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Retry base delay (seconds)"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <TextBox Grid.Column="1"
-                                 Text="{Binding RetryBaseDelaySecondsInput, Mode=TwoWay}"
-                                 Width="{StaticResource SettingsNumericFieldWidth}" />
-                    </Grid>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Inactivity timeout (seconds)"
-                                   ToolTip.Tip="How long an attempt can go without receiving any data before it's retried. Not a cap on total download time - a slow-but-steady transfer is unaffected, only a stalled one."
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <TextBox Grid.Column="1"
-                                 Text="{Binding InactivityTimeoutSecondsInput, Mode=TwoWay}"
-                                 Width="{StaticResource SettingsNumericFieldWidth}" />
-                    </Grid>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Auto-retry failed downloads"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <NumericUpDown Grid.Column="1" Value="{Binding AutoRetryAttempts, Mode=TwoWay}"
-                                       Minimum="0" Maximum="100" Increment="1"
-                                       Width="{StaticResource SettingsNumericFieldWidth}" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Total Speed Limit"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Limit total speed"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <controls:SpeedLimitEditor Grid.Column="1"
-                                                    SpeedLimitBytesPerSecond="{Binding SpeedLimitBytesPerSecond, Mode=TwoWay}"
-                                                    HorizontalAlignment="Left" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Storage"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Repository path"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <TextBox Grid.Column="1"
-                                 Text="{Binding RepositoryPathInput, Mode=TwoWay}" />
-                    </Grid>
-
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0" Text="Log files"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <SelectableTextBlock Grid.Column="1" Text="{Binding LogDirectoryHint}"
-                                              FontSize="{StaticResource BodyMdFontSize}"
-                                              Foreground="{DynamicResource TextSecondaryBrush}"
-                                              VerticalAlignment="Center" />
-                        <Button Grid.Column="2" Classes="secondary" Content="Open"
-                                Command="{Binding OpenLogFolderCommand}" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Appearance"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpaceXs}">
-                        <Panel>
-                            <Button Classes="primary" Content="Dark"
-                                    Command="{Binding SelectDarkThemeCommand}"
-                                    IsVisible="{Binding IsDarkSelected}" />
-                            <Button Classes="secondary" Content="Dark"
-                                    Command="{Binding SelectDarkThemeCommand}"
-                                    IsVisible="{Binding !IsDarkSelected}" />
-                        </Panel>
-                        <Panel>
-                            <Button Classes="primary" Content="Light"
-                                    Command="{Binding SelectLightThemeCommand}"
-                                    IsVisible="{Binding IsLightSelected}" />
-                            <Button Classes="secondary" Content="Light"
-                                    Command="{Binding SelectLightThemeCommand}"
-                                    IsVisible="{Binding !IsLightSelected}" />
-                        </Panel>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Downloaded Item Double-Click"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="What should double-clicking a completed download do?"
-                               FontSize="{StaticResource BodyMdFontSize}"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpaceXs}">
-                        <Panel>
-                            <Button Classes="primary" Content="Open File"
-                                    Command="{Binding SelectDoubleClickOpenFileCommand}"
-                                    IsVisible="{Binding IsDoubleClickOpenFileSelected}" />
-                            <Button Classes="secondary" Content="Open File"
-                                    Command="{Binding SelectDoubleClickOpenFileCommand}"
-                                    IsVisible="{Binding !IsDoubleClickOpenFileSelected}" />
-                        </Panel>
-                        <Panel>
-                            <Button Classes="primary" Content="Open Containing Folder"
-                                    Command="{Binding SelectDoubleClickOpenContainingFolderCommand}"
-                                    IsVisible="{Binding IsDoubleClickOpenContainingFolderSelected}" />
-                            <Button Classes="secondary" Content="Open Containing Folder"
-                                    Command="{Binding SelectDoubleClickOpenContainingFolderCommand}"
-                                    IsVisible="{Binding !IsDoubleClickOpenContainingFolderSelected}" />
-                        </Panel>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Window Closing"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpaceXs}">
-                        <Panel>
-                            <Button Classes="primary" Content="Minimize to Tray"
-                                    Command="{Binding SelectCloseToTrayCommand}"
-                                    IsVisible="{Binding IsCloseToTraySelected}" />
-                            <Button Classes="secondary" Content="Minimize to Tray"
-                                    Command="{Binding SelectCloseToTrayCommand}"
-                                    IsVisible="{Binding !IsCloseToTraySelected}" />
-                        </Panel>
-                        <Panel>
-                            <Button Classes="primary" Content="Close App"
-                                    Command="{Binding SelectCloseAppCommand}"
-                                    IsVisible="{Binding IsCloseAppSelected}" />
-                            <Button Classes="secondary" Content="Close App"
-                                    Command="{Binding SelectCloseAppCommand}"
-                                    IsVisible="{Binding !IsCloseAppSelected}" />
-                        </Panel>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Startup"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Launch AvaDM automatically when you log in? It starts minimized to the tray."
-                               FontSize="{StaticResource BodyMdFontSize}"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpaceXs}">
-                        <Panel>
-                            <Button Classes="primary" Content="Start with System"
-                                    Command="{Binding SelectStartWithSystemEnabledCommand}"
-                                    IsVisible="{Binding IsStartWithSystemEnabledSelected}" />
-                            <Button Classes="secondary" Content="Start with System"
-                                    Command="{Binding SelectStartWithSystemEnabledCommand}"
-                                    IsVisible="{Binding !IsStartWithSystemEnabledSelected}" />
-                        </Panel>
-                        <Panel>
-                            <Button Classes="primary" Content="Don't Start with System"
-                                    Command="{Binding SelectStartWithSystemDisabledCommand}"
-                                    IsVisible="{Binding IsStartWithSystemDisabledSelected}" />
-                            <Button Classes="secondary" Content="Don't Start with System"
-                                    Command="{Binding SelectStartWithSystemDisabledCommand}"
-                                    IsVisible="{Binding !IsStartWithSystemDisabledSelected}" />
-                        </Panel>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Startup"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Automatically resume every download left running, paused, or queued the last time AvaDM closed?"
-                               FontSize="{StaticResource BodyMdFontSize}"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpaceXs}">
-                        <Panel>
-                            <Button Classes="primary" Content="Resume Automatically"
-                                    Command="{Binding SelectAutoResumeDownloadsOnStartupEnabledCommand}"
-                                    IsVisible="{Binding IsAutoResumeDownloadsOnStartupEnabledSelected}" />
-                            <Button Classes="secondary" Content="Resume Automatically"
-                                    Command="{Binding SelectAutoResumeDownloadsOnStartupEnabledCommand}"
-                                    IsVisible="{Binding !IsAutoResumeDownloadsOnStartupEnabledSelected}" />
-                        </Panel>
-                        <Panel>
-                            <Button Classes="primary" Content="Don't Resume Automatically"
-                                    Command="{Binding SelectAutoResumeDownloadsOnStartupDisabledCommand}"
-                                    IsVisible="{Binding IsAutoResumeDownloadsOnStartupDisabledSelected}" />
-                            <Button Classes="secondary" Content="Don't Resume Automatically"
-                                    Command="{Binding SelectAutoResumeDownloadsOnStartupDisabledCommand}"
-                                    IsVisible="{Binding !IsAutoResumeDownloadsOnStartupDisabledSelected}" />
-                        </Panel>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Updates"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Check for a newer AvaDM version automatically when the app starts?"
-                               FontSize="{StaticResource BodyMdFontSize}"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpaceXs}">
-                        <Panel>
-                            <Button Classes="primary" Content="Check Automatically"
-                                    Command="{Binding SelectAutoUpdateEnabledCommand}"
-                                    IsVisible="{Binding IsAutoUpdateEnabledSelected}" />
-                            <Button Classes="secondary" Content="Check Automatically"
-                                    Command="{Binding SelectAutoUpdateEnabledCommand}"
-                                    IsVisible="{Binding !IsAutoUpdateEnabledSelected}" />
-                        </Panel>
-                        <Panel>
-                            <Button Classes="primary" Content="Don't Check Automatically"
-                                    Command="{Binding SelectAutoUpdateDisabledCommand}"
-                                    IsVisible="{Binding IsAutoUpdateDisabledSelected}" />
-                            <Button Classes="secondary" Content="Don't Check Automatically"
-                                    Command="{Binding SelectAutoUpdateDisabledCommand}"
-                                    IsVisible="{Binding !IsAutoUpdateDisabledSelected}" />
-                        </Panel>
-                    </StackPanel>
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource SpaceSm}">
-                        <TextBlock Grid.Column="0"
-                                   Text="{Binding CurrentVersion, StringFormat='Version {0}'}"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{Binding UpdateStatusMessage}"
-                                   IsVisible="{Binding HasUpdateStatusMessage}"
-                                   FontSize="{StaticResource BodyMdFontSize}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center"
-                                   TextWrapping="Wrap" />
-                        <Button Grid.Column="2" Classes="secondary" Content="Check for Updates"
-                                Command="{Binding CheckForUpdatesCommand}" />
-                        <Button Grid.Column="3" Classes="primary" Content="Update Now"
-                                Command="{Binding InstallUpdateCommand}"
-                                IsVisible="{Binding IsUpdateAvailable}" />
-                    </Grid>
-
-                    <!-- Download progress for a self-applied update, with pause/resume/cancel -
-                         deliberately just these three (no open-folder/remove, unlike a download
-                         row's action strip): the update asset is a throwaway staging file, not
-                         something the user manages directly. Cancelling deletes it immediately,
-                         with no confirmation - see SettingsViewModel.CancelUpdate. -->
-                    <Grid IsVisible="{Binding IsUpdateDownloading}"
-                          ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource SpaceXs}"
-                          VerticalAlignment="Center">
-                        <controls:SegmentedProgressBar Grid.Column="0"
-                                                       Value="{Binding UpdateDownloadProgressPercent}"
-                                                       IsIndeterminate="{Binding UpdateDownloadIsIndeterminate}"
-                                                       VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Classes="icon"
-                                Command="{Binding PauseUpdateCommand}" IsVisible="{Binding CanPauseUpdate}"
-                                ToolTip.Tip="Pause">
-                            <Path Classes="buttonIcon" Data="{StaticResource PauseGeometry}" />
-                        </Button>
-                        <Button Grid.Column="2" Classes="icon"
-                                Command="{Binding ResumeUpdateCommand}" IsVisible="{Binding CanResumeUpdate}"
-                                ToolTip.Tip="Resume">
-                            <Path Classes="buttonIcon" Data="{StaticResource PlayGeometry}" />
-                        </Button>
-                        <Button Grid.Column="3" Classes="icon"
-                                Command="{Binding CancelUpdateCommand}"
-                                ToolTip.Tip="Cancel">
-                            <Path Classes="buttonIcon" Data="{StaticResource CloseGeometry}" />
-                        </Button>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusCard}"
-                    Padding="{StaticResource PanelPadding}"
-                    IsVisible="{Binding ShowDesktopShortcutSection}">
-                <StackPanel Spacing="{StaticResource SpaceSm}">
-                    <TextBlock Text="Desktop Shortcut"
-                               FontSize="{StaticResource HeadingSmFontSize}"
-                               FontWeight="{StaticResource HeadingSmFontWeight}"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Add AvaDM to your applications menu."
-                               FontSize="{StaticResource BodyMdFontSize}"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpaceXs}">
-                        <Panel>
-                            <Button Classes="primary" Content="Add to Applications Menu"
-                                    Command="{Binding CreateDesktopShortcutCommand}"
-                                    IsVisible="{Binding IsDesktopShortcutCreatedSelected}" />
-                            <Button Classes="secondary" Content="Add to Applications Menu"
-                                    Command="{Binding CreateDesktopShortcutCommand}"
-                                    IsVisible="{Binding !IsDesktopShortcutCreatedSelected}" />
-                        </Panel>
-                        <Panel>
-                            <Button Classes="primary" Content="Remove Shortcut"
-                                    Command="{Binding RemoveDesktopShortcutCommand}"
-                                    IsVisible="{Binding IsDesktopShortcutRemovedSelected}" />
-                            <Button Classes="secondary" Content="Remove Shortcut"
-                                    Command="{Binding RemoveDesktopShortcutCommand}"
-                                    IsVisible="{Binding !IsDesktopShortcutRemovedSelected}" />
-                        </Panel>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <TextBlock Text="{Binding ErrorMessage}"
-                       IsVisible="{Binding HasError}"
-                       FontSize="{StaticResource BodyMdFontSize}"
-                       Foreground="{DynamicResource DangerBrush}"
-                       TextWrapping="Wrap" />
-            <TextBlock Text="{Binding StatusMessage}"
-                       IsVisible="{Binding HasStatusMessage}"
-                       FontSize="{StaticResource BodyMdFontSize}"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       TextWrapping="Wrap" />
-
-            <StackPanel Orientation="Horizontal"
-                        HorizontalAlignment="Right"
-                        Spacing="{StaticResource SpaceSm}">
-                <Button Classes="secondary" Content="Back to Downloads"
-                        Command="{Binding CloseSettingsCommand}" />
-                <Button Classes="primary" Content="Save Settings"
-                        Command="{Binding SaveCommand}" />
-            </StackPanel>
+    <Border Classes="panel hairRight" WindowDecorationProperties.ElementRole="TitleBar">
+      <StackPanel Margin="12,16,12,12" Spacing="{StaticResource Space4}">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}" Margin="0,0,0,12">
+          <Button Classes="iconSm" Command="{Binding CloseSettingsCommand}" AutomationProperties.Name="Back to downloads" ToolTip.Tip="Back to downloads">
+            <ctl:Icon Data="{StaticResource IconChevronLeft}" Size="14" />
+          </Button>
+          <TextBlock Classes="dialogTitle" Text="Settings" VerticalAlignment="Center" />
         </StackPanel>
-    </ScrollViewer>
+        <ListBox x:Name="Nav" ItemsSource="{Binding PageNames}" SelectedIndex="{Binding PageIndex, Mode=TwoWay}">
+          <ListBox.ItemContainerTheme>
+            <ControlTheme TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+              <Setter Property="Height" Value="{StaticResource HeightButton}" />
+              <Setter Property="Padding" Value="12,0" />
+              <Setter Property="Margin" Value="0,1" />
+            </ControlTheme>
+          </ListBox.ItemContainerTheme>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" FontWeight="SemiBold" /></DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Column="1" RowDefinitions="Auto,*">
+      <Border Height="{StaticResource HeightTopBar}" WindowDecorationProperties.ElementRole="TitleBar">
+        <views:WindowControls HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0" />
+      </Border>
+      <ScrollViewer Grid.Row="1">
+        <StackPanel Margin="56,0,56,24" MaxWidth="820" HorizontalAlignment="Stretch">
+      <StackPanel IsVisible="{Binding IsGeneralPage}" Spacing="{StaticResource Space12}">
+        <TextBlock Classes="pageTitle" Text="General" />
+        <TextBlock Classes="fg3" Text="How AvaDM starts, closes and opens finished downloads." Margin="0,0,0,8" />
+        <TextBlock Classes="sectionHeading" Text="STARTUP" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <StackPanel>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Launch when I log in" />
+              <TextBlock Classes="helper" Text="AvaDM starts minimized to the tray (it is launched with --minimized)." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ToggleSwitch IsChecked="{Binding StartWithSystem, Mode=TwoWay}" AutomationProperties.Name="Launch when I log in" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Resume interrupted downloads" />
+              <TextBlock Classes="helper" Text="Restart downloads that were running when AvaDM closed." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ToggleSwitch IsChecked="{Binding AutoResumeDownloadsOnStartup, Mode=TwoWay}" AutomationProperties.Name="Resume interrupted downloads" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="sectionHeading" Text="APPLICATIONS MENU" Margin="0,8,0,0" IsVisible="{Binding ShowDesktopShortcutSection}" />
+        <Border Classes="settingGroup" IsVisible="{Binding ShowDesktopShortcutSection}">
+          <StackPanel>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Applications menu shortcut" />
+              <TextBlock Classes="helper" Text="Adds AvaDM to your desktop's applications menu." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Button Content="{Binding DesktopShortcutButtonText}" Command="{Binding ToggleDesktopShortcutCommand}" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="sectionHeading" Text="WINDOW" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <StackPanel>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Close the window" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ListBox Theme="{StaticResource SegmentedListBox}" SelectedIndex="{Binding CloseIndex, Mode=TwoWay}" AutomationProperties.Name="Close the window">
+                  <ListBoxItem Content="Minimize to tray" />
+                  <ListBoxItem Content="Quit AvaDM" />
+                </ListBox>
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Double-click a finished download" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ListBox Theme="{StaticResource SegmentedListBox}" SelectedIndex="{Binding DoubleClickIndex, Mode=TwoWay}" AutomationProperties.Name="Double-click a finished download">
+                  <ListBoxItem Content="Open file" />
+                  <ListBoxItem Content="Open folder" />
+                </ListBox>
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <StackPanel IsVisible="{Binding IsDownloadsPage}" Spacing="{StaticResource Space12}">
+        <TextBlock Classes="pageTitle" Text="Downloads" />
+        <TextBlock Classes="fg3" Text="Defaults for new downloads, speed limits and retries. Changes apply right away." Margin="0,0,0,8" />
+        <TextBlock Classes="sectionHeading" Text="FOLDER AND SPEED" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <StackPanel>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Download folder" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <StackPanel Spacing="{StaticResource Space4}" Width="320">
+                  <TextBox Text="{Binding DownloadDirectory, Mode=TwoWay}" Classes.invalid="{Binding HasDirectoryError}" AutomationProperties.Name="Download folder">
+                    <TextBox.InnerRightContent>
+                      <Button Classes="iconSm ghost" Margin="0,0,5,0" Click="OnBrowseDirectoryClick" AutomationProperties.Name="Choose folder" ToolTip.Tip="Choose folder">
+                        <ctl:Icon Data="{StaticResource IconFolder}" Size="15" />
+                      </Button>
+                    </TextBox.InnerRightContent>
+                  </TextBox>
+                  <TextBlock Classes="helper bad" Text="{Binding DirectoryError}" IsVisible="{Binding HasDirectoryError}" />
+                </StackPanel>
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Connections per download" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ctl:Stepper Value="{Binding ChunkCount, Mode=TwoWay}" Minimum="1" Maximum="64" Increment="1" DecimalPlaces="0" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Simultaneous downloads" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ctl:Stepper Value="{Binding MaxConcurrent, Mode=TwoWay}" Minimum="1" Maximum="100" Increment="1" DecimalPlaces="0" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Limit total speed" />
+              <TextBlock Classes="helper" Text="Caps all downloads together. A single download can still be limited lower." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <StackPanel Spacing="{StaticResource Space4}" HorizontalAlignment="Right">
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
+                    <TextBox Width="110" Text="{Binding LimitText, Mode=TwoWay}" IsEnabled="{Binding LimitEnabled}" Classes.invalid="{Binding HasLimitError}"
+                             AutomationProperties.Name="Total limit in MB per second">
+                      <TextBox.InnerRightContent>
+                        <TextBlock Text="MB/s" Classes="fg2" VerticalAlignment="Center" Margin="0,0,12,0" />
+                      </TextBox.InnerRightContent>
+                    </TextBox>
+                    <ToggleSwitch IsChecked="{Binding LimitEnabled, Mode=TwoWay}" AutomationProperties.Name="Limit total speed" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock Classes="helper bad" Text="{Binding LimitError}" IsVisible="{Binding HasLimitError}" HorizontalAlignment="Right" />
+                </StackPanel>
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="sectionHeading" Text="RETRIES" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <StackPanel>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Retry attempts" />
+              <TextBlock Classes="helper" Text="Per chunk. Connection errors, stalls and HTTP 408, 429 and 5xx." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ctl:Stepper Value="{Binding RetryAttempts, Mode=TwoWay}" Minimum="0" Maximum="20" Increment="1" DecimalPlaces="0" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Delay before first retry" />
+              <TextBlock Classes="helper" Text="Later retries back off exponentially with jitter." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ctl:Stepper Value="{Binding RetryDelaySeconds, Mode=TwoWay}" Minimum="0.5" Maximum="3600" Increment="0.5" DecimalPlaces="1" Suffix=" s" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Give up after no data for" />
+              <TextBlock Classes="helper" Text="Resets on every byte received; it is not a cap on total time." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ctl:Stepper Value="{Binding TimeoutSeconds, Mode=TwoWay}" Minimum="5" Maximum="3600" Increment="5" DecimalPlaces="0" Suffix=" s" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Automatically resume failed downloads" />
+              <TextBlock Classes="helper" Text="Times AvaDM automatically resumes a download that has failed. 0 turns it off." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ctl:Stepper Value="{Binding AutoRetryAttempts, Mode=TwoWay}" Minimum="0" Maximum="100" Increment="1" DecimalPlaces="0" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <StackPanel IsVisible="{Binding IsAppearancePage}" Spacing="{StaticResource Space12}">
+        <TextBlock Classes="pageTitle" Text="Appearance" />
+        <TextBlock Classes="fg3" Text="Choose a theme and how the window looks." Margin="0,0,0,8" />
+        <TextBlock Classes="sectionHeading" Text="THEME" Margin="0,8,0,0" />
+        <ItemsControl ItemsSource="{Binding ThemeCards}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel ItemSpacing="16" LineSpacing="16" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ThemeCardViewModel">
+              <Button Classes="ghost" Padding="0" CornerRadius="16" HorizontalContentAlignment="Stretch"
+                      Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).SelectThemeCommand}" CommandParameter="{Binding}"
+                      AutomationProperties.Name="{Binding Name}">
+                <Border Classes="themeCard" Classes.selected="{Binding IsSelected}">
+                  <StackPanel Spacing="{StaticResource Space10}">
+                    <!-- Live preview, drawn from this theme's own tokens -->
+                    <Border Height="128" CornerRadius="{StaticResource Radius12}" ClipToBounds="True" Background="{Binding WindowBrush}"
+                            BorderBrush="{Binding LineBrush}" BorderThickness="1">
+                      <Grid RowDefinitions="Auto,*,Auto">
+                        <Border Height="20" Background="{Binding BarBrush}">
+                          <Border Width="40" Height="8" CornerRadius="4" Background="{Binding Fg3Brush}" HorizontalAlignment="Left" Margin="10,0,0,0" />
+                        </Border>
+                        <StackPanel Grid.Row="1" Margin="10,8" Spacing="{StaticResource Space6}">
+                          <Border Height="18" CornerRadius="6" Background="{Binding SelBrush}" />
+                          <Border Height="18" CornerRadius="6" Background="{Binding SurfaceBrush}" />
+                          <Border Height="18" CornerRadius="6" Background="{Binding SurfaceBrush}" />
+                        </StackPanel>
+                        <Border Grid.Row="2" Height="22" Background="{Binding PanelBrush}">
+                          <Border Width="44" Height="8" CornerRadius="4" Background="{Binding AccentBrush}" HorizontalAlignment="Right" Margin="0,0,10,0" />
+                        </Border>
+                      </Grid>
+                    </Border>
+                    <StackPanel Margin="4,0,4,4">
+                      <TextBlock Classes="rowName" Text="{Binding Name}" />
+                      <TextBlock Classes="helper" Text="{Binding Kind}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Classes="ghost" Padding="0" CornerRadius="16" HorizontalAlignment="Left" Click="OnImportThemeClick" AutomationProperties.Name="Import theme">
+          <Border Classes="themeCard">
+            <StackPanel Spacing="{StaticResource Space10}">
+              <Border Height="128" CornerRadius="{StaticResource Radius12}" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1">
+                <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space8}">
+                  <ctl:Icon Data="{StaticResource IconPlus}" Size="22" Classes="fg2" HorizontalAlignment="Center" />
+                  <TextBlock Classes="helper" Text="Drop a .json theme file here" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
+              <TextBlock Classes="rowName" Text="Import theme…" Margin="4,0,4,4" />
+            </StackPanel>
+          </Border>
+        </Button>
+        <TextBlock Classes="secondary bad" Text="{Binding ThemeError}" IsVisible="{Binding HasThemeError}" TextWrapping="Wrap" />
+        <Border Classes="card warn" IsVisible="{Binding HasThemeNotice}" Padding="14">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space10}">
+            <ctl:Icon Glyph="Alert" Size="16" Classes="warn" VerticalAlignment="Top" />
+            <TextBlock Text="{Binding ThemeNotice}" TextWrapping="Wrap" MaxWidth="560" />
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="sectionHeading" Text="WINDOW" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <StackPanel>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Glass effect" />
+              <TextBlock Classes="helper" Text="Lets the desktop show through a blurred window. It falls back to a solid look when your system can't blur." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ToggleSwitch IsChecked="{Binding GlassEnabled, Mode=TwoWay}" AutomationProperties.Name="Glass effect" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <StackPanel IsVisible="{Binding IsStoragePage}" Spacing="{StaticResource Space12}">
+        <TextBlock Classes="pageTitle" Text="Storage" />
+        <TextBlock Classes="fg3" Text="Where AvaDM keeps its data on this computer." Margin="0,0,0,8" />
+        <TextBlock Classes="sectionHeading" Text="DATA" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <StackPanel>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Repository path" />
+              <TextBlock Classes="helper" Text="The database of downloads. It locates itself, so it can't be changed here." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                  <TextBox Width="320" Text="{Binding RepositoryPath, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Repository path" />
+                  <Button Content="Open folder" Command="{Binding OpenRepositoryFolderCommand}" />
+                </StackPanel>
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Log folder" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                  <TextBox Width="320" Text="{Binding LogDirectoryHint, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Log folder" />
+                  <Button Content="Open folder" Command="{Binding OpenLogFolderCommand}" />
+                </StackPanel>
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Themes folder" />
+              <TextBlock Classes="helper" Text="Imported themes are copied here." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                  <TextBox Width="320" Text="{Binding ThemesDirectory, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Themes folder" />
+                  <Button Content="Open folder" Command="{Binding OpenThemesFolderCommand}" />
+                </StackPanel>
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <StackPanel IsVisible="{Binding IsAboutPage}" Spacing="{StaticResource Space12}">
+        <TextBlock Classes="pageTitle" Text="About &amp; updates" />
+        <TextBlock Classes="fg3" Text="Updates and details about this build." Margin="0,0,0,8" />
+        <Border Classes="card" IsVisible="{Binding ShowUpdateCard}">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space14}">
+            <Border Classes="tile" Width="44" Height="44" VerticalAlignment="Top" ctl:StyleClass.Value="{Binding UpdateTileClass}">
+              <ctl:Icon Glyph="{Binding UpdateTileGlyph}" Size="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="{StaticResource Space4}" VerticalAlignment="Center">
+              <TextBlock FontSize="14" FontWeight="Bold" Text="{Binding UpdateTitle}" />
+              <TextBlock Classes="secondary fg3" Text="{Binding UpdateLine}" TextWrapping="Wrap" MaxLines="2" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space12}" Margin="0,10,0,0" IsVisible="{Binding ShowUpdateBar}">
+                <ProgressBar Classes="panel" Classes.paused="{Binding UpdateBarPaused}" Value="{Binding UpdateBarPercent}" IsIndeterminate="{Binding UpdateBarIndeterminate}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="secondary fg2" Text="{Binding UpdatePercentText}" MinWidth="34" TextAlignment="Right" />
+              </Grid>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Top">
+              <Button Classes="primary" Content="{Binding UpdateNowText}" Command="{Binding InstallUpdateCommand}" IsVisible="{Binding ShowUpdateNow}" />
+              <Button Content="Pause" Command="{Binding PauseUpdateCommand}" IsVisible="{Binding ShowPauseUpdate}" />
+              <Button Content="Resume" Command="{Binding ResumeUpdateCommand}" IsVisible="{Binding ShowResumeUpdate}" />
+              <Button Classes="danger" Content="Cancel" Command="{Binding CancelUpdateCommand}" IsVisible="{Binding ShowCancelUpdate}" IsEnabled="{Binding CanCancelUpdateButton}" />
+              <Button Classes="primary" Content="Done" Command="{Binding DoneUpdateCommand}" IsVisible="{Binding ShowDoneUpdate}" />
+              <Button Classes="primary" Content="Try again" Command="{Binding InstallUpdateCommand}" IsVisible="{Binding ShowTryAgain}" />
+              <Button Content="Dismiss" Command="{Binding DismissUpdateCommand}" IsVisible="{Binding ShowDismissUpdate}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        <TextBlock Classes="sectionHeading" Text="UPDATES" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <StackPanel>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Check for updates on launch" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ToggleSwitch IsChecked="{Binding AutoUpdateEnabled, Mode=TwoWay}" AutomationProperties.Name="Check for updates on launch" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Check for updates now" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
+                  <TextBlock Text="{Binding CheckStatusText}" IsVisible="{Binding HasCheckStatus}" VerticalAlignment="Center" Classes="secondary"
+                             ctl:StyleClass.Value="{Binding CheckStatusClass}" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+                  <Button Content="Check now" Command="{Binding CheckForUpdatesCommand}" />
+                </StackPanel>
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="sectionHeading" Text="ABOUT" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <StackPanel>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Version" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <TextBlock Classes="strong" Text="{Binding CurrentVersion}" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Project page" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Button Content="Open GitHub" Command="{Binding OpenGitHubCommand}" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+          <TextBlock Classes="secondary bad" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
 </UserControl>
