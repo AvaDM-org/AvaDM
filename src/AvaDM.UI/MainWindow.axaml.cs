@@ -182,8 +182,45 @@ public partial class MainWindow : Window
             vm.IsDropActive = false;
     }
 
+    // TEMP-DNDLOG: remove with the DumpDrop call in OnDrop once the drop-link issue (#64) is diagnosed.
+    private static void DumpDrop(IDataTransfer data)
+    {
+        try
+        {
+            Serilog.Log.Information("[DNDLOG] Drop has {Count} format(s)", data.Formats.Count);
+            foreach (var format in data.Formats)
+            {
+                string content;
+                try
+                {
+                    content = format switch
+                    {
+                        DataFormat<string> sf => "string: " + data.TryGetValue(sf),
+                        DataFormat<byte[]> bf when data.TryGetValue(bf) is { } b =>
+                            $"bytes[{b.Length}] utf8: {System.Text.Encoding.UTF8.GetString(b)} | utf16: {System.Text.Encoding.Unicode.GetString(b)}",
+                        _ => "(not string/bytes)",
+                    };
+                }
+                catch (Exception ex)
+                {
+                    content = "read failed: " + ex.Message;
+                }
+
+                Serilog.Log.Information("[DNDLOG] Format {Id} ({Type}), kind {Kind}:\n{Content}", format.Identifier, format.GetType().Name, format.Kind, content);
+            }
+
+            Serilog.Log.Information("[DNDLOG] TryGetText: {Text}", data.TryGetText());
+            Serilog.Log.Information("[DNDLOG] TryGetFiles: {Files}", data.TryGetFiles()?.Select(f => f.TryGetLocalPath() ?? f.Path.ToString()));
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "[DNDLOG] dump failed");
+        }
+    }
+
     private async void OnDrop(object? sender, DragEventArgs e)
     {
+        DumpDrop(e.DataTransfer); // TEMP-DNDLOG
         _dragLeaveTimer?.Stop();
         if (Vm is not { } vm)
             return;
