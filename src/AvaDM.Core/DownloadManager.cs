@@ -25,6 +25,10 @@ public abstract class ConflictResolution
     }
 }
 
+/// <summary>Event data for <see cref="DownloadManager.QueueFinished"/>; <see cref="Queue"/> carries the
+/// <see cref="QueueRecord.WhenFinished"/> action the host should run.</summary>
+public sealed record QueueFinishedEventArgs(QueueRecord Queue);
+
 public sealed record AddDownloadResult(bool Success, Guid? Id, DownloadHandle? Handle, ConflictCheckResult? Conflict, string? Error = null);
 
 /// <summary>
@@ -61,6 +65,14 @@ public sealed class DownloadManager : IDisposable
     private readonly ConcurrentDictionary<Guid, byte> _startNowRequested = new();
 
     private readonly TimeProvider _timeProvider;
+
+    /// <summary>Queues that started a download since their last <see cref="QueueFinished"/> event.
+    /// The event is run-based: it needs this mark, so an empty or idle queue never raises it.</summary>
+    private readonly ConcurrentDictionary<Guid, byte> _queueRanSinceFinished = new();
+
+    /// <summary>Ids being stopped by <see cref="RequeueRunningAsync"/>: their cancellation is not a
+    /// download ending, so finalizing them must not raise <see cref="QueueFinished"/>.</summary>
+    private readonly ConcurrentDictionary<Guid, byte> _requeuing = new();
 
     /// <summary>Queues without a stop time whose window is currently open ("opens at the start time,
     /// stays open until the queue runs out of work"). In memory: a restart re-derives it from the
@@ -125,6 +137,13 @@ public sealed class DownloadManager : IDisposable
 
     /// <summary>Global speed limit in bytes per second shared by all downloads; <c>null</c> = off.</summary>
     public long? GlobalSpeedLimitBytesPerSecond => _downloader.GlobalSpeedLimiter.CurrentLimitBytesPerSecond;
+
+    /// <summary>Raised once a queue has nothing left to do: a download of it just ended and no
+    /// download of that queue is running, starting, or waiting for a free slot in an open queue.
+    /// Completed, failed, cancelled, paused and scheduled downloads don't count as pending, and a
+    /// failed one waits for its automatic retries first. Core only raises the event - the host runs the
+    /// queue's <see cref="QueueRecord.WhenFinished"/> action. May fire on any thread.</summary>
+    public event EventHandler<QueueFinishedEventArgs>? QueueFinished;
 
     /// <summary>Raised after <see cref="SetGlobalSpeedLimit"/> with the new limit.</summary>
     public event EventHandler<long?>? GlobalSpeedLimitChanged;
@@ -516,6 +535,7 @@ public sealed class DownloadManager : IDisposable
                 _startNowRequested[id] = 0;
             var handle = _downloader.StartDownload(uri, resolvedPath, options);
             _handleQueues[id] = queue.Id;
+            _queueRanSinceFinished[queue.Id] = 0;
             _activeHandles[id] = handle;
             SyncToRepository(id, handle);
             return handle;
@@ -585,6 +605,7 @@ public sealed class DownloadManager : IDisposable
                 await _repository.UpdateStateAsync(record.Id, DownloadState.Running);
                 var handle = _downloader.StartDownload(new Uri(record.Uri), record.DestinationPath, options);
                 _handleQueues[record.Id] = queue.Id;
+                _queueRanSinceFinished[queue.Id] = 0;
                 _activeHandles[record.Id] = handle;
                 // A SetDownloadSpeedLimitAsync that landed between reading the record and
                 // registering the handle wrote the DB but found no handle to update; pick it up.
@@ -671,6 +692,7 @@ public sealed class DownloadManager : IDisposable
         foreach (var record in records)
         {
             var handle = runningHandles[record.Id];
+            _requeuing[record.Id] = 0;
             handle.Cancel();
 
             // Awaits the handle's full finalization, not just its Completion task - same
@@ -693,6 +715,7 @@ public sealed class DownloadManager : IDisposable
             // cancelled handle just persisted (via its own finalize, awaited above) stays
             // intact, so this download resumes from exactly where it left off once re-admitted.
             await _repository.UpdateStateAsync(record.Id, DownloadState.Queued);
+            _requeuing.TryRemove(record.Id, out _);
         }
     }
 
@@ -1130,6 +1153,7 @@ public sealed class DownloadManager : IDisposable
                 _openLatch.TryRemove(queue.Id, out _);
         }
 
+        var requeuedQueues = new HashSet<Guid>();
         await _admissionLock.WaitAsync();
         try
         {
@@ -1144,6 +1168,8 @@ public sealed class DownloadManager : IDisposable
                 if (runningHandles.Count > 0)
                 {
                     var toRequeue = (await _repository.GetAllAsync()).Where(r => runningHandles.ContainsKey(r.Id)).ToList();
+                    foreach (var id in runningHandles.Keys)
+                        requeuedQueues.Add(_handleQueues[id]);
                     await RequeueRunningAsync(toRequeue, runningHandles);
                 }
             }
@@ -1152,6 +1178,10 @@ public sealed class DownloadManager : IDisposable
         {
             _admissionLock.Release();
         }
+
+        // Stopping a queue at its stop time ends its run: nothing of it is waiting for a slot any more.
+        foreach (var queueId in requeuedQueues)
+            await RaiseQueueFinishedIfDoneAsync(queueId);
 
         await AdmitQueuedDownloadsAsync();
     }
@@ -1266,6 +1296,7 @@ public sealed class DownloadManager : IDisposable
 
     private async Task FinalizeDownloadAsync(Guid id, DownloadHandle handle)
     {
+        Guid? queueId = _handleQueues.TryGetValue(id, out var handleQueue) ? handleQueue : null;
         try
         {
             await _repository.UpdateProgressAsync(id, handle.State, handle.BytesDownloaded, handle.TotalBytes);
@@ -1302,7 +1333,46 @@ public sealed class DownloadManager : IDisposable
         if (handle.State == DownloadState.Failed)
             await TryAutoRetryAsync(id, handle);
 
+        if (queueId is { } finishedQueue && !_requeuing.ContainsKey(id))
+            await RaiseQueueFinishedIfDoneAsync(finishedQueue);
+
         _ = AdmitQueuedDownloadsAsync();
+    }
+
+    /// <summary>Raises <see cref="QueueFinished"/> for <paramref name="queueId"/> if something ran in it
+    /// since the last event and nothing in it is still pending (see the event's doc comment). The
+    /// mark is cleared by whichever caller wins it, so concurrent finalizations raise it once.</summary>
+    private async Task RaiseQueueFinishedIfDoneAsync(Guid queueId)
+    {
+        try
+        {
+            if (!_queueRanSinceFinished.ContainsKey(queueId))
+                return;
+
+            var queue = await _repository.GetQueueByIdAsync(queueId);
+            if (queue is null)
+            {
+                _queueRanSinceFinished.TryRemove(queueId, out _);
+                return;
+            }
+
+            var open = IsQueueOpen(queue);
+            var pending = (await _repository.GetAllAsync()).Any(r => r.QueueId == queueId
+                && (r.State is DownloadState.Pending or DownloadState.Running
+                    || (r.State == DownloadState.Queued && open)));
+            var live = _activeHandles.Any(kv => kv.Value.State is DownloadState.Pending or DownloadState.Running
+                && _handleQueues.TryGetValue(kv.Key, out var q) && q == queueId);
+            if (pending || live)
+                return;
+
+            if (_queueRanSinceFinished.TryRemove(queueId, out _))
+                QueueFinished?.Invoke(this, new QueueFinishedEventArgs(queue));
+        }
+        catch (Exception ex)
+        {
+            // Never let a failed check (or a throwing handler) break finalization.
+            Trace.TraceError($"Queue finished check failed: {ex}");
+        }
     }
 
     /// <summary>Automatically resumes a download that ended in <see cref="DownloadState.Failed"/>,
