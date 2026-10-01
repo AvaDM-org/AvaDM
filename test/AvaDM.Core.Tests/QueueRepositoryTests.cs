@@ -25,7 +25,7 @@ public sealed class QueueRepositoryTests : IDisposable
         Assert.Equal(QueueDays.None, main.Days);
         Assert.Null(main.StartTime);
         Assert.Null(main.StopTime);
-        Assert.Equal(1, await UserVersionAsync());
+        Assert.Equal(2, await UserVersionAsync());
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class QueueRepositoryTests : IDisposable
         await repository.InitializeAsync();
 
         Assert.Single(await repository.GetQueuesAsync());
-        Assert.Equal(1, await UserVersionAsync());
+        Assert.Equal(2, await UserVersionAsync());
     }
 
     [Fact]
@@ -53,12 +53,70 @@ public sealed class QueueRepositoryTests : IDisposable
         Assert.Equal(2, rows.Count);
         Assert.All(rows, r => Assert.Equal(QueueRecord.MainQueueId, r.QueueId));
         Assert.Equal("http://x/a", rows.Single(r => r.Id == firstId).Uri);
-        Assert.Equal(1, await UserVersionAsync());
+        Assert.Equal(2, await UserVersionAsync());
 
         var backup = Directory.GetFiles(_tempDirectory, "avadm.db.bak-v0*").Single();
         using var connection = new SqliteConnection($"Data Source={backup}");
         Assert.Equal(2, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Downloads"));
         Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM pragma_table_info('Downloads') WHERE name = 'QueueId'"));
+    }
+
+    [Fact]
+    public async Task Initialize_SchemaV1Database_FoldsScheduledRowsIntoRunOnceQueuesAndWritesBackup()
+    {
+        var scheduledId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        var dueUtc = new DateTime(2026, 10, 5, 3, 30, 45, DateTimeKind.Utc);
+        await using (var connection = new SqliteConnection($"Data Source={DatabasePath}"))
+        {
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await connection.ExecuteAsync(
+                $"""
+                CREATE TABLE Downloads (Id TEXT PRIMARY KEY, Uri TEXT NOT NULL, DestinationPath TEXT NOT NULL,
+                    State INTEGER NOT NULL, TotalBytes INTEGER NOT NULL, BytesDownloaded INTEGER NOT NULL DEFAULT 0,
+                    CreatedAt TEXT NOT NULL, LastModifiedAt TEXT, QueueOrder INTEGER NOT NULL DEFAULT 0,
+                    ScheduledStartAtUtc TEXT, SpeedLimitBytesPerSecond INTEGER,
+                    QueueId TEXT NOT NULL DEFAULT '{QueueRecord.MainQueueId}', UNIQUE(Uri, DestinationPath));
+                CREATE TABLE Queues (Id TEXT PRIMARY KEY, Name TEXT NOT NULL, Enabled INTEGER NOT NULL DEFAULT 1,
+                    IsDefault INTEGER NOT NULL DEFAULT 0, Days INTEGER NOT NULL DEFAULT 0, StartTime TEXT, StopTime TEXT,
+                    MaxConcurrent INTEGER, WhenFinished INTEGER NOT NULL DEFAULT 0, SortOrder INTEGER NOT NULL DEFAULT 0);
+                INSERT INTO Queues (Id, Name, IsDefault) VALUES ('{QueueRecord.MainQueueId}', 'Main queue', 1);
+                INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, CreatedAt, ScheduledStartAtUtc)
+                VALUES ('{scheduledId}', 'http://x/s', '/tmp/dir/movie.iso', 8, 0, '2026-01-01T00:00:00.0000000Z', '{dueUtc:O}');
+                INSERT INTO Downloads (Id, Uri, DestinationPath, State, TotalBytes, CreatedAt)
+                VALUES ('{otherId}', 'http://x/o', '/tmp/dir/other.bin', 3, 10, '2026-01-01T00:00:00.0000000Z');
+                PRAGMA user_version = 1;
+                """);
+        }
+
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+
+        var scheduled = (await repository.GetByIdAsync(scheduledId))!;
+        Assert.Equal(DownloadState.Queued, scheduled.State);
+        Assert.NotEqual(QueueRecord.MainQueueId, scheduled.QueueId);
+        var queue = (await repository.GetQueueByIdAsync(scheduled.QueueId))!;
+        var due = dueUtc.ToLocalTime();
+        Assert.Equal("Scheduled: movie.iso", queue.Name);
+        Assert.Equal(DateOnly.FromDateTime(due), queue.RunOnceDate);
+        Assert.Equal(new TimeOnly(due.Hour, due.Minute), queue.StartTime);
+        Assert.Equal(QueueDays.None, queue.Days);
+        Assert.Equal(QueueRecord.MainQueueId, (await repository.GetByIdAsync(otherId))!.QueueId);
+        Assert.Equal(2, await UserVersionAsync());
+        Assert.Single(Directory.GetFiles(_tempDirectory, "avadm.db.bak-v1*"));
+    }
+
+    [Fact]
+    public async Task InsertQueue_RoundTripsRunOnceDate()
+    {
+        var repository = await InitializedAsync();
+        var queue = NewQueue("Once", start: new TimeOnly(4, 15)) with { RunOnceDate = new DateOnly(2026, 12, 24) };
+
+        await repository.InsertQueueAsync(queue);
+
+        var loaded = (await repository.GetQueueByIdAsync(queue.Id))!;
+        Assert.Equal(new DateOnly(2026, 12, 24), loaded.RunOnceDate);
+        Assert.True(loaded.IsRunOnce);
     }
 
     [Fact]

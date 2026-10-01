@@ -36,6 +36,10 @@ public enum QueueFinishedAction
 /// </summary>
 /// <param name="MaxConcurrent">Simultaneous downloads for this queue; <c>null</c> = bounded only by the global cap.</param>
 /// <param name="SortOrder">Position in the queue list; assigned on insert.</param>
+/// <param name="RunOnceDate">Local date of a run-once queue's single run (together with <see cref="StartTime"/>
+/// and the optional <see cref="StopTime"/>); <c>null</c> for ordinary queues. Mutually exclusive with
+/// <see cref="Days"/>. Run-once queues back "Schedule for later" and are removed by the manager once
+/// their run has passed and nothing in them is unfinished.</param>
 public sealed record QueueRecord(
     Guid Id,
     string Name,
@@ -46,8 +50,11 @@ public sealed record QueueRecord(
     TimeOnly? StopTime,
     int? MaxConcurrent,
     QueueFinishedAction WhenFinished,
-    int SortOrder)
+    int SortOrder,
+    DateOnly? RunOnceDate = null)
 {
+    public bool IsRunOnce => RunOnceDate is not null;
+
     /// <summary>Well-known id of the default "Main queue", so existing rows can be backfilled to it
     /// without a lookup.</summary>
     public static readonly Guid MainQueueId = new("00000000-0000-0000-0000-000000000001");

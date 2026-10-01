@@ -115,24 +115,17 @@ public sealed class DownloadManager : IDisposable
     /// AddDownloadAsync's stale-handle-replacement step.</summary>
     private readonly ConcurrentDictionary<Guid, Task> _pendingFinalizations = new();
 
-    /// <summary>Owns the wait loop for every <see cref="DownloadState.Scheduled"/> download - see
-    /// <see cref="DownloadScheduler"/>. <see cref="OnScheduledDueAsync"/> is the only callback it's
-    /// ever constructed with: the scheduler never starts a transfer itself, it only promotes a
-    /// row to <see cref="DownloadState.Queued"/> and lets normal admission take it from there.</summary>
-    private readonly DownloadScheduler _scheduler;
-
     private bool _initialized;
 
     /// <summary><paramref name="timeProvider"/> defaults to <see cref="TimeProvider.System"/> for
     /// every real caller (the desktop app, the console harness); tests inject a fake one to drive
-    /// <see cref="DownloadScheduler"/> deterministically without a real wait.</summary>
+    /// <see cref="EvaluateSchedulesAsync"/> and the schedule loop deterministically without a real wait.</summary>
     public DownloadManager(HttpClient client, DownloadSettings settings, TimeProvider? timeProvider = null)
     {
         _settings = settings;
         _downloader = new Downloader(client, settings);
         _repository = new DownloadRepository(settings.GetResolvedRepositoryPath());
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _scheduler = new DownloadScheduler(OnScheduledDueAsync, timeProvider);
     }
 
     /// <summary>Global speed limit in bytes per second shared by all downloads; <c>null</c> = off.</summary>
@@ -274,63 +267,46 @@ public sealed class DownloadManager : IDisposable
         return true;
     }
 
-    /// <summary>Schedules a download to start automatically at <paramref name="scheduledStartAtUtc"/>,
-    /// persisting it as <see cref="DownloadState.Scheduled"/> and arming
-    /// <see cref="DownloadScheduler"/> rather than starting or queueing it now. When it comes due,
-    /// the scheduler flips the row to <see cref="DownloadState.Queued"/> and runs a normal
-    /// <see cref="AdmitQueuedDownloadsAsync"/> pass - it never starts a transfer directly, so the
-    /// concurrency limit is honored exactly as it would be for any other queued download. Shares
-    /// <see cref="AddDownloadAsync"/>'s conflict-check-and-resolve step (<see cref="ResolveConflictAsync"/>)
-    /// so a schedule that resolves onto an existing row via Resume/Overwrite gets the same
-    /// stale-live-handle handling, rather than risking the exact race class #25's manual testing
-    /// found (see that method's doc comment).</summary>
+    /// <summary>Schedules a download to start once at <paramref name="scheduledStartAtUtc"/>: creates a
+    /// run-once queue for that local date and time (minute precision, rounded down) and adds the
+    /// download to it through <see cref="AddDownloadAsync"/>, so conflict handling, admission and the
+    /// concurrency limits are exactly those of any queued download. The queue is named after the
+    /// file, shows up in <see cref="GetQueuesAsync"/>, and is removed again by
+    /// <see cref="EvaluateSchedulesAsync"/> once its run has passed and nothing in it is unfinished. If
+    /// the add is refused (a conflict, say) the queue is not left behind. A time already in the past
+    /// starts the download on the next schedule evaluation.</summary>
     public async Task<AddDownloadResult> ScheduleDownloadAsync(
         Uri uri, string? destinationPath, DateTime scheduledStartAtUtc, DownloadOptions? options = null, ConflictResolution? resolution = null)
     {
         await EnsureInitializedAsync();
 
-        var (proceed, id, resolvedPath, conflict, error) = await ResolveConflictAsync(uri, destinationPath, resolution);
-        if (!proceed)
-            return new AddDownloadResult(false, null, null, conflict, error);
+        var due = TimeZoneInfo.ConvertTime(new DateTimeOffset(DateTime.SpecifyKind(scheduledStartAtUtc, DateTimeKind.Utc)), _timeProvider.LocalTimeZone);
+        var queue = await CreateQueueAsync("Scheduled: " + Path.GetFileName(ResolvePath(uri, destinationPath)));
+        await _repository.UpdateQueueAsync(queue with
+        {
+            RunOnceDate = DateOnly.FromDateTime(due.DateTime),
+            StartTime = new TimeOnly(due.Hour, due.Minute),
+        });
 
-        var isRestart = conflict?.HasConflict == true && resolution is ConflictResolution.Resume or ConflictResolution.Overwrite;
-        var speedLimit = EffectiveSpeedLimit(options, isRestart ? conflict?.ExistingRecord : null);
-        options = (options ?? new DownloadOptions()) with { InitialSpeedLimitBytesPerSecond = speedLimit };
-        if (isRestart)
-            await _repository.ResetForScheduleAsync(id, scheduledStartAtUtc, speedLimit);
-        else
-            await _repository.InsertScheduledAsync(id, uri.AbsoluteUri, resolvedPath, scheduledStartAtUtc, speedLimit);
+        AddDownloadResult result;
+        try
+        {
+            result = await AddDownloadAsync(uri, destinationPath, options, resolution, queue.Id);
+        }
+        catch
+        {
+            await _repository.DeleteQueueAsync(queue.Id);
+            throw;
+        }
 
-        // Same in-memory-only store AdmitQueuedDownloadsAsync already reads from when a queued
-        // download is finally started - reused here rather than a second dictionary, since it
-        // already accepts (and documents) not surviving a process restart.
-        _queuedOptions[id] = options;
-        _scheduler.Arm(id, scheduledStartAtUtc);
+        if (!result.Success)
+        {
+            await _repository.DeleteQueueAsync(queue.Id);
+            return result;
+        }
 
-        return new AddDownloadResult(true, id, null, null);
-    }
-
-    /// <summary>Cancels an armed schedule and removes the row entirely, rather than persisting it
-    /// as a terminal <see cref="DownloadState.Cancelled"/> row the way
-    /// <see cref="CancelDownloadAsync"/> does for an in-flight download: unlike that case, nothing
-    /// has ever been written to disk for a <see cref="DownloadState.Scheduled"/> row (no
-    /// <c>.avadm</c> working file exists yet), so a lingering zero-byte "Cancelled" stub would
-    /// carry no information worth keeping. A no-op (returns <c>false</c>) if the row isn't
-    /// currently <see cref="DownloadState.Scheduled"/>.</summary>
-    public async Task<bool> CancelScheduledDownloadAsync(Guid id)
-    {
-        await EnsureInitializedAsync();
-
-        var record = await _repository.GetByIdAsync(id);
-        if (record is null || record.State != DownloadState.Scheduled)
-            return false;
-
-        _scheduler.Cancel(id);
-        await _repository.DeleteAsync(id);
-        _queuedOptions.TryRemove(id, out _);
-        _startNowRequested.TryRemove(id, out _);
-        _autoRetryAttempts.TryRemove(id, out _);
-        return true;
+        await EvaluateSchedulesAsync(); // a time already past opens the queue now
+        return result;
     }
 
     /// <summary>Shared conflict-check-and-resolve step for <see cref="AddDownloadAsync"/> and
@@ -406,7 +382,7 @@ public sealed class DownloadManager : IDisposable
                 // FinalizeDownloadAsync (a separate, unawaited continuation on it) has actually
                 // written the stale handle's terminal state (Cancelled) to the repository yet.
                 // Without this, that write could land after the caller's own Running/Queued/
-                // Scheduled write for the very same id further down, silently reverting it back to
+                // Queued write for the very same id further down, silently reverting it back to
                 // Cancelled - found via manual testing of #25, where routing every Resume through
                 // here (rather than resuming a Paused handle in place) made this race hit on every
                 // single pause-then-resume instead of only on the rarer resume-a-failed-download
@@ -473,7 +449,7 @@ public sealed class DownloadManager : IDisposable
     {
         if (!queue.Enabled)
             return false;
-        if (!QueueSchedule.IsRecurring(queue))
+        if (!QueueSchedule.HasSchedule(queue))
             return true;
         if (queue.StopTime is not null)
             return QueueSchedule.IsInsideTimedWindow(queue, _timeProvider.GetUtcNow(), _timeProvider.LocalTimeZone);
@@ -930,6 +906,10 @@ public sealed class DownloadManager : IDisposable
         ValidateQueue(queue.Name, queue.MaxConcurrent);
         if (queue.Days != QueueDays.None && queue.StartTime is null)
             throw new ArgumentException("A queue with repeat days needs a start time.", nameof(queue));
+        if (queue.RunOnceDate is not null && queue.StartTime is null)
+            throw new ArgumentException("A run-once queue needs a start time.", nameof(queue));
+        if (queue.RunOnceDate is not null && queue.Days != QueueDays.None)
+            throw new ArgumentException("A queue repeats on days or runs once on a date, not both.", nameof(queue));
         if (queue.StartTime is not null && queue.StartTime == queue.StopTime)
             throw new ArgumentException("Start and stop time can't be the same.", nameof(queue));
         if (await _repository.GetQueueByIdAsync(queue.Id) is null)
@@ -1134,15 +1114,16 @@ public sealed class DownloadManager : IDisposable
 
         foreach (var queue in queues)
         {
-            if (!queue.Enabled || !QueueSchedule.IsRecurring(queue) || queue.StopTime is not null)
+            if (!queue.Enabled || !QueueSchedule.HasSchedule(queue) || queue.StopTime is not null)
             {
                 _openLatch.TryRemove(queue.Id, out _);
                 _lastScheduleEvaluation.TryRemove(queue.Id, out _);
                 continue;
             }
 
-            // First look at this queue (e.g. just launched): count a start within the last day as a late start.
-            var since = _lastScheduleEvaluation.GetValueOrDefault(queue.Id, now - TimeSpan.FromHours(24));
+            // First look at this queue (e.g. just launched): count a start within the last day as a late
+            // start. A run-once queue has no "next time", so for it a start however long ago still counts.
+            var since = _lastScheduleEvaluation.GetValueOrDefault(queue.Id, queue.IsRunOnce ? DateTimeOffset.MinValue : now - TimeSpan.FromHours(24));
             if (QueueSchedule.PreviousStart(queue, now, zone) is { } previous && previous > since)
                 _openLatch[queue.Id] = 0;
             _lastScheduleEvaluation[queue.Id] = now;
@@ -1184,6 +1165,28 @@ public sealed class DownloadManager : IDisposable
             await RaiseQueueFinishedIfDoneAsync(queueId);
 
         await AdmitQueuedDownloadsAsync();
+        await RemovePassedRunOnceQueuesAsync(queues, now, zone);
+    }
+
+    /// <summary>Deletes each run-once queue whose run is over and which holds no unfinished download
+    /// (running, starting, queued, queued-paused or paused ones keep it, closed, until they finish or
+    /// are removed). Whatever is left in it - finished history - moves to Main, as when a queue is
+    /// deleted by hand.</summary>
+    private async Task RemovePassedRunOnceQueuesAsync(IReadOnlyList<QueueRecord> queues, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var passed = queues.Where(q => QueueSchedule.IsRunOncePassed(q, now, zone)).ToList();
+        if (passed.Count == 0)
+            return;
+
+        var records = await _repository.GetAllAsync();
+        foreach (var queue in passed)
+        {
+            var unfinished = records.Any(r => r.QueueId == queue.Id
+                && r.State is DownloadState.Pending or DownloadState.Running or DownloadState.Queued
+                    or DownloadState.QueuedPaused or DownloadState.Paused);
+            if (!unfinished && !_handleQueues.Values.Contains(queue.Id))
+                await DeleteQueueAsync(queue.Id);
+        }
     }
 
     private static void ValidateQueue(string name, int? maxConcurrent)
@@ -1399,30 +1402,14 @@ public sealed class DownloadManager : IDisposable
             handle.Log($"Automatic retry could not be started: {result.Error}");
     }
 
-    /// <summary>The callback <see cref="_scheduler"/> invokes once a schedule's due time arrives:
-    /// promotes the row to <see cref="DownloadState.Queued"/> (assigning it a real
-    /// <c>QueueOrder</c> for the first time - see <see cref="DownloadRepository.PromoteScheduledToQueuedAsync"/>)
-    /// and runs a normal admission pass. Deliberately never calls <see cref="Downloader.StartDownload"/>
-    /// directly - see <see cref="DownloadScheduler"/>'s doc comment.</summary>
-    private async Task OnScheduledDueAsync(Guid id)
-    {
-        await _repository.PromoteScheduledToQueuedAsync(id);
-        await AdmitQueuedDownloadsAsync();
-    }
-
     /// <summary>Runs the real initialization exactly once per <see cref="DownloadManager"/>
     /// instance (the double-checked <c>_initialized</c> flag guarantees that), and - only for
     /// whichever caller was the one to actually perform it - follows up with
     /// <see cref="ResumeAllInterruptedAsync"/> when <see cref="DownloadSettings.AutoResumeDownloadsOnStartup"/>
-    /// is on, and unconditionally re-arms every persisted <see cref="DownloadState.Scheduled"/>
-    /// row (not gated by that setting - a schedule is an explicit future commitment independent of
-    /// whether interrupted transfers should auto-resume). A schedule whose due time already passed
-    /// while the app was closed just fires immediately once armed - see
-    /// <see cref="DownloadScheduler.Arm"/>, no special-casing needed here. Every other concurrent
-    /// caller returns before reaching that point, so it can't run twice; a caller that returns
-    /// early may occasionally observe repository state fractionally ahead of the resume-all pass
-    /// completing, which is fine - nothing here promises otherwise, and the UI already reconciles
-    /// against the repository on its own poll.</summary>
+    /// is on. Every other concurrent caller returns before reaching that point, so it can't run
+    /// twice; a caller that returns early may occasionally observe repository state fractionally
+    /// ahead of the resume-all pass completing, which is fine - nothing here promises otherwise, and
+    /// the UI already reconciles against the repository on its own poll.</summary>
     private async Task EnsureInitializedAsync()
     {
         if (_initialized)
@@ -1440,10 +1427,6 @@ public sealed class DownloadManager : IDisposable
         {
             _initLock.Release();
         }
-
-        var scheduled = (await _repository.GetAllAsync()).Where(r => r.State == DownloadState.Scheduled);
-        foreach (var record in scheduled)
-            _scheduler.Arm(record.Id, record.ScheduledStartAtUtc!.Value);
 
         if (_settings.AutoResumeDownloadsOnStartup)
             await ResumeAllInterruptedAsync();

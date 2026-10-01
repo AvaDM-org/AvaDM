@@ -31,14 +31,10 @@ public enum DownloadState
     /// already had.</summary>
     QueuedPaused,
 
-    /// <summary>Scheduled to start automatically at a future <c>ScheduledStartAtUtc</c> - see
-    /// <see cref="DownloadScheduler"/>. Added last, not alphabetically/logically placed above, for
-    /// the same raw-integer-ordinal-persistence reason documented on <see cref="Queued"/>.
-    /// Deliberately kept distinct from <see cref="Queued"/> rather than modeling it as "queued
-    /// with a future timestamp": a scheduled item shouldn't occupy or compete for a queue position
-    /// (<c>QueueOrder</c>) until it's actually due - see
-    /// <see cref="DownloadRepository.PromoteScheduledToQueuedAsync"/>. No handle exists yet, same
-    /// as <see cref="Queued"/>.</summary>
+    /// <summary>Retired: "schedule for later" is now a download waiting in a run-once queue (see
+    /// <see cref="QueueRecord.RunOnceDate"/>), so nothing writes this state any more. The member stays
+    /// because states are persisted as raw integers (see <see cref="Queued"/>); schema version 2
+    /// migrates any leftover rows to <see cref="Queued"/>.</summary>
     Scheduled
 }
 
