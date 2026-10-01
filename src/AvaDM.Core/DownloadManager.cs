@@ -214,7 +214,7 @@ public sealed class DownloadManager : IDisposable
             if (state == DownloadState.Queued && resolution is ConflictResolution.Resume)
                 await QueueResumedAsync(id, speedLimit);
             else
-                await _repository.ResetForRestartAsync(id, state, 0, speedLimit);
+                await _repository.ResetForRestartAsync(id, state, 0, speedLimit, keepActiveTime: resolution is ConflictResolution.Resume);
 
             if (targetQueueId != conflict!.ExistingRecord!.QueueId)
                 await _repository.MoveDownloadToQueueAsync(id, targetQueueId);
@@ -507,6 +507,7 @@ public sealed class DownloadManager : IDisposable
             }
 
             await persistAsync(DownloadState.Running);
+            await _repository.MarkStartedAsync(id);
             if (startNow)
                 _startNowRequested[id] = 0;
             var handle = _downloader.StartDownload(uri, resolvedPath, options);
@@ -579,6 +580,7 @@ public sealed class DownloadManager : IDisposable
                 // TryStartHandleAsync's doc comment for why a fast-failing/fast-completing
                 // download could otherwise race this write with its own terminal-state one.
                 await _repository.UpdateStateAsync(record.Id, DownloadState.Running);
+                await _repository.MarkStartedAsync(record.Id);
                 var handle = _downloader.StartDownload(new Uri(record.Uri), record.DestinationPath, options);
                 _handleQueues[record.Id] = queue.Id;
                 _queueRanSinceFinished[queue.Id] = 0;
@@ -1303,6 +1305,7 @@ public sealed class DownloadManager : IDisposable
         try
         {
             await _repository.UpdateProgressAsync(id, handle.State, handle.BytesDownloaded, handle.TotalBytes);
+            await _repository.RecordRunEndedAsync(id, handle.ActiveTime, handle.State == DownloadState.Completed, handle.Chunks.Count);
         }
         catch (Exception ex)
         {

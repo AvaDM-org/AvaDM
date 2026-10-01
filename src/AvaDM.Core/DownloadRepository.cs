@@ -22,10 +22,22 @@ public sealed record DownloadRecord(
     DateTime? LastModifiedAt,
     int QueueOrder,
     long? SpeedLimitBytesPerSecond = null,
-    Guid QueueId = default)
+    Guid QueueId = default,
+    DateTime? StartedAtUtc = null,
+    DateTime? CompletedAtUtc = null,
+    int? ConnectionCount = null,
+    TimeSpan ActiveTime = default)
 {
     /// <summary>The queue this download belongs to; a default-constructed value reads as the Main queue.</summary>
     public Guid QueueId { get; init; } = QueueId == default ? QueueRecord.MainQueueId : QueueId;
+
+    /// <summary>Total time spent actually transferring, summed over every run (pauses, time queued
+    /// and time between sessions excluded); <c>null</c> for a download that has no recorded finish
+    /// time (unfinished, or completed by an older build). A run killed with the process is not counted.</summary>
+    public TimeSpan? Took => CompletedAtUtc is null ? null : ActiveTime;
+
+    /// <summary>Bytes per second over <see cref="Took"/>; <c>null</c> when that is unknown or zero.</summary>
+    public double? AverageSpeedBytesPerSecond => Took is { } took && took > TimeSpan.Zero ? TotalBytes / took.TotalSeconds : null;
 }
 
 public sealed record ConflictCheckResult(bool HasConflict, DownloadRecord? ExistingRecord);
@@ -50,10 +62,11 @@ public sealed class DownloadRepository(string dbPath)
     }
 
     /// <summary>Schema version this build writes (<c>PRAGMA user_version</c>). Version 1 = queues, 2 = run-once queues
-    /// (the old <see cref="DownloadState.Scheduled"/> rows are folded into them).
+    /// (the old <see cref="DownloadState.Scheduled"/> rows are folded into them), 3 = start/finish time,
+    /// active time and connection count.
     /// The older per-column migrations stay idempotent and run every start; new schema steps
     /// are gated on this number instead.</summary>
-    private const int CurrentSchemaVersion = 2;
+    private const int CurrentSchemaVersion = 3;
 
     public async Task InitializeAsync(CancellationToken ct = default)
     {
@@ -85,6 +98,7 @@ public sealed class DownloadRepository(string dbPath)
         await MigrateSpeedLimitColumnAsync(connection, ct);
         await MigrateToQueuesAsync(connection, ct);
         await MigrateToRunOnceQueuesAsync(connection, ct);
+        await MigrateToFinishTimesAsync(connection, ct);
     }
 
     private static async Task<bool> TableExistsAsync(SqliteConnection connection, string table, CancellationToken ct) =>
@@ -195,6 +209,68 @@ public sealed class DownloadRepository(string dbPath)
 
         await connection.ExecuteAsync(new CommandDefinition("PRAGMA user_version = 2", transaction: transaction, cancellationToken: ct));
         transaction.Commit();
+    }
+
+    /// <summary>Schema version 3: <c>StartedAtUtc</c>, <c>CompletedAtUtc</c>, <c>ConnectionCount</c> and
+    /// <c>ActiveMilliseconds</c> on <c>Downloads</c>. Existing rows keep NULL / 0 - nothing is backfilled,
+    /// so finished downloads from older builds simply have no Took/speed/connections to show.</summary>
+    private static async Task MigrateToFinishTimesAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        var schemaVersion = await connection.ExecuteScalarAsync<int>(new CommandDefinition("PRAGMA user_version", cancellationToken: ct));
+        if (schemaVersion >= 3)
+            return;
+
+        using var transaction = connection.BeginTransaction();
+        var columns = (await connection.QueryAsync<string>(
+            new CommandDefinition("SELECT name FROM pragma_table_info('Downloads')", transaction: transaction, cancellationToken: ct))).ToHashSet();
+        foreach (var (name, definition) in new[]
+        {
+            ("StartedAtUtc", "TEXT"),
+            ("CompletedAtUtc", "TEXT"),
+            ("ConnectionCount", "INTEGER"),
+            ("ActiveMilliseconds", "INTEGER NOT NULL DEFAULT 0"),
+        })
+        {
+            if (!columns.Contains(name))
+                await connection.ExecuteAsync(new CommandDefinition($"ALTER TABLE Downloads ADD COLUMN {name} {definition}", transaction: transaction, cancellationToken: ct));
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition("PRAGMA user_version = 3", transaction: transaction, cancellationToken: ct));
+        transaction.Commit();
+    }
+
+    /// <summary>Records that a run is starting or resuming: <c>StartedAtUtc</c> becomes now (the last
+    /// start, not the first) and any earlier finish time is cleared.</summary>
+    public async Task MarkStartedAsync(Guid id)
+    {
+        using var connection = OpenConnection();
+        await connection.ExecuteAsync(
+            "UPDATE Downloads SET StartedAtUtc = @Now, CompletedAtUtc = NULL WHERE Id = @Id",
+            new { Id = id.ToString(), Now = DateTime.UtcNow.ToString("O") });
+    }
+
+    /// <summary>Records that a run ended: adds <paramref name="activeTime"/> to the row's total and, when
+    /// it ended <see cref="DownloadState.Completed"/>, stamps <c>CompletedAtUtc</c> and the connection
+    /// count used. Touches no state/progress column, so a late progress write can't clobber it.</summary>
+    public async Task RecordRunEndedAsync(Guid id, TimeSpan activeTime, bool completed, int connectionCount)
+    {
+        using var connection = OpenConnection();
+        await connection.ExecuteAsync(
+            """
+            UPDATE Downloads SET
+                ActiveMilliseconds = ActiveMilliseconds + @ActiveMilliseconds,
+                CompletedAtUtc = CASE WHEN @Completed = 1 THEN @Now ELSE CompletedAtUtc END,
+                ConnectionCount = CASE WHEN @Completed = 1 THEN @Connections ELSE ConnectionCount END
+            WHERE Id = @Id
+            """,
+            new
+            {
+                Id = id.ToString(),
+                ActiveMilliseconds = (long)activeTime.TotalMilliseconds,
+                Completed = completed ? 1 : 0,
+                Now = DateTime.UtcNow.ToString("O"),
+                Connections = connectionCount,
+            });
     }
 
     public async Task<IReadOnlyList<QueueRecord>> GetQueuesAsync()
@@ -389,18 +465,21 @@ public sealed class DownloadRepository(string dbPath)
     /// INSERT would trip the UNIQUE constraint - and would also hand back a new Id, orphaning any
     /// UI row already keyed on the old one. The per-download limit is
     /// replaced by <paramref name="speedLimitBytesPerSecond"/> (callers pass the effective value,
-    /// which is the existing one unless the caller chose a new one).</summary>
-    public async Task<DownloadRecord> ResetForRestartAsync(Guid id, DownloadState state, long totalBytes, long? speedLimitBytesPerSecond)
+    /// which is the existing one unless the caller chose a new one). Start/finish times and the
+    /// connection count are cleared; the accumulated active time too, unless
+    /// <paramref name="keepActiveTime"/> (a resume continues the same transfer, an overwrite doesn't).</summary>
+    public async Task<DownloadRecord> ResetForRestartAsync(Guid id, DownloadState state, long totalBytes, long? speedLimitBytesPerSecond, bool keepActiveTime = false)
     {
         using var connection = OpenConnection();
         var lastModifiedAt = DateTime.UtcNow;
         await connection.ExecuteAsync(
-            "UPDATE Downloads SET State = @State, TotalBytes = @TotalBytes, BytesDownloaded = 0, LastModifiedAt = @LastModifiedAt, SpeedLimitBytesPerSecond = @SpeedLimit WHERE Id = @Id",
+            "UPDATE Downloads SET State = @State, TotalBytes = @TotalBytes, BytesDownloaded = 0, LastModifiedAt = @LastModifiedAt, SpeedLimitBytesPerSecond = @SpeedLimit, StartedAtUtc = NULL, CompletedAtUtc = NULL, ConnectionCount = NULL, ActiveMilliseconds = CASE WHEN @KeepActiveTime = 1 THEN ActiveMilliseconds ELSE 0 END WHERE Id = @Id",
             new
             {
                 Id = id.ToString(),
                 State = (int)state,
                 TotalBytes = totalBytes,
+                KeepActiveTime = keepActiveTime ? 1 : 0,
                 LastModifiedAt = lastModifiedAt.ToString("O"),
                 SpeedLimit = speedLimitBytesPerSecond,
             });
@@ -541,6 +620,10 @@ public sealed class DownloadRepository(string dbPath)
         public int QueueOrder { get; init; }
         public long? SpeedLimitBytesPerSecond { get; init; }
         public string QueueId { get; init; } = "";
+        public string? StartedAtUtc { get; init; }
+        public string? CompletedAtUtc { get; init; }
+        public int? ConnectionCount { get; init; }
+        public long ActiveMilliseconds { get; init; }
 
         public DownloadRecord ToRecord() => new(
             Guid.Parse(Id),
@@ -553,7 +636,11 @@ public sealed class DownloadRepository(string dbPath)
             LastModifiedAt is null ? null : DateTime.Parse(LastModifiedAt).ToUniversalTime(),
             QueueOrder,
             SpeedLimitBytesPerSecond,
-            Guid.Parse(QueueId));
+            Guid.Parse(QueueId),
+            StartedAtUtc is null ? null : DateTime.Parse(StartedAtUtc).ToUniversalTime(),
+            CompletedAtUtc is null ? null : DateTime.Parse(CompletedAtUtc).ToUniversalTime(),
+            ConnectionCount,
+            TimeSpan.FromMilliseconds(ActiveMilliseconds));
     }
 
     private sealed class QueueRow
