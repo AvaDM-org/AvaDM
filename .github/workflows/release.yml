@@ -3,7 +3,9 @@ name: Release
 # Fires only on version tags (e.g. v1.2.3), per project convention - regular pushes/PRs get the
 # lighter build+test CI workflow instead. Push a tag to cut a release:
 #   git tag v1.2.3 && git push origin v1.2.3
-# A tag with a pre-release suffix (v1.2.3-rc.1, -beta.N, -alpha.N) builds the same way but the draft is
+# Each tag creates two drafts: one in this (private) repo as the archive and one in the public
+# AvaDM-org/AvaDM releases repo, which users and the updater see; see publish-release.
+# A tag with a pre-release suffix (v1.2.3-rc.1, -beta.N, -alpha.N) builds the same way but the drafts are
 # created with --prerelease; Settings > "Include pre-release versions" is what offers it to users. The
 # second pattern is only a coarse trigger: .github/scripts/release-version.sh rejects anything that is
 # not exactly one of those two shapes, before any build starts.
@@ -254,6 +256,10 @@ jobs:
             found { print }
           ' CHANGELOG.md > release-notes.md
 
+          # The public releases repo has no source and none of these tags, so its copy of the notes
+          # gets no compare link (it would 404).
+          cp release-notes.md release-notes-public.md
+
           # gh reads the compare link from the previous tag; add it ourselves so the notes are
           # fully determined by this file rather than by --generate-notes, which would otherwise
           # replace them. Only plain vX.Y.Z tags count as "previous", so a pre-release tag never becomes the
@@ -267,6 +273,31 @@ jobs:
 
           echo "--- release notes ---"
           cat release-notes.md
+
+      # This repo is private. Users (and UpdateService, which calls /repos/AvaDM-org/AvaDM/releases/latest)
+      # only ever see the source-less public repo, so each tag also gets a draft there; publish that
+      # one by hand once checked. --target main makes GitHub create the tag in the public repo, on its
+      # README-only commit. Never push this tag there: the auto-generated "Source code" archives of
+      # a release are built from its tag, so they would contain the real source. This step runs
+      # before the private draft so a missing secret fails before anything exists and a re-run is clean.
+      - name: Create draft public GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret PUBLIC_RELEASE_TOKEN is not set (needs Contents: write on AvaDM-org/AvaDM)."
+            exit 1
+          fi
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "${{ github.ref_name }}" artifacts/* \
+            --repo AvaDM-org/AvaDM \
+            --target main \
+            --title "AvaDM ${{ github.ref_name }}" \
+            --draft \
+            "${flags[@]}" \
+            --notes-file release-notes-public.md
 
       - name: Create draft GitHub release
         env:
