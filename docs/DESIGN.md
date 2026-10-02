@@ -336,6 +336,7 @@ A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surfac
 | Storage | Log folder | Read-only field plus "Open folder" |
 | About & updates | Update card | See "Update flow" |
 | About & updates | Check for updates on launch | Switch, default on |
+| About & updates | Include pre-release versions | Switch with a helper line, default off. Flipping it re-runs the check; the update card and toast then say "(pre-release)" for a pre-release |
 | About & updates | Check now | Button |
 | Sidebar footer | Version, GitHub, support, website | Pinned to the bottom of the Settings navigation under a `hairTop` rule: "AvaDM x.y.z" (`helper`) on the left, three 28 x 28 `iconSm ghost` buttons (GitHub, heart, globe; no fill, `Fg2` icon, radius 8; hover `Hover`) on the right, each with a tooltip and `AutomationProperties.Name`. None is colored. Heart opens the repo until a donation page exists; globe opens mazdakparnian.com |
 | About & updates | Version | Read-only value |

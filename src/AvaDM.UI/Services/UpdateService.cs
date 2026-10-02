@@ -24,7 +24,11 @@ public sealed record UpdateCheckResult(
     UpdateChannel Channel,
     GitHubReleaseAsset? Asset,
     GitHubReleaseAsset? ChecksumsAsset,
-    bool IsPrerelease = false);
+    bool IsPrerelease = false)
+{
+    /// <summary>The version as shown to the user: a pre-release says so.</summary>
+    public string DisplayVersion => IsPrerelease ? $"{LatestVersion} (pre-release)" : LatestVersion;
+}
 
 /// <summary><see cref="Message"/> is either an error (when <see cref="Succeeded"/> is false) or
 /// informational follow-up text for the user (e.g. "drag AvaDM into Applications") - it's null for

@@ -9,6 +9,13 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
+## [4.2.0] - Unreleased
+
+### Added
+
+- Settings, About & updates: "Include pre-release versions" (#70). With it on, the update check offers the newest release by
+  version, stable or pre-release, so a build can be tried through the updater before it is released. Off by default.
+
 ## [4.1.0] - 2026-10-02
 
 ### Changed
