@@ -9,6 +9,14 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
+## [4.1.1] - Unreleased
+
+### Fixed
+
+- On Windows 11 the top bar buttons, search field, filter and sort menus and the whole Settings sidebar ignored left-clicks, and
+  clicking them repeatedly maximized the window (#69). Windows treated everything in those title-bar areas as the caption; the
+  controls are now marked as interactive.
+
 ## [4.1.0] - 2026-10-02
 
 ### Changed

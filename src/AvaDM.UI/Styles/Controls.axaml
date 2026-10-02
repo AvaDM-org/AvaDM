@@ -1,6 +1,15 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:ctl="using:AvaDM.UI.Controls">
+        xmlns:ctl="using:AvaDM.UI.Controls"
+        xmlns:chrome="using:Avalonia.Controls.Chrome">
+
+  <!-- Interactive controls inside a title-bar region (the Downloads top bar, the Settings sidebar). On Windows, Avalonia answers
+       the native non-client hit test with the role of the deepest element that has one, so everything under a TitleBar element
+       without a role of its own is caption: left-clicks drag or double-click-maximize the window instead of reaching the control.
+       User opts a control back into normal input. The caption buttons keep their own local roles, which beat this setter. -->
+  <Style Selector="Button, ToggleButton, CheckBox, TextBox, ListBoxItem, Border.searchField">
+    <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User" />
+  </Style>
 
   <!-- Stepper, segmented control, list items, menus, popovers and tooltips
        (docs/DESIGN.md section 8). -->
