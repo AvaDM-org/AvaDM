@@ -11,6 +11,18 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ## [4.1.0] - Unreleased
 
+### Changed
+
+- The countdown before a finished queue quits AvaDM, sleeps or shuts down (#66) is now a small window in the
+  bottom-right corner of the screen instead of a toast over the list. It shows a draining ring and the
+  time left, with "Shut down now" (or "Sleep now" / "Quit now") and Cancel, and Esc cancels it. While it runs the
+  status bar has a matching chip with its own Cancel, and the tray menu and tooltip show the time left. A download
+  that starts or resumes during the countdown cancels it.
+
+### Added
+
+- Settings, Downloads, Queues: set how long that countdown lasts (5 to 600 seconds, 30 by default).
+
 ### Fixed
 
 - Dragging several selected buttons or links from a web page onto the window now finds all their
