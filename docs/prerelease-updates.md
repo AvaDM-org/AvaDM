@@ -40,10 +40,11 @@ Trigger: add the pattern `v[0-9]+.[0-9]+.[0-9]+-*`. The script rejects anything 
 tag like `v1.2.3-foo` fails in seconds and builds nothing.
 
 How it is kept from breaking CI:
-- The script is exercised by a local test (`packaging/tests` style shell test) over stable tags (outputs must equal the old
+- The script is exercised by a local test (`.github/scripts/test-release-version.sh`) over stable tags (outputs must equal the old
   `${GITHUB_REF_NAME#v}`), rc/beta/alpha tags, and rejects (`v1.2`, `v1.2.3-foo`, `v1.2.3-rc`, `vX`). Run before every commit.
-- The workflow YAML is parsed with a YAML loader and checked to still reference the same job graph; the stable-path steps are
-  diffed so the change is visible and small.
+- `.github/scripts/test-release-workflow.py` parses the workflow, then runs its real changelog-check, release-notes and
+  release-creation shell steps against a fixture repo with `gh` stubbed: stable tags must give the old `gh` arguments, notes and
+  compare link; pre-releases add `--prerelease` and fall back to the base changelog section.
 - Actions itself cannot be run here. First real run is a pre-release tag; a failure leaves only a draft (or nothing) and the tag can
   be deleted. Nothing is published without you, and the stable tag path is untouched, so it is the lowest-risk way to try it.
 

@@ -15,6 +15,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 - Settings, About & updates: "Include pre-release versions" (#70). With it on, the update check offers the newest release by
   version, stable or pre-release, so a build can be tried through the updater before it is released. Off by default.
+- Release builds accept tags like `v4.2.0-rc.1` (also `-beta.N`, `-alpha.N`): the same artifacts, published as a pre-release. Stable tags
+  are built exactly as before.
 
 ## [4.1.0] - 2026-10-02
 
