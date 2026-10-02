@@ -82,6 +82,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         bool closeToTray,
         DownloadDoubleClickAction doubleClickAction,
         bool autoUpdateEnabled,
+        bool includePrereleases,
         bool autoResumeDownloadsOnStartup,
         UpdateService updateService,
         LinkProbe linkProbe,
@@ -89,7 +90,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         _settingsViewModel = new SettingsViewModel(
             settings, downloadManager, uiPreferences, themes, NavigateToDownloads, closeToTray, doubleClickAction,
-            autoUpdateEnabled, autoResumeDownloadsOnStartup, updateService, ShowUpdateAvailableToast, requestAppExit);
+            autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup, updateService, ShowUpdateAvailableToast, requestAppExit);
         _downloadListViewModel = new DownloadListViewModel(
             downloadManager, settings, uiPreferences, linkProbe, NavigateToSettings, () => _settingsViewModel.DoubleClickAction, ShowToast);
         _currentPageViewModel = _downloadListViewModel;
@@ -181,7 +182,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     /// Install Update button would.</summary>
     private void ShowUpdateAvailableToast(UpdateCheckResult update) =>
         Toasts.Add(new ToastViewModel(
-            $"AvaDM {update.LatestVersion} is ready to download",
+            $"AvaDM {update.DisplayVersion} is ready to download",
             RemoveToast,
             actionLabel: "Update now",
             onAction: () =>

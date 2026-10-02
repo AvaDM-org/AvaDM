@@ -446,6 +446,17 @@
               </ContentControl>
             </Grid>
           </Border>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Include pre-release versions" />
+              <TextBlock Classes="helper" Text="Get test builds before they are released. They can be unstable." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ToggleSwitch IsChecked="{Binding IncludePrereleases, Mode=TwoWay}" AutomationProperties.Name="Include pre-release versions" />
+              </ContentControl>
+            </Grid>
+          </Border>
           <Border Classes="settingRow last">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
               <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">

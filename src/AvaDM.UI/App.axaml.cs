@@ -82,7 +82,7 @@ public partial class App : Application
 #endif
             var uiPreferences = new UiPreferencesRepository(settings.GetResolvedRepositoryPath());
 
-            var (closeToTray, doubleClickAction, autoUpdateEnabled, autoResumeDownloadsOnStartup) =
+            var (closeToTray, doubleClickAction, autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup) =
                 LoadStoredPreferences(uiPreferences);
             ThemeManager = CreateThemeManager(settings, uiPreferences);
             DownloadSettingsStore.LoadInto(uiPreferences, settings);
@@ -109,7 +109,7 @@ public partial class App : Application
 
             var mainWindowViewModel = new MainWindowViewModel(
                 downloadManager, settings, uiPreferences, ThemeManager, closeToTray, doubleClickAction,
-                autoUpdateEnabled, autoResumeDownloadsOnStartup, updateService, new LinkProbe(_httpClient), () => desktop.Shutdown());
+                autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup, updateService, new LinkProbe(_httpClient), () => desktop.Shutdown());
             var window = new MainWindow { DataContext = mainWindowViewModel };
 #if DEBUG
             if (AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []))
@@ -251,7 +251,7 @@ public partial class App : Application
     /// original theme-only fallback style - a store that can't be read (e.g. permissions issue)
     /// shouldn't block startup, it should just fall back to defaults (static Dark, minimize-to-
     /// tray, double-click opens the file).</summary>
-    private static (bool CloseToTray, DownloadDoubleClickAction DoubleClickAction, bool AutoUpdateEnabled, bool AutoResumeDownloadsOnStartup) LoadStoredPreferences(
+    private static (bool CloseToTray, DownloadDoubleClickAction DoubleClickAction, bool AutoUpdateEnabled, bool IncludePrereleases, bool AutoResumeDownloadsOnStartup) LoadStoredPreferences(
         UiPreferencesRepository uiPreferences)
     {
         try
@@ -269,19 +269,23 @@ public partial class App : Application
             var storedAutoUpdateEnabled = uiPreferences.GetValueAsync(UiPreferencesRepository.AutoUpdateEnabledKey).GetAwaiter().GetResult();
             var autoUpdateEnabled = bool.TryParse(storedAutoUpdateEnabled, out var parsedAutoUpdateEnabled) ? parsedAutoUpdateEnabled : true;
 
+            var includePrereleases =
+                bool.TryParse(uiPreferences.GetValueAsync(UiPreferencesRepository.IncludePrereleasesKey).GetAwaiter().GetResult(), out var parsedIncludePrereleases)
+                && parsedIncludePrereleases;
+
             var storedAutoResumeDownloadsOnStartup =
                 uiPreferences.GetValueAsync(UiPreferencesRepository.AutoResumeDownloadsOnStartupKey).GetAwaiter().GetResult();
             var autoResumeDownloadsOnStartup =
                 bool.TryParse(storedAutoResumeDownloadsOnStartup, out var parsedAutoResumeDownloadsOnStartup) && parsedAutoResumeDownloadsOnStartup;
 
-            return (closeToTray, doubleClickAction, autoUpdateEnabled, autoResumeDownloadsOnStartup);
+            return (closeToTray, doubleClickAction, autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup);
         }
         catch
         {
             // Best-effort: keep the static Dark theme default and fall back to minimize-to-tray,
             // open-file-on-double-click, auto-update-on, and auto-resume-on-startup-off if the
             // preferences store can't be read, rather than blocking startup on it.
-            return (true, DownloadDoubleClickAction.OpenFile, true, false);
+            return (true, DownloadDoubleClickAction.OpenFile, true, false, false);
         }
     }
 }
