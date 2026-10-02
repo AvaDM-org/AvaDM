@@ -9,6 +9,13 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
+## [4.2.2] - Unreleased
+
+### Changed
+
+- The source code now lives in a private repository. Releases are published to `AvaDM-org/AvaDM`, the same address as
+  before, so updates and download links keep working (#75).
+
 ## [4.2.1] - 2026-10-02
 
 ### Fixed
