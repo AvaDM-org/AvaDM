@@ -85,6 +85,13 @@ public sealed class TrayIconService
 
     private bool _isExiting;
 
+    /// <summary>The "Shutting down in 0:28 · Cancel" item while a when-finished countdown runs (null otherwise), and the text last
+    /// assigned to it - same only-assign-on-change rule as <see cref="_lastHeaders"/>.</summary>
+    private NativeMenuItem? _countdownMenuItem;
+    private string? _lastCountdownText;
+    private CountdownViewModel? _trackedCountdown;
+    private string? _idleToolTip;
+
     public TrayIconService(
         IClassicDesktopStyleApplicationLifetime desktop,
         MainWindow window,
@@ -101,6 +108,11 @@ public sealed class TrayIconService
         _menu.NeedsUpdate += (_, _) => RebuildMenu();
         _downloads.DownloadsChanged += (_, _) => RebuildMenu();
         _settings.UpdateAvailabilityChanged += (_, _) => RebuildMenu();
+        _mainWindowViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainWindowViewModel.Countdown))
+                OnCountdownChanged();
+        };
         _trayIcon.Menu = _menu;
         _trayIcon.Clicked += (_, _) => ToggleWindow();
 
@@ -131,11 +143,57 @@ public sealed class TrayIconService
         RebuildMenu();
     }
 
+    /// <summary>A countdown started or ended: re-hooks its per-second ticks, rebuilds the menu (the first item appears or goes) and sets or
+    /// restores the tooltip.</summary>
+    private void OnCountdownChanged()
+    {
+        if (_trackedCountdown is not null)
+            _trackedCountdown.PropertyChanged -= OnCountdownTick;
+
+        _trackedCountdown = _mainWindowViewModel.Countdown;
+        if (_trackedCountdown is not null)
+        {
+            _idleToolTip ??= _trayIcon.ToolTipText;
+            _trackedCountdown.PropertyChanged += OnCountdownTick;
+            _trayIcon.ToolTipText = _trackedCountdown.TrayText;
+        }
+        else if (_idleToolTip is not null)
+        {
+            _trayIcon.ToolTipText = _idleToolTip;
+        }
+
+        RebuildMenu();
+    }
+
+    private void OnCountdownTick(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(CountdownViewModel.Remaining) || sender is not CountdownViewModel countdown)
+            return;
+
+        var text = countdown.TrayText;
+        _trayIcon.ToolTipText = text;
+        if (_countdownMenuItem is not null && text != _lastCountdownText)
+        {
+            _countdownMenuItem.Header = text;
+            _lastCountdownText = text;
+        }
+    }
+
     private void RebuildMenu()
     {
         _menu.Items.Clear();
         _downloadMenuItems.Clear();
         _lastHeaders.Clear();
+
+        _countdownMenuItem = null;
+        _lastCountdownText = null;
+        if (_mainWindowViewModel.Countdown is { } countdown)
+        {
+            _lastCountdownText = countdown.TrayText;
+            _countdownMenuItem = new NativeMenuItem(_lastCountdownText) { Command = countdown.CancelCommand };
+            _menu.Items.Add(_countdownMenuItem);
+            _menu.Items.Add(new NativeMenuItemSeparator());
+        }
 
         _menu.Items.Add(new NativeMenuItem("Open AvaDM") { Command = new RelayCommand(RestoreWindow) });
 

@@ -104,6 +104,13 @@ public sealed class DownloadSettings
     /// </summary>
     public bool AutoResumeDownloadsOnStartup { get; set; }
 
+    /// <summary>
+    /// Seconds the host counts down, with a Cancel, before it runs a queue's Quit / Sleep / Shut down
+    /// when-finished action. The core never reads it (it only raises <see cref="DownloadManager.QueueFinished"/>);
+    /// it lives here so it is stored and loaded with the other download settings.
+    /// </summary>
+    public int QueueFinishedCountdownSeconds { get; set; } = 30;
+
     /// <summary>Resolves <see cref="RepositoryPath"/> to a concrete file path, creating the
     /// containing directory if it doesn't exist yet. Called by <see cref="DownloadManager"/>
     /// when it opens the repository.</summary>

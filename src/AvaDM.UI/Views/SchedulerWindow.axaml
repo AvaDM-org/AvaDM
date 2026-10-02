@@ -204,7 +204,7 @@
                     <ListBoxItem Content="Sleep" />
                     <ListBoxItem Content="Shut down" />
                   </ListBox>
-                  <TextBlock Classes="helper" Text="AvaDM counts down 30 seconds first, and you can cancel it." />
+                  <TextBlock Classes="helper" Text="AvaDM counts down first (set in Settings, Downloads), and you can cancel it." />
                 </StackPanel>
 
                 <TextBlock Classes="secondary bad" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />

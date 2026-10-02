@@ -65,20 +65,6 @@
           </StackPanel>
         </Panel>
 
-        <!-- When-finished countdown: "Shutting down in 25 s" with Cancel -->
-        <Panel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,80,0,0" IsVisible="{Binding HasCountdown}">
-        <Border Classes="toast" Padding="16" DataContext="{Binding Countdown}" x:DataType="vm:CountdownViewModel">
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space12}">
-            <Border Classes="tile accent" Width="36" Height="36"><ctl:Icon Data="{StaticResource IconPower}" Size="18" /></Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource Space4}">
-              <TextBlock Classes="rowName" FontWeight="Bold" Text="{Binding Title}" />
-              <TextBlock Classes="secondary fg2" Text="{Binding Message}" TextWrapping="Wrap" />
-            </StackPanel>
-            <Button Grid.Column="2" Classes="primary small" Content="Cancel" Command="{Binding CancelCommand}" VerticalAlignment="Center" />
-          </Grid>
-        </Border>
-        </Panel>
-
         <ItemsControl ItemsSource="{Binding Toasts}"
                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20,20,20,52">
           <ItemsControl.ItemsPanel>

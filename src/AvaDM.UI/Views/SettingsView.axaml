@@ -258,6 +258,20 @@
           </Border>
           </StackPanel>
         </Border>
+        <TextBlock Classes="sectionHeading" Text="QUEUES" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Countdown before the finished action" />
+              <TextBlock Classes="helper" Text="How long AvaDM waits, with a Cancel, before it quits, sleeps or shuts down when a queue finishes." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ctl:Stepper Value="{Binding QueueFinishedCountdownSeconds, Mode=TwoWay}" Minimum="5" Maximum="600" Increment="5" DecimalPlaces="0" Suffix=" s" />
+              </ContentControl>
+            </Grid>
+          </Border>
+        </Border>
       </StackPanel>
       <StackPanel IsVisible="{Binding IsAppearancePage}" Spacing="{StaticResource Space12}">
         <TextBlock Classes="pageTitle" Text="Appearance" />

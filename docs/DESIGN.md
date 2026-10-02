@@ -25,7 +25,7 @@ and with the glass effect off. If DESIGN.md does not cover a case, extend it in 
 
 The mockups (a Claude design canvas called "AvaDM main window") were made in a browser, so widths and blur are approximations of what Avalonia will render. Where something is a proposal rather than something drawn in a mockup, it is marked **(proposed)**. Where the intent is unclear, it is listed under "Open questions" at the end. Anything the codebase can answer (units, existing settings, how notifications are delivered) is for Claude Code to settle by reading the code and then updating this file, not for asking the owner.
 
-**Reconciled with the code on 2026-10-01.** The old Stage 0 addendum has been folded into the sections it belongs to; section 13 now lists only the build gaps. **Where this file and the code disagree, the code wins, and this file must be corrected in the same change.** The mockup canvas now has 40 boards (20 screens in two themes) that match the core's queues, run-once queues, speed limits and download states.
+**Reconciled with the code on 2026-10-01.** The old Stage 0 addendum has been folded into the sections it belongs to; section 13 now lists only the build gaps. **Where this file and the code disagree, the code wins, and this file must be corrected in the same change.** The mockup canvas now has 46 boards (23 screens in two themes) that match the core's queues, run-once queues, speed limits and download states.
 
 ## 1. Principles
 
@@ -40,7 +40,7 @@ References the owner likes: Free Download Manager (layout, bottom detail panel, 
 
 ## 2. Screens and their mockup boards
 
-Every screen is drawn twice, Dark glass on the left of the canvas and Frost on the right, so both themes can be compared row by row. The canvas is grouped by flow (Main window, Drag and drop, Add and import, Scheduler, Settings, Updates). Light boards use the same file name plus `Light`; the light Main board is the file `Frost`.
+Every screen is drawn twice, Dark glass on the left of the canvas and Frost on the right, so both themes can be compared row by row. The canvas is grouped by flow (Main window, Drag and drop, Add and import, Scheduler and queue finished, Settings, Updates). Light boards use the same file name plus `Light`; the light Main board is the file `Frost`.
 
 | Screen | Dark glass board | Frost board | Notes |
 |---|---|---|---|
@@ -56,8 +56,11 @@ Every screen is drawn twice, Dark glass on the left of the canvas and Frost on t
 | Add download, start now | AddDownload | AddDownloadLight | |
 | Add download, queued | AddDownloadScheduled | AddDownloadScheduledLight | "Add to queue", queue shown, advanced options open |
 | Add download, queue picker open | QueuePicker | QueuePickerLight | Queues plus "Run once" presets, opens upward |
+| Add download, pick date and time | PickDateTime | PickDateTimeLight | Second page of the queue picker: month calendar plus hour and minute steppers, opens upward |
 | Import downloads | ImportDownloads | ImportDownloadsLight | From clipboard, file or drop |
 | Scheduler window | Scheduler | SchedulerLight | Queues, one-time queues, recurrence, stop time, cap, when-finished action (section 9) |
+| Queue finished, countdown, main window open | Countdown | CountdownLight | Countdown window at the screen's bottom-right plus the status-bar chip (section 9) |
+| Queue finished, countdown, AvaDM in the tray | CountdownTray | CountdownTrayLight | Same window above a desktop taskbar, no AvaDM window |
 | Settings, General | SettingsGeneral | SettingsGeneralLight | |
 | Settings, Downloads | SettingsDownloads | SettingsDownloadsLight | |
 | Settings, Appearance | SettingsAppearance | SettingsAppearanceLight | The selected theme card follows the board's theme |
@@ -65,7 +68,7 @@ Every screen is drawn twice, Dark glass on the left of the canvas and Frost on t
 | Settings, About & updates | SettingsAbout | SettingsAboutLight | Update download in progress |
 | Update available notification | UpdateNotice | UpdateNoticeLight | Toast with "Update now" |
 
-Not drawn: the Progress and Connections tabs of the detail panel, the tray menu (native), the confirmation dialogs (specified in section 4), the other updater states (section 6), the "Pick date and time…" popover, empty list and first run, the Type menu, filter empty states.
+Not drawn: the Progress and Connections tabs of the detail panel, the tray menu (native), the confirmation dialogs (specified in section 4), the other updater states (section 6), empty list and first run, the Type menu, filter empty states.
 
 ## 3. Tokens
 
@@ -125,7 +128,7 @@ Font: Figtree (open license). Embed it as an Avalonia resource, fall back to the
 
 - Spacing scale (px): 4, 6, 8, 10, 12, 14, 16, 20, 24, 28. Do not use other values.
 - Corner radius: 5 (checkbox), 8 (small buttons, segmented inner item, icon button in a row), 9–10 (buttons, fields, dropdown triggers, file tiles), 12 (list boxes, queue items, info bars), 14 (window, grouped settings, menus), 16 (large tiles, theme cards, detail-panel tile), 18 (dialogs).
-- Control heights: 36 (buttons, dropdown triggers, search, stepper), 38 (text fields), 32 (segmented item, inside a 3px padded frame), 30 (small text button), 28 (icon button inside a row or panel), 22 (status-bar chip).
+- Control heights: 36 (buttons, dropdown triggers, search, stepper), 38 (text fields), 32 (segmented item; the framed control is 40 outside), 30 (small text button), 28 (icon button inside a row or panel), 22 (status-bar chip).
 - Elevation: window shadow `0 30 80` at 45% black on Dark glass and `0 30 70` at 25% blue-grey (`#28 3C 5A`) on Frost. Menus, toasts and dialogs use the `Menu` color with a shadow of `0 18 50` at 35% black (dialogs `0 30 80` at 50% black) on Dark glass and the same offsets at 22% and 28% blue-grey on Frost. Shadows are not theme tokens: pick the dark or light set from the theme's `variant`. In the mockups the dialog scrim is `Scrim` with a 12px blur, the drop overlay uses 21px, and glass windows, menus and toasts blur what is behind them by 45px. **Avalonia cannot blur what is behind an element** (`BlurEffect` blurs the element it is on). In the app: window glass comes only from the OS (`TransparencyLevelHint`); menus, popovers and toasts use the translucent `Menu` color with no blur; the dialog and drop scrims blur the content layer beneath them with `BlurEffect`, only while the overlay is open (cost on long lists). The window shadow only works in a fully transparent borderless window and many Linux compositors ignore it, so it is optional.
 - Motion **(proposed)**: 120–160 ms ease-out for hover, selection and switches; 200 ms for overlays and dialogs; no motion when the OS asks for reduced motion.
 
@@ -233,7 +236,7 @@ General layout: 64 x 64 tile (radius 16), then a column with title (16 / 700), a
 
 ### Status bar
 
-32 high, `Bar` background, top hairline. Left: download speed (the sum of running rows; there is no upload speed, the core does not measure it), then the **Speed limit** chip. The chip reads "Speed limit: Off" in `Fg2`, or "Speed limit: 5 MB/s" with an `Accent` border and `Sel` background while a total limit is on. It opens the **total speed limit popover** (`SpeedLimit` board, 320 wide, opens upward): title "Total speed limit", a switch, a MB/s field, and the line "Applies right away". While some downloads are interrupted, a second chip "N interrupted · Resume all" runs the existing "Resume all interrupted" action (not drawn). Right: counts such as "1 running · 1 paused · 1 queued · 1 failed · 4 completed", or "3 of 8 selected" in selection mode.
+32 high, `Bar` background, top hairline. Left: download speed (the sum of running rows; there is no upload speed, the core does not measure it), then the **Speed limit** chip. The chip reads "Speed limit: Off" in `Fg2`, or "Speed limit: 5 MB/s" with an `Accent` border and `Sel` background while a total limit is on. It opens the **total speed limit popover** (`SpeedLimit` board, 320 wide, opens upward): title "Total speed limit", a switch, a MB/s field, and the line "Applies right away". Next comes a quiet **Scheduler** chip (clock icon, 12px, `Line` border, `Fg2`) that opens the Scheduler window. While some downloads are interrupted, a `Warn` chip "N interrupted · Resume all" follows and runs the existing "Resume all interrupted" action (drawn on the `States` board). While a queue-finished countdown runs, a `Warn` countdown chip joins them (see section 9). Right: counts such as "1 running · 1 paused · 1 queued · 1 failed · 4 completed", or "3 of 8 selected" in selection mode.
 
 ### Speed limits
 
@@ -293,7 +296,7 @@ Header has an **Import list** menu (from clipboard, from file). Fields, in order
 3. **Save to**, the folder path with a **folder icon inside the field** that opens the folder picker, and the free space as the label hint. This replaces the old Browse button, which overflowed the dialog.
 4. **Start**: segmented control **Start now / Add to queue**. "Add to queue" shows a **queue picker** (a dropdown, `QueuePicker` board; it opens upward so the dialog does not clip it), the next run time, and a "Manage queues…" link that opens the Scheduler. The picker has two groups:
    - *Queues*: every named queue (Main queue, which is always on, and each user queue), with its schedule as helper text.
-   - *Run once*: presets that create a one-time queue for this download: "In 1 hour", "Tonight" (01:00), "Tomorrow morning" (08:00), each with its date and time on the right, and "Pick date and time…" (a date and time popover, not drawn). A run-once queue is named `Scheduled: <file>` and deletes itself once its run has passed and nothing in it is unfinished.
+   - *Run once*: presets that create a one-time queue for this download: "In 1 hour", "Tonight" (01:00), "Tomorrow morning" (08:00), each with its date and time on the right, and "Pick date and time…" (a second page of the same flyout, `PickDateTime` board: back arrow, month calendar with previous / next month, hour and minute steppers, a summary line and a primary **Set**; days before today are disabled). A run-once queue is named `Scheduled: <file>` and deletes itself once its run has passed and nothing in it is unfinished.
 5. **Advanced options** (collapsed by default): Connections stepper (default 5) and "Limit this download" switch with a MB/s field.
 6. **Conflict panel** (only when the file already exists): an inline warning block above the footer with Resume / Overwrite / Rename & retry, as today.
 
@@ -325,6 +328,7 @@ A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surfac
 | Downloads | Retry attempts | Stepper, default 5, range 0–20. Description: "Per chunk. Connection errors, stalls and HTTP 408, 429 and 5xx." |
 | Downloads | Delay before first retry | Stepper with "s", default 1, decimals allowed, > 0. Later retries back off exponentially with jitter |
 | Downloads | Give up after no data for | Stepper with "s", default 30, > 0. Resets on every byte received; it is not a cap on total time |
+| Downloads (Queues) | Countdown before the finished action | Stepper, default 30 s, range 5–600 s, suffix " s". Description: "How long AvaDM waits, with a Cancel, before it quits, sleeps or shuts down when a queue finishes." Stored with the download settings (`DownloadSettings.QueueFinishedCountdownSeconds`), applied to the next countdown |
 | Downloads | Automatically resume failed downloads | Stepper, default 10, range 0–100, 0 turns it off. Description: "Times AvaDM automatically resumes a download that has failed. 0 turns it off." It is a plain count, not per chunk; a manual resume, cancel or remove resets it. A resumable download continues from its `.avadm` footer, a non-resumable one restarts from byte 0 |
 | Appearance | Theme | Theme cards plus "Import theme…" card |
 | Appearance | Glass effect | Slider, 0–100%, default 100, with the value shown to its right. 0 is the solid look, 100 is the theme's full `Glass`. Applies live |
@@ -333,8 +337,9 @@ A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surfac
 | About & updates | Update card | See "Update flow" |
 | About & updates | Check for updates on launch | Switch, default on |
 | About & updates | Check now | Button |
-| Sidebar footer | Version, GitHub, support, website | Pinned to the bottom of the Settings navigation under a `hairTop` rule: "AvaDM x.y.z" (`helper`) on the left, three 28px `iconSm ghost` buttons (GitHub, heart, globe) on the right, each with a tooltip and `AutomationProperties.Name`. Heart opens the repo until a donation page exists; globe opens mazdakparnian.com |
-| About & updates | Version, project page | Read-only value, "Open GitHub" button |
+| Sidebar footer | Version, GitHub, support, website | Pinned to the bottom of the Settings navigation under a `hairTop` rule: "AvaDM x.y.z" (`helper`) on the left, three 28 x 28 `iconSm ghost` buttons (GitHub, heart, globe; no fill, `Fg2` icon, radius 8; hover `Hover`) on the right, each with a tooltip and `AutomationProperties.Name`. None is colored. Heart opens the repo until a donation page exists; globe opens mazdakparnian.com |
+| About & updates | Version | Read-only value |
+| About & updates | Project page, Website, Support AvaDM | Three rows, each with a secondary button and a leading icon: "Open GitHub", "Open website" (mazdakparnian.com), "Donate". URLs are constants in one place; the donate URL is not decided yet |
 
 Download settings are persisted by the core (`DownloadSettings`). UI preferences (close to tray, double-click action, check for updates, theme, list layout) live in a key-value table in the same SQLite file. The theme default when nothing is stored is Dark (`App.axaml` sets `RequestedThemeVariant="Dark"`). The stored `ThemeVariant` preference overrides it.
 
@@ -395,7 +400,7 @@ Style tree **(proposed)**: `Themes/` holds one resource dictionary per theme wit
 | Dropdown trigger | Label in `Fg3`, value 600, chevron |
 | Menu | `Menu` fill, radius 14, 6px padding, items 36 high, radius 8 |
 | Stepper | 36 high, minus / value / plus, value min-width 44 |
-| Segmented control | `Field` frame with 3px padding, items 32 high; selected item has `Surface` fill and a 1px inset `Accent` ring |
+| Segmented control | `Field` frame, 1px `Line` border, radius 11, 3px padding, items 32 high (radius 8), 2px gap, so the frame is **40 high outside**, 2px taller than a text field; selected item has `Surface` fill and a 1px inset `Accent` ring |
 | Switch | 38 x 22, knob 16, `Track` off, `Accent` on |
 | Checkbox | 16, radius 5, 1.5px `LineStrong`; checked is `Accent` with a check; mixed shows a dash |
 | Progress bar | 6px in rows, 8px in the panel, radius half the height, `Track` behind |
@@ -426,7 +431,7 @@ The Scheduler is no longer deferred: the core has queues, recurrence, stop times
 - **Admission order**: a download starts only if the global cap has room, its queue is enabled and open, and the queue's own cap has room. Across queues the order is start-now requests, then queue list order, then position in the queue.
 - **Schedule behavior**: with no stop time, the queue opens at its start time on each repeat day and closes once it has nothing left. At the stop time, or when a queue is disabled, its running downloads go back to Queued (progress kept), except ones started with Start now.
 - **Deleting a queue**: Move to Main queue (default), Remove from list, or Remove and delete files.
-- **When-finished action**: the core only raises the `QueueFinished` event. The countdown ("Shutting down in 30 s, Cancel") and the OS action (quit, sleep, shut down) are host work and not built. Sleep is new compared with the earlier design.
+- **When-finished action**: the core only raises the `QueueFinished` event. The countdown and the OS action (quit, sleep, shut down) are host work; see "When-finished countdown" below. Sleep is new compared with the earlier design.
 
 ### Run-once queues (replaces the old Scheduled state and "Schedule for later")
 
@@ -443,6 +448,32 @@ The Scheduler is no longer deferred: the core has queues, recurrence, stop times
 ### Timed starts while AvaDM is closed
 
 Timed starts only happen while the app runs. `StartScheduling()` runs at launch and every evaluation recomputes from the current clock. A recurring queue that is launched inside its window starts waiting downloads late (a start within the previous 24 hours counts as late); a window that fully passed while closed is skipped. A run-once queue whose start passed still runs, unless it has a stop time that has also passed: then it is closed, the download stays Queued until it is moved or removed, and the queue is not deleted while it holds an unfinished download (inferred from the code, untested). The loop wakes at least once a minute so clock jumps and sleep self-correct; the UI should call `EvaluateSchedulesAsync()` after a system resume.
+
+
+### When-finished countdown
+
+Quit AvaDM, Sleep and Shut down never run instantly. When a queue finishes with one of them selected, AvaDM starts a countdown that the user can cancel. It is **30 s** by default and set in Settings, Downloads, Queues ("Countdown before the finished action", stepper, 5–600 s). "Do nothing" has no countdown. The core only raises `QueueFinished`; the countdown and the OS action live in the host. The old centered toast is dropped: it covered the list and could not be touched.
+
+**Countdown window** (`Countdown` and `CountdownTray` boards). A small separate OS window, not part of the main window, so it works while AvaDM is minimized to the tray or on another desktop:
+- 380 wide, `Menu` fill, 1px `Line`, radius 16, padding 14 16 16. Frameless, always on top, no taskbar entry. **Built without the shadow**: like `ShadowWindow` it needs a fully transparent window that many Linux compositors ignore. Without OS transparency the window turns opaque (`SolidGlass`, square corners).
+- Position: bottom-right of the work area of the screen the main window is on (the primary screen when AvaDM is in the tray), 16 to 20 px from the edges and clear of the taskbar. It never moves to the middle of the screen.
+- Shown without taking focus (`ShowActivated = false`), so typing in another app is not interrupted. **Esc** cancels when the window has focus.
+- Top line: a 18 px accent app mark and "AvaDM · Queue finished" (12 / 600, `Fg3`).
+- A 48 px ring that drains with a `Warn` stroke (4 px, round cap) over a `Track` ring, with the seconds left inside (15 / 700, tabular figures). Beside it the title "Shutting down in 28 s" (14 / 700) and "Night queue finished · 3 downloads completed" (12.5, `Fg2`). The count is the queue's downloads completed since that queue last finished (or since AvaDM started); with none it reads just "Night queue finished".
+- Footer: "Esc to cancel" (12, `Fg3`) on the left. On the right, a secondary button that runs the action at once ("Shut down now", "Sleep now", "Quit now") and the primary **Cancel**, both 32 high (`HeightCountdownButton`). The safe choice is the accent one.
+- There is no close button: closing must not be ambiguous. Only the two buttons and Esc end it.
+- Copy by action: "Shutting down in N s", "Going to sleep in N s", "Quitting AvaDM in N s".
+
+**Status-bar chip.** While the countdown runs and the main window is open, the status bar also shows a `Warn` chip after the speed-limit chip: a clock icon, "Shutting down in 0:28" (Quit reads "Quitting in 0:28"), and a **Cancel** segment separated by a 1px `Warn` divider. It is the same state as the window, so cancelling in either place cancels both.
+
+**Tray.** While the countdown runs, the native tray menu shows a first item "Shutting down in 0:28 · Cancel" and the tray tooltip says the same. **No separate OS notification** (decided with the owner): the countdown window already appears at the bottom-right of the primary screen when AvaDM is in the tray, and it is the notice. Native notifications would need per-OS code that the app does not have.
+
+**Rules.**
+- Cancelling drops the pending action for this run only. The queue's setting stays as chosen.
+- If any download starts or resumes while the countdown runs (for example another queue opens), cancel the countdown and do nothing. Built as a once-a-second check for a transferring download that was not transferring when the countdown began.
+- If the user quits AvaDM during the countdown, no action runs.
+- Do not use the countdown for "Do nothing".
+- Sleep and Shut down are the OS actions: use the platform call (Windows `SetSuspendState` and `shutdown`, macOS `pmset`/AppleScript, Linux `systemctl suspend` and `poweroff`) and log failures to the log folder. The Settings row and the Scheduler hint text state that the countdown exists: "AvaDM counts down first (set in Settings, Downloads), and you can cancel it."
 
 ## 9a. Scope and staging
 
@@ -505,8 +536,8 @@ Still open or unverified (for Claude Code to check in the code and record here):
 
 13. *Resolved in redesign v2.* The status bar, the speed-limit chip (applied live), and the Remove / Delete files split are built; the core call is still `RemoveDownloadAsync(id, deleteFile)`.
 14. *Resolved.* The default is Dark glass: `ThemeManager` applies the stored `ThemeId` at startup (a legacy `ThemeVariant` of `"Light"` maps to Frost). Frost, the Glass setting and imported themes exist.
-15. *Decided in v2.* "Pick date and time…" is a second page of the queue picker flyout (month calendar plus hour / minute steppers). "Cancel schedule" in the row menu moves the download to the Main queue.
-16. Not designed yet: Type menu contents, filter empty states, empty list and first run, the Progress and Connections tabs, the confirmation dialogs as boards, the when-finished countdown.
+15. *Decided in v2.* "Pick date and time…" is a second page of the queue picker flyout (month calendar plus hour / minute steppers), now drawn as the `PickDateTime` board. "Cancel schedule" in the row menu moves the download to the Main queue.
+16. Not designed yet: Type menu contents, filter empty states, empty list and first run, the Progress and Connections tabs, the confirmation dialogs as boards.
 17. Fairness between downloads under a total limit is not implemented; decide if it is wanted.
 
 ## 13. Build gaps and conflicts with the code or Avalonia
@@ -517,8 +548,8 @@ Status of the design items that once had no backing in the code (redesign v2, se
 |---|---|
 | Status and Type filters with counts, Sort menu | Built in `DownloadListViewModel`; Type is derived from the extension (`DownloadStatusMap.CategoryOf`); status sort uses a custom rank |
 | Probe line in Add download, free-space hint, per-link probe in Import | Built: `LinkProbe` (HEAD, then a one-byte ranged GET) and `DiskSpace` in the UI project; no core change |
-| Queue picker, Run once presets, Scheduler window | Built (`SchedulerWindow`); the status bar also has a **Scheduler** chip (not in the mockups) so the window is reachable without opening Add download |
-| When-finished countdown and OS action | Built host-side: 30 s countdown with Cancel, then quit / sleep / shut down (`PowerActions`); not tested against a real suspend or power-off |
+| Queue picker, Run once presets, Scheduler window | Built (`SchedulerWindow`); the status bar has a **Scheduler** chip (now in the mockups) so the window is reachable without opening Add download |
+| When-finished countdown and OS action | Built host-side: `CountdownViewModel` is the shared state of the countdown window (`CountdownWindow`, placed by `CountdownWindowHost`), the status-bar Warn chip and the tray item/tooltip; `PowerActions` runs the OS call. The OS actions are not tested against a real suspend or power-off, and the window placement is not checked on a real multi-monitor desktop |
 | Detail panel | Built (General, Progress, Connections; Selection for several) |
 | Status bar and total speed limit chip | Built; the limit applies live and is shared with Settings > Downloads |
 | Separate Remove / Delete files actions | Built (`RemoveConfirmationViewModel`) |

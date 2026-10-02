@@ -29,6 +29,7 @@ public sealed class DownloadSettingsStoreTests : IDisposable
             DefaultInactivityTimeout = TimeSpan.FromSeconds(45),
             DefaultAutoRetryAttempts = 0,
             DefaultMaxConcurrentDownloads = 2,
+            QueueFinishedCountdownSeconds = 90,
         });
 
         var restored = new DownloadSettings();
@@ -42,6 +43,7 @@ public sealed class DownloadSettingsStoreTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(45), restored.DefaultInactivityTimeout);
         Assert.Equal(0, restored.DefaultAutoRetryAttempts);
         Assert.Equal(2, restored.DefaultMaxConcurrentDownloads);
+        Assert.Equal(90, restored.QueueFinishedCountdownSeconds);
     }
 
     [Fact]

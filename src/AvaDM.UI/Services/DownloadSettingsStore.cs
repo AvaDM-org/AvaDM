@@ -23,6 +23,7 @@ public static class DownloadSettingsStore
     private const string InactivityTimeoutKey = Prefix + "InactivityTimeoutSeconds";
     private const string AutoRetryAttemptsKey = Prefix + "AutoRetryAttempts";
     private const string MaxConcurrentDownloadsKey = Prefix + "MaxConcurrentDownloads";
+    private const string QueueFinishedCountdownKey = Prefix + "QueueFinishedCountdownSeconds";
 
     public static async Task SaveAsync(UiPreferencesRepository preferences, DownloadSettings settings)
     {
@@ -36,6 +37,7 @@ public static class DownloadSettingsStore
         await preferences.SetValueAsync(InactivityTimeoutKey, settings.DefaultInactivityTimeout.TotalSeconds.ToString("R", ci));
         await preferences.SetValueAsync(AutoRetryAttemptsKey, settings.DefaultAutoRetryAttempts.ToString(ci));
         await preferences.SetValueAsync(MaxConcurrentDownloadsKey, settings.DefaultMaxConcurrentDownloads.ToString(ci));
+        await preferences.SetValueAsync(QueueFinishedCountdownKey, settings.QueueFinishedCountdownSeconds.ToString(ci));
     }
 
     /// <summary>Applies whatever is stored onto <paramref name="settings"/>. Best-effort: an
@@ -72,6 +74,9 @@ public static class DownloadSettingsStore
 
             if (int.TryParse(Get(MaxConcurrentDownloadsKey), NumberStyles.Integer, ci, out var concurrent) && concurrent >= 1)
                 settings.DefaultMaxConcurrentDownloads = concurrent;
+
+            if (int.TryParse(Get(QueueFinishedCountdownKey), NumberStyles.Integer, ci, out var countdown) && countdown >= 1)
+                settings.QueueFinishedCountdownSeconds = countdown;
 
             string? Get(string key) => preferences.GetValueAsync(key).GetAwaiter().GetResult();
         }

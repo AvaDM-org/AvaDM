@@ -8,14 +8,6 @@ namespace AvaDM.UI.Services;
 /// <c>QueueFinished</c>; this is the host side. Each action starts the platform's own command and never throws.</summary>
 public static class PowerActions
 {
-    public static string Describe(QueueFinishedAction action) => action switch
-    {
-        QueueFinishedAction.QuitApp => "AvaDM will quit",
-        QueueFinishedAction.Sleep => "Going to sleep",
-        QueueFinishedAction.Shutdown => "Shutting down",
-        _ => string.Empty,
-    };
-
     /// <summary>Runs the OS part of <paramref name="action"/> (Quit is the caller's job: it shuts the app down).</summary>
     public static void Run(QueueFinishedAction action)
     {

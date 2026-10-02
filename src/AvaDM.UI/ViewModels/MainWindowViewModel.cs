@@ -58,10 +58,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>The when-finished countdown of a queue, or null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCountdown))]
     private CountdownViewModel? _countdown;
 
-    public bool HasCountdown => Countdown is not null;
+    partial void OnCountdownChanged(CountdownViewModel? value) => _downloadListViewModel.Countdown = value;
+
+    private readonly DownloadManager _downloadManager;
+    private readonly DownloadSettings _downloadSettings;
+
+    /// <summary>When each queue last finished (or the launch time), so "N downloads completed" counts only this run.</summary>
+    private readonly Dictionary<Guid, DateTime> _lastQueueFinishedUtc = new();
+    private readonly DateTime _launchedUtc = DateTime.UtcNow;
 
     private readonly Action _requestAppExit;
 
@@ -88,17 +94,56 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             downloadManager, settings, uiPreferences, linkProbe, NavigateToSettings, () => _settingsViewModel.DoubleClickAction, ShowToast);
         _currentPageViewModel = _downloadListViewModel;
         _requestAppExit = requestAppExit;
+        _downloadManager = downloadManager;
+        _downloadSettings = settings;
         downloadManager.QueueFinished += (_, e) =>
         {
+            var since = _lastQueueFinishedUtc.GetValueOrDefault(e.Queue.Id, _launchedUtc);
+            _lastQueueFinishedUtc[e.Queue.Id] = DateTime.UtcNow;
+
+            // "Do nothing" never shows a countdown.
             if (e.Queue.WhenFinished == QueueFinishedAction.DoNothing)
                 return;
 
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                // One countdown at a time; the first finished queue's action wins.
-                Countdown ??= new CountdownViewModel(e.Queue, _ => Countdown = null, RunQueueFinishedAction);
-            });
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = StartCountdownAsync(e.Queue, since));
         };
+    }
+
+#if DEBUG
+    /// <summary>Debug harness (<c>--countdown shutdown|sleep|quit</c>): a countdown of a made-up "Night queue" that never runs its action.</summary>
+    public void ShowDebugCountdown(QueueFinishedAction action)
+    {
+        var queue = new QueueRecord(Guid.NewGuid(), "Night queue", true, false, QueueDays.None, null, null, null, action, 1);
+        Countdown = new CountdownViewModel(queue, 3, Math.Max(1, _downloadSettings.QueueFinishedCountdownSeconds), () => false, _ => Countdown = null, _ => { });
+    }
+#endif
+
+    private async Task StartCountdownAsync(QueueRecord queue, DateTime sinceUtc)
+    {
+        // One countdown at a time; the first finished queue's action wins.
+        if (Countdown is not null)
+            return;
+
+        var completed = 0;
+        try
+        {
+            completed = (await _downloadManager.GetAllDownloadsAsync())
+                .Count(r => r.QueueId == queue.Id && r.State == DownloadState.Completed && r.CompletedAtUtc >= sinceUtc);
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Could not count the downloads a queue completed");
+        }
+
+        if (Countdown is not null)
+            return;
+
+        // A download that starts or resumes while the countdown runs means the user is not done: cancel, do nothing.
+        var running = _downloadListViewModel.GetActiveTransferIds();
+        Countdown = new CountdownViewModel(
+            queue, completed, Math.Max(1, _downloadSettings.QueueFinishedCountdownSeconds),
+            () => _downloadListViewModel.GetActiveTransferIds().Any(id => !running.Contains(id)),
+            _ => Countdown = null, RunQueueFinishedAction);
     }
 
     private void RunQueueFinishedAction(QueueFinishedAction action)
