@@ -83,6 +83,8 @@ public static class DebugHarness
         {
             var list = vm.DownloadListViewModel;
             if (Arg(args, "--search") is { } search) list.SearchText = search;
+            if (Arg(args, "--countdown") is { } cd)
+                vm.ShowDebugCountdown(cd switch { "sleep" => Core.QueueFinishedAction.Sleep, "quit" => Core.QueueFinishedAction.QuitApp, _ => Core.QueueFinishedAction.Shutdown });
             if (Arg(args, "--drop") is { } drop)
             {
                 vm.DropIsWarning = drop == "nolink";
@@ -209,6 +211,10 @@ public static class DebugHarness
                 }
 
                 Capture(shot, path);
+
+                // --countdown also saves the separate countdown window next to the main shot (<name>.countdown.png).
+                if (args.Contains("--countdown") && desktop.Windows.OfType<Views.CountdownWindow>().FirstOrDefault() is { } cw)
+                    Capture(cw, Path.ChangeExtension(path, ".countdown.png"));
             }
             finally { desktop.Shutdown(); }
         }, TimeSpan.FromMilliseconds(delay));

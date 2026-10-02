@@ -35,6 +35,7 @@
   <x:Double x:Key="HeightSegmented">40</x:Double>
   <x:Double x:Key="HeightSegmentedItem">32</x:Double>
   <x:Double x:Key="HeightSmallButton">30</x:Double>
+  <x:Double x:Key="HeightCountdownButton">32</x:Double>
   <x:Double x:Key="HeightIconButton">28</x:Double>
   <x:Double x:Key="HeightChip">22</x:Double>
   <x:Double x:Key="HeightMenuItem">36</x:Double>

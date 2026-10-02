@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AvaDM.UI.ViewModels"
+        xmlns:ctl="using:AvaDM.UI.Controls"
+        x:Class="AvaDM.UI.Views.CountdownWindow"
+        x:DataType="vm:CountdownViewModel"
+        Title="AvaDM"
+        Icon="/Assets/avadm-logo.ico"
+        Width="380" SizeToContent="Height" CanResize="False"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        Background="Transparent"
+        WindowDecorations="None">
+
+  <!-- The when-finished countdown (docs/DESIGN.md section 9): a small separate window at the bottom-right of the
+       screen. No close button on purpose: only the two buttons and Esc end it. -->
+  <Border Classes="countdownWindow">
+    <StackPanel Spacing="{StaticResource Space14}">
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+        <Border Classes="appMark"><ctl:Icon Data="{StaticResource IconDownload}" Size="11" /></Border>
+        <TextBlock Classes="fg3" Text="AvaDM · Queue finished" FontSize="{StaticResource FontSizeHelper}" FontWeight="{StaticResource WeightLabel}"
+                   VerticalAlignment="Center" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space14}">
+        <Panel Width="48" Height="48" VerticalAlignment="Center">
+          <ctl:CountdownRing Fraction="{Binding Fraction}" Stroke="{DynamicResource Warn}" TrackBrush="{DynamicResource Track}" />
+          <TextBlock Text="{Binding Remaining}" FontSize="15" FontWeight="{StaticResource WeightStrong}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Panel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="{StaticResource WeightStrong}" TextWrapping="Wrap" />
+          <TextBlock Classes="secondary fg2" Text="{Binding Subtitle}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space8}">
+        <TextBlock Classes="fg3" Text="Esc to cancel" FontSize="{StaticResource FontSizeHelper}" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="small" Height="{StaticResource HeightCountdownButton}" Content="{Binding RunNowLabel}" Command="{Binding RunNowCommand}" />
+        <Button Grid.Column="2" Classes="primary small" Height="{StaticResource HeightCountdownButton}" Content="Cancel" Command="{Binding CancelCommand}" />
+      </Grid>
+    </StackPanel>
+  </Border>
+</Window>

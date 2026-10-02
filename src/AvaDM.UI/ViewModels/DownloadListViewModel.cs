@@ -867,6 +867,19 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
     public IReadOnlyList<DownloadRowViewModel> GetDownloadingDownloads() =>
         _allRows.Where(r => r.DisplayStatus == DownloadDisplayStatus.Running).ToList();
 
+    /// <summary>Ids of the downloads transferring or starting right now; the when-finished countdown compares two
+    /// snapshots to notice that a download started or resumed.</summary>
+    public HashSet<Guid> GetActiveTransferIds() =>
+        _allRows.Where(r => r.DisplayStatus is DownloadDisplayStatus.Running or DownloadDisplayStatus.Starting)
+            .Select(r => r.Id).ToHashSet();
+
+    /// <summary>The when-finished countdown that is running, or null; drives the status-bar chip.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCountdown))]
+    private CountdownViewModel? _countdown;
+
+    public bool HasCountdown => Countdown is not null;
+
     /// <summary>Drops a row from the list and unhooks its handle events.</summary>
     public void RemoveRow(Guid id)
     {

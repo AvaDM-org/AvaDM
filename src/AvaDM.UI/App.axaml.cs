@@ -27,6 +27,7 @@ public partial class App : Application
     /// keep it alive for the process lifetime regardless, but an unrooted local would be an easy
     /// target for "why is this here" confusion later.</summary>
     private TrayIconService? _trayIconService;
+    private CountdownWindowHost? _countdownWindowHost;
 
     /// <summary>Applies themes from JSON at runtime (instant switching, Glass / solid fallback).</summary>
     public ThemeManager ThemeManager { get; private set; } = null!;
@@ -168,6 +169,7 @@ public partial class App : Application
 
             var trayIcon = TrayIcon.GetIcons(this)![0];
             _trayIconService = new TrayIconService(desktop, window, mainWindowViewModel, trayIcon);
+            _countdownWindowHost = new CountdownWindowHost(window, mainWindowViewModel);
 
             // Instance is null here only if SingleInstanceService.TryAcquire() itself is
             // somehow bypassed (e.g. a future test/design-time path that doesn't go through
