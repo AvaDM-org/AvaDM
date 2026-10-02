@@ -8,12 +8,44 @@ check offer pre-releases.
 | Question | Decision |
 | --- | --- |
 | What does the check offer with the toggle on? | The newest published release **by version**, stable or pre-release. A tester on `4.2.0-rc.1` is offered stable `4.2.0` when it ships. |
-| How are pre-releases made? | By hand on GitHub (a release with "pre-release" ticked). `release.yml` is **not** changed in this issue, so it still only builds `vX.Y.Z` tags. |
+| How are pre-releases made? | Push a tag `vX.Y.Z-rc.N` (also `-beta.N`, `-alpha.N`); `release.yml` builds it and creates the draft with `--prerelease`; you review and publish. See "Pipeline". |
 | Default | Off. |
 | Downgrades | Never. Turning the toggle off while on a pre-release offers nothing until a newer stable exists. |
 
-Consequence of "by hand": the app side can be unit-tested, but an end-to-end test needs a release whose assets (named like the
-stable ones, with the version in the name) were built and uploaded manually. Revisit a `release.yml` change when that gets tedious.
+## Pipeline (release.yml)
+
+Rules: a stable `vX.Y.Z` tag must produce exactly what it does today, and no OS gets different behaviour. So the stable path is not
+edited, only given a sibling path that is taken for suffixed tags.
+
+What each consumer of the version does with `4.1.1-rc.1`, from reading the files:
+
+| Consumer | Today | With a suffix |
+| --- | --- | --- |
+| `dotnet publish -p:Version=` (all OSes) | `X.Y.Z` | Accepted as is. AssemblyVersion/FileVersion become `4.1.1.0`, the informational version keeps `4.1.1-rc.1`. |
+| Asset names (zip, setup.exe, tar.gz, AppImage, deb, dmg) | `AvaDM-X.Y.Z-...` | Contain `4.1.1-rc.1`. `UpdateService` matches assets by suffix (`-win-x64-setup.exe` etc.), so it still finds them. |
+| Inno Setup `AppVersion` / output name | `X.Y.Z` | Free-form string, fine. |
+| `.deb` `Version:` | `X.Y.Z` | `4.1.1-rc.1` would be read as upstream 4.1.1 + revision `rc.1`, which sorts **after** 4.1.1. Use `4.1.1~rc.1` (sorts before). |
+| macOS `CFBundleVersion` / `ShortVersionString` | `X.Y.Z` | Apple wants digits and dots only, so these get the numeric `4.1.1`. |
+| Changelog check | needs `## [X.Y.Z]` | A pre-release accepts its own `## [4.1.1-rc.1]` section **or** the base `## [4.1.1]` one (including an `Unreleased` one), so no per-rc changelog edit. |
+| Compare link ("previous tag") | newest `v*.*.*` tag | Stable keeps the old lookup restricted to plain tags, so its link cannot start pointing at an rc. |
+
+Design: the `version` job computes everything once, in one small script `.github/scripts/release-version.sh` taking the tag and
+printing `version`, `numeric` (the `X.Y.Z` part), `deb`, `prerelease`. For a plain tag `numeric` = `version`, `deb` = `version`,
+`prerelease` = `false`, which makes every downstream value equal today's. Jobs read those outputs instead of re-deriving.
+Only these steps differ per OS and only by that value: deb `Version:`, the plist `@VERSION@` (numeric). `gh release create` gets
+`--prerelease` only when `prerelease` is true.
+
+Trigger: add the pattern `v[0-9]+.[0-9]+.[0-9]+-*`. The script rejects anything that is not
+`vX.Y.Z` or `vX.Y.Z-(alpha|beta|rc).N` with a clear error in the cheap `version` job, before any platform build starts, so a stray
+tag like `v1.2.3-foo` fails in seconds and builds nothing.
+
+How it is kept from breaking CI:
+- The script is exercised by a local test (`packaging/tests` style shell test) over stable tags (outputs must equal the old
+  `${GITHUB_REF_NAME#v}`), rc/beta/alpha tags, and rejects (`v1.2`, `v1.2.3-foo`, `v1.2.3-rc`, `vX`). Run before every commit.
+- The workflow YAML is parsed with a YAML loader and checked to still reference the same job graph; the stable-path steps are
+  diffed so the change is visible and small.
+- Actions itself cannot be run here. First real run is a pre-release tag; a failure leaves only a draft (or nothing) and the tag can
+  be deleted. Nothing is published without you, and the stable tag path is untouched, so it is the lowest-risk way to try it.
 
 ## Behaviour
 
@@ -54,6 +86,9 @@ stable ones, with the version in the name) were built and uploaded manually. Rev
    they are released. They can be unstable." Update card title and toast add "(pre-release)" when `IsPrerelease`.
 6. Docs in the same commit as the UI: `docs/DESIGN.md` settings table, the CLAUDE.md Auto-update section (endpoint now depends
    on the toggle; the `/releases/latest` note), CHANGELOG.
+
+7. Pipeline: the script, its test, the `release.yml` edits and `CLAUDE.md`'s release section (tag format `vX.Y.Z-rc.N`).
+   Separate commits from the app change.
 
 ## Open points (small, my proposal unless you say otherwise)
 
