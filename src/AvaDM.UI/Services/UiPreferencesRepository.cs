@@ -22,6 +22,8 @@ public sealed class UiPreferencesRepository(string dbPath)
     public const string CloseToTrayKey = "CloseToTray";
     public const string DoubleClickActionKey = "DoubleClickAction";
     public const string AutoUpdateEnabledKey = "AutoUpdateEnabled";
+    /// <summary>"true" = the update check also offers pre-release versions (Settings > About &amp; updates). Absent = off.</summary>
+    public const string IncludePrereleasesKey = "IncludePrereleases";
 
     /// <summary>Mirrors <see cref="AvaDM.Core.DownloadSettings.AutoResumeDownloadsOnStartup"/>.
     /// Unlike the plain staged DownloadSettings fields (chunk count, retries, ...), which reset to

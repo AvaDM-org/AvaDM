@@ -90,6 +90,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         bool closeToTray,
         DownloadDoubleClickAction doubleClickAction,
         bool autoUpdateEnabled,
+        bool includePrereleases,
         bool autoResumeDownloadsOnStartup,
         UpdateService updateService,
         Action<UpdateCheckResult> onUpdateAvailable,
@@ -119,6 +120,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _startWithSystem = AutoStartService.IsEnabled();
         _hasDesktopShortcut = DesktopShortcutService.IsCreated();
         _autoUpdateEnabled = autoUpdateEnabled;
+        _includePrereleases = includePrereleases;
         _glassStrength = Math.Round(themes.GlassStrength * 100);
         _loading = false;
 
@@ -218,6 +220,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     partial void OnAutoUpdateEnabledChanged(bool value) =>
         _ = SavePreferenceAsync(UiPreferencesRepository.AutoUpdateEnabledKey, value ? "true" : "false");
+
+    /// <summary>Saves the choice and, unless an update is already being downloaded or applied, checks again straight away so the
+    /// update card and status text reflect the new setting instead of the result of the old one.</summary>
+    partial void OnIncludePrereleasesChanged(bool value)
+    {
+        _ = SavePreferenceAsync(UiPreferencesRepository.IncludePrereleasesKey, value ? "true" : "false");
+        if (!_loading && CanCheckNow)
+            _ = CheckForUpdatesAsync(silent: false);
+    }
 
     /// <summary>Start with the system is the OS's own autostart entry (not stored by us): flipping the switch writes it, and a
     /// failure puts the switch back with a message.</summary>
@@ -499,6 +510,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty] private bool _autoUpdateEnabled;
 
+    /// <summary>Also offer pre-release versions (the check then picks the newest release, stable or pre-release).</summary>
+    [ObservableProperty] private bool _includePrereleases;
+
     /// <summary>The version of the build that's actually running.</summary>
     public string CurrentVersion => UpdateService.CurrentVersionDisplay;
 
@@ -542,7 +556,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public bool IsUpdateAvailable => LatestUpdateCheck?.IsAvailable == true;
 
-    public string? AvailableUpdateVersion => LatestUpdateCheck?.LatestVersion;
+    public string? AvailableUpdateVersion => LatestUpdateCheck?.DisplayVersion;
 
     partial void OnLatestUpdateCheckChanged(UpdateCheckResult? value)
     {
@@ -718,7 +732,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         try
         {
-            var result = await _updateService.CheckForUpdateAsync();
+            var result = await _updateService.CheckForUpdateAsync(IncludePrereleases);
             LatestUpdateCheck = result;
             UpdateState = result.IsAvailable ? UpdateState.Available : silent ? UpdateState.Idle : UpdateState.UpToDate;
 

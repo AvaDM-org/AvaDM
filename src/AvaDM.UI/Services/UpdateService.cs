@@ -23,7 +23,12 @@ public sealed record UpdateCheckResult(
     string ReleaseUrl,
     UpdateChannel Channel,
     GitHubReleaseAsset? Asset,
-    GitHubReleaseAsset? ChecksumsAsset);
+    GitHubReleaseAsset? ChecksumsAsset,
+    bool IsPrerelease = false)
+{
+    /// <summary>The version as shown to the user: a pre-release says so.</summary>
+    public string DisplayVersion => IsPrerelease ? $"{LatestVersion} (pre-release)" : LatestVersion;
+}
 
 /// <summary><see cref="Message"/> is either an error (when <see cref="Succeeded"/> is false) or
 /// informational follow-up text for the user (e.g. "drag AvaDM into Applications") - it's null for
@@ -49,7 +54,9 @@ public sealed record UpdateDownloadProgress(long BytesDownloaded, long? TotalByt
 internal sealed record GitHubRelease(
     [property: JsonPropertyName("tag_name")] string TagName,
     [property: JsonPropertyName("html_url")] string HtmlUrl,
-    [property: JsonPropertyName("assets")] List<GitHubReleaseAsset> Assets);
+    [property: JsonPropertyName("assets")] List<GitHubReleaseAsset> Assets,
+    [property: JsonPropertyName("prerelease")] bool Prerelease = false,
+    [property: JsonPropertyName("draft")] bool Draft = false);
 
 /// <summary>
 /// Checks GitHub Releases (release.yml publishes one per pushed vX.Y.Z tag) for a newer AvaDM
@@ -63,10 +70,11 @@ internal sealed record GitHubRelease(
 /// /Applications - it instead hands the user the platform's own way to update rather than
 /// mutating files outside our control.
 ///
-/// The `/repos/.../releases/latest` endpoint this hits never returns draft or prerelease releases
-/// (that's GitHub's own behavior, not something this class filters), which lines up with
+/// By default the `/repos/.../releases/latest` endpoint this hits never returns draft or prerelease
+/// releases (that's GitHub's own behavior, not something this class filters), which lines up with
 /// release.yml always publishing as a draft - nothing is offered as an update until a human
-/// reviews and publishes it.
+/// reviews and publishes it. With Settings > "Include pre-release versions" on, the release list is
+/// read instead and the highest version wins, stable or pre-release (see <see cref="SelectRelease"/>).
 /// </summary>
 public sealed class UpdateService(HttpClient httpClient)
 {
@@ -81,7 +89,7 @@ public sealed class UpdateService(HttpClient httpClient)
     /// session. Update *downloads* stay unbounded.</summary>
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(30);
 
-    public async Task<UpdateCheckResult> CheckForUpdateAsync(CancellationToken ct = default)
+    public async Task<UpdateCheckResult> CheckForUpdateAsync(bool includePrereleases = false, CancellationToken ct = default)
     {
         var currentVersion = GetCurrentVersion();
         var channel = UpdateChannelDetector.Detect();
@@ -90,36 +98,60 @@ public sealed class UpdateService(HttpClient httpClient)
         timeoutCts.CancelAfter(CheckTimeout);
         var checkCt = timeoutCts.Token;
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get, $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest");
+        var endpoint = includePrereleases ? "releases?per_page=30" : "releases/latest";
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{RepoOwner}/{RepoName}/{endpoint}");
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("AvaDM", currentVersion.ToString()));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 
         using var response = await httpClient.SendAsync(request, checkCt);
         response.EnsureSuccessStatusCode();
 
-        var release = await response.Content.ReadFromJsonAsync<GitHubRelease>(cancellationToken: checkCt)
-            ?? throw new InvalidOperationException("GitHub returned an empty release payload.");
+        GitHubRelease release;
+        if (includePrereleases)
+        {
+            var releases = await response.Content.ReadFromJsonAsync<List<GitHubRelease>>(cancellationToken: checkCt)
+                ?? throw new InvalidOperationException("GitHub returned an empty release list.");
+            // No published release at all is "nothing newer", not an error.
+            release = SelectRelease(releases) ?? new GitHubRelease($"v{currentVersion}", string.Empty, []);
+        }
+        else
+        {
+            release = await response.Content.ReadFromJsonAsync<GitHubRelease>(cancellationToken: checkCt)
+                ?? throw new InvalidOperationException("GitHub returned an empty release payload.");
+        }
 
-        var latestVersion = ParseVersion(release.TagName);
-        var isAvailable = latestVersion is not null && Normalize(latestVersion) > Normalize(currentVersion);
+        var latestVersion = ReleaseVersion.TryParse(release.TagName);
+        var isAvailable = latestVersion is not null && latestVersion > currentVersion;
 
         var checksumsAsset = release.Assets.FirstOrDefault(a => a.Name == ChecksumsFileName);
         var asset = isAvailable ? FindAssetForChannel(release.Assets, channel) : null;
 
         Log.Information(
-            "Update check: current {CurrentVersion}, latest {LatestVersion}, channel {Channel}, available={IsAvailable}, assetFound={AssetFound}",
-            currentVersion, release.TagName, channel, isAvailable, asset is not null);
+            "Update check: current {CurrentVersion}, latest {LatestVersion}, prereleases={IncludePrereleases}, channel {Channel}, available={IsAvailable}, assetFound={AssetFound}",
+            currentVersion, release.TagName, includePrereleases, channel, isAvailable, asset is not null);
 
         return new UpdateCheckResult(
             isAvailable,
-            Normalize(currentVersion).ToString(),
-            latestVersion is null ? release.TagName : Normalize(latestVersion).ToString(),
+            currentVersion.ToString(),
+            latestVersion?.ToString() ?? release.TagName,
             release.HtmlUrl,
             channel,
             asset,
-            checksumsAsset);
+            checksumsAsset,
+            latestVersion?.IsPreRelease == true);
     }
+
+    /// <summary>The release with the highest version, stable or pre-release. GitHub lists releases by creation date, not by
+    /// version, so the list's first entry can be an older one (a patch for an old line published after a newer pre-release);
+    /// drafts and tags that aren't a release version are skipped. Null when nothing qualifies.</summary>
+    internal static GitHubRelease? SelectRelease(IEnumerable<GitHubRelease> releases) =>
+        releases
+            .Where(r => !r.Draft)
+            .Select(r => (Release: r, Version: ReleaseVersion.TryParse(r.TagName)))
+            .Where(x => x.Version is not null)
+            .OrderByDescending(x => x.Version)
+            .Select(x => x.Release)
+            .FirstOrDefault();
 
     public async Task<UpdateApplyResult> ApplyUpdateAsync(
         UpdateCheckResult update,
@@ -535,22 +567,19 @@ public sealed class UpdateService(HttpClient httpClient)
         return suffix is null ? null : assets.FirstOrDefault(a => a.Name.EndsWith(suffix, StringComparison.Ordinal));
     }
 
-    /// <summary>The running build's version, in the same normalized "X.Y.Z" form used for the
-    /// comparison against a release tag - so what Settings shows the user is exactly what an
-    /// update check compares. release.yml stamps this via <c>-p:Version=</c>; a local build with
-    /// no version stamped reports the SDK's 1.0.0 default.</summary>
-    public static string CurrentVersionDisplay => Normalize(GetCurrentVersion()).ToString();
+    /// <summary>The running build's version as the update check compares it. release.yml stamps it via <c>-p:Version=</c>, so a
+    /// pre-release build reports <c>4.1.1-rc.1</c>; a local build with no version stamped reports the SDK's 1.0.0 default.</summary>
+    public static string CurrentVersionDisplay => GetCurrentVersion().ToString();
 
-    private static Version GetCurrentVersion() =>
-        Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0, 0);
+    /// <summary>From the informational version (<c>4.1.1-rc.1+sha</c>), because the assembly version drops the pre-release suffix.</summary>
+    private static ReleaseVersion GetCurrentVersion()
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (ReleaseVersion.TryParse(informational) is { } version)
+            return version;
 
-    private static Version? ParseVersion(string tagName) =>
-        Version.TryParse(tagName.TrimStart('v', 'V'), out var version) ? version : null;
-
-    /// <summary>Drops the Revision component before comparing: MSBuild's -p:Version=X.Y.Z (used
-    /// by release.yml) pads AssemblyVersion to X.Y.Z.0, but a bare 3-part Version("X.Y.Z") treats
-    /// its missing Revision as -1 - so without this, the exact same version parsed from a tag
-    /// would always compare as "older" than the running build's 4-part AssemblyVersion.</summary>
-    private static Version Normalize(Version v) =>
-        new(Math.Max(v.Major, 0), Math.Max(v.Minor, 0), Math.Max(v.Build, 0));
+        var plain = assembly.GetName().Version;
+        return plain is null ? new ReleaseVersion(0, 0, 0, []) : new ReleaseVersion(Math.Max(plain.Major, 0), Math.Max(plain.Minor, 0), Math.Max(plain.Build, 0), []);
+    }
 }
