@@ -112,6 +112,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _retryDelaySeconds = settings.DefaultRetryBaseDelay.TotalSeconds;
         _timeoutSeconds = settings.DefaultInactivityTimeout.TotalSeconds;
         _autoRetryAttempts = settings.DefaultAutoRetryAttempts;
+        _queueFinishedCountdownSeconds = settings.QueueFinishedCountdownSeconds;
         _autoResumeDownloadsOnStartup = autoResumeDownloadsOnStartup;
         _closeToTray = closeToTray;
         _doubleClickAction = doubleClickAction;
@@ -276,6 +277,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] private double _retryDelaySeconds;
     [ObservableProperty] private double _timeoutSeconds;
     [ObservableProperty] private double _autoRetryAttempts;
+    [ObservableProperty] private double _queueFinishedCountdownSeconds;
 
     public string? DirectoryError => string.IsNullOrWhiteSpace(DownloadDirectory) ? "A download folder is required." : null;
     public bool HasDirectoryError => DirectoryError is not null;
@@ -287,6 +289,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     partial void OnRetryDelaySecondsChanged(double value) { _ = value; QueueApply(); }
     partial void OnTimeoutSecondsChanged(double value) { _ = value; QueueApply(); }
     partial void OnAutoRetryAttemptsChanged(double value) { _ = value; QueueApply(); }
+    partial void OnQueueFinishedCountdownSecondsChanged(double value) { _ = value; QueueApply(); }
 
     private void QueueApply()
     {
@@ -311,6 +314,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (TimeoutSeconds > 0)
             _settings.DefaultInactivityTimeout = TimeSpan.FromSeconds(TimeoutSeconds);
         _settings.DefaultAutoRetryAttempts = Math.Max(0, (int)AutoRetryAttempts);
+        if (QueueFinishedCountdownSeconds >= 1)
+            _settings.QueueFinishedCountdownSeconds = (int)QueueFinishedCountdownSeconds;
 
         if (_settings.DefaultMaxConcurrentDownloads != previousConcurrency)
         {
