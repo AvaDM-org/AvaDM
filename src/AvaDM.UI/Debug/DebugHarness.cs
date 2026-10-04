@@ -140,9 +140,19 @@ public static class DebugHarness
                 if (list.ActiveAddDownload is { } add)
                 {
                     add.Url = SampleLinks()[0];
-                    if (Arg(args, "--startmode") is { } sm && int.TryParse(sm, out var smi)) add.StartModeIndex = smi;
+                    ApplyStartFlags(add.StartOptions);
                     if (args.Contains("--advanced")) add.IsAdvancedExpanded = true;
-                    if (args.Contains("--pickdate")) add.IsPickingDate = true;
+                }
+                else if (list.ActiveBulkImport is { } bulk)
+                {
+                    ApplyStartFlags(bulk.StartOptions);
+                    if (args.Contains("--advanced")) bulk.IsAdvancedExpanded = true;
+                }
+
+                void ApplyStartFlags(ViewModels.StartOptionsViewModel start)
+                {
+                    if (Arg(args, "--startmode") is { } sm && int.TryParse(sm, out var smi)) start.StartModeIndex = smi;
+                    if (args.Contains("--pickdate")) start.IsPickingDate = true;
                 }
             }
             else if (Arg(args, "--dialog") is { } dialog && list.SelectedDownloads.FirstOrDefault() is { } row)

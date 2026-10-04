@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AvaDM.UI.ViewModels"
              xmlns:ctl="using:AvaDM.UI.Controls"
+             xmlns:views="using:AvaDM.UI.Views"
              x:Class="AvaDM.UI.Views.BulkImportView"
              x:DataType="vm:BulkImportViewModel">
 
@@ -14,6 +15,7 @@
       </StackPanel>
     </ctl:DialogShell.Footer>
 
+    <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
     <StackPanel Spacing="{StaticResource Space16}">
       <TextBlock Classes="fg2" Text="{Binding Header}" />
 
@@ -25,7 +27,7 @@
         </Grid>
 
         <Border Classes="listBox">
-          <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
+          <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
             <ItemsControl ItemsSource="{Binding Items}" Margin="6">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:BulkImportItemViewModel">
@@ -60,7 +62,26 @@
         </TextBox>
       </StackPanel>
 
+      <!-- Start: now or into a queue (same block as Add download) -->
+      <views:StartOptionsView DataContext="{Binding StartOptions}" />
+
+      <!-- Advanced options -->
+      <StackPanel Spacing="{StaticResource Space12}">
+        <Button Classes="text" Command="{Binding ToggleAdvancedCommand}" HorizontalAlignment="Left" Padding="0" MinHeight="24">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+            <ctl:Icon Glyph="ChevronDown" Size="14" IsVisible="{Binding IsAdvancedExpanded}" />
+            <ctl:Icon Glyph="ChevronRight" Size="14" IsVisible="{Binding !IsAdvancedExpanded}" />
+            <TextBlock Text="Advanced options" Foreground="{Binding $parent[Button].Foreground}" FontSize="{StaticResource FontSizeBody}" />
+          </StackPanel>
+        </Button>
+        <StackPanel Spacing="{StaticResource Space6}" IsVisible="{Binding IsAdvancedExpanded}">
+          <TextBlock Classes="label" Text="Connections per download" />
+          <ctl:Stepper Value="{Binding Connections, Mode=TwoWay}" Minimum="1" Maximum="64" HorizontalAlignment="Left" />
+        </StackPanel>
+      </StackPanel>
+
       <TextBlock Classes="secondary bad" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
     </StackPanel>
+    </ScrollViewer>
   </ctl:DialogShell>
 </UserControl>

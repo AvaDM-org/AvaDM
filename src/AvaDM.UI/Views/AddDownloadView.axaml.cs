@@ -57,18 +57,6 @@ public partial class AddDownloadView : UserControl
         }
     }
 
-    /// <summary>The queue picker flyout starts on its list page.</summary>
-    private void OnPickerOpened(object? sender, EventArgs e)
-    {
-        if (DataContext is AddDownloadViewModel viewModel)
-            viewModel.IsPickingDate = false;
-    }
-
-    /// <summary>A queue, preset or picked time was chosen: close the picker flyout.</summary>
-    /// <summary>Click fires before the button's Command; hide after it has run or the closing popup drops the command.</summary>
-    private void OnPickerChoiceClick(object? sender, RoutedEventArgs e) =>
-        Dispatcher.UIThread.Post(() => PickerButton.Flyout?.Hide());
-
     private async void OnImportClipboardClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not AddDownloadViewModel viewModel)
