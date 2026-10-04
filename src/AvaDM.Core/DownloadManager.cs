@@ -1400,14 +1400,16 @@ public sealed class DownloadManager : IDisposable
             // being admitted can't be missed. What is transferring is read from the live handles, not from the
             // persisted state: a row an earlier process left Running or Pending (the UI's "Interrupted") has
             // no handle and nothing will start it, and the row of a handle that was just paused can still
-            // read Running (progress writes are throttled). Only a download waiting in an open queue is
-            // read from its row.
+            // read Running (progress writes are throttled). A handle that is still registered but already
+            // Completed/Failed/Cancelled is one whose finalization is in flight (it leaves the map after its
+            // final state is written), and that finalization does its own check, so it counts as pending too.
+            // Only a download waiting in an open queue is read from its row.
             bool pending;
             await _admissionLock.WaitAsync();
             try
             {
                 var open = IsQueueOpen(queue);
-                pending = _activeHandles.Any(kv => kv.Value.State is DownloadState.Pending or DownloadState.Running
+                pending = _activeHandles.Any(kv => kv.Value.State != DownloadState.Paused
                         && _handleQueues.TryGetValue(kv.Key, out var q) && q == queueId)
                     || (open && (await _repository.GetAllAsync()).Any(r => r.QueueId == queueId && r.State == DownloadState.Queued));
             }

@@ -1705,6 +1705,33 @@ public sealed class DownloadManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task QueueFinished_SeveralDownloadsFinishingTogether_RaiseItOnceAfterEveryRowIsCompleted()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+        var statesAtRaise = new List<DownloadState[]>();
+        manager.QueueFinished += (_, _) =>
+        {
+            var states = manager.GetAllDownloadsAsync().GetAwaiter().GetResult().Select(r => r.State).ToArray();
+            lock (statesAtRaise) statesAtRaise.Add(states);
+        };
+
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        for (var i = 0; i < 6; i++)
+            await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, $"d{i}.bin"), queueId: queue.Id);
+
+        Assert.True(await WaitForAsync(() => { lock (statesAtRaise) return statesAtRaise.Count > 0; }));
+        await Task.Delay(300);
+        lock (statesAtRaise)
+        {
+            var states = Assert.Single(statesAtRaise);
+            Assert.Equal(6, states.Length);
+            Assert.All(states, state => Assert.Equal(DownloadState.Completed, state));
+        }
+    }
+
+    [Fact]
     public async Task QueueFinished_TwoQueuesFinishIndependently()
     {
         using var client = CreateHttpClient();
