@@ -1,0 +1,89 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaDM.UI.ViewModels"
+             xmlns:ctl="using:AvaDM.UI.Controls"
+             x:Class="AvaDM.UI.Views.StartOptionsView"
+             x:DataType="vm:StartOptionsViewModel">
+
+  <!-- Start: now or into a queue. Shared by Add download and Import downloads (docs/DESIGN.md section 5). -->
+  <StackPanel Spacing="{StaticResource Space6}">
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Classes="label" Text="Start" />
+      <Button Grid.Column="1" Classes="text small" Command="{Binding ManageQueuesCommand}" IsVisible="{Binding IsQueueMode}"
+              Padding="0" MinHeight="0" Height="16">
+        <TextBlock Text="Manage queues…" Classes="accent" FontWeight="SemiBold" FontSize="{StaticResource FontSizeHelper}" />
+      </Button>
+    </Grid>
+    <ListBox Theme="{StaticResource SegmentedListBox}" SelectedIndex="{Binding StartModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+      <ListBoxItem Content="Start now" />
+      <ListBoxItem Content="Add to queue" />
+    </ListBox>
+
+    <StackPanel Spacing="{StaticResource Space6}" IsVisible="{Binding IsQueueMode}">
+      <Button x:Name="PickerButton" Classes="dropdown" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+              Height="{StaticResource HeightField}" AutomationProperties.Name="Queue">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding PickerSummary}" ToolTip.Tip="{Binding PickerSummary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <ctl:Icon Grid.Column="1" Data="{StaticResource IconChevronDown}" Size="16" VerticalAlignment="Center" />
+        </Grid>
+        <Button.Flyout>
+          <Flyout Placement="TopEdgeAlignedLeft" VerticalOffset="-6" Opened="OnPickerOpened">
+            <Border Width="{Binding #PickerButton.Bounds.Width}" Padding="6">
+              <Panel>
+                <!-- Page 1: queues and Run once presets -->
+                <StackPanel IsVisible="{Binding !IsPickingDate}">
+                  <TextBlock Classes="columnHeader" Text="QUEUES" Margin="10,8,10,4" />
+                  <ItemsControl ItemsSource="{Binding Queues}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:QueueChoiceViewModel">
+                        <Button Classes="menuRow" Command="{Binding SelectCommand}" Click="OnPickerChoiceClick">
+                          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}" Margin="26,0,0,0">
+                            <TextBlock Text="{Binding Name}" />
+                            <TextBlock Classes="fg3" Text="{Binding Detail, StringFormat='· {0}'}" IsVisible="{Binding HasDetail}" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Rectangle Classes="divider" Margin="6,6" />
+                  <TextBlock Classes="columnHeader" Text="RUN ONCE" Margin="10,8,10,4" />
+                  <ItemsControl ItemsSource="{Binding RunOncePresets}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:QueueChoiceViewModel">
+                        <Button Classes="menuRow" Command="{Binding SelectCommand}" Click="OnPickerChoiceClick">
+                          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space6}" Margin="26,0,0,0">
+                            <TextBlock Text="{Binding Name}" />
+                            <TextBlock Classes="fg3" Text="{Binding Detail, StringFormat='· {0}'}" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button Classes="menuRow" Command="{Binding StartPickingDateCommand}">
+                    <TextBlock Text="Pick date and time…" Margin="26,0,0,0" />
+                  </Button>
+                </StackPanel>
+
+                <!-- Page 2: date and time -->
+                <StackPanel IsVisible="{Binding IsPickingDate}" Spacing="{StaticResource Space12}" Margin="8">
+                  <TextBlock Classes="panelTitle" Text="Pick date and time" />
+                  <ctl:MonthCalendar HorizontalAlignment="Center" SelectedDate="{Binding PickedDate, Mode=TwoWay}" />
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}" HorizontalAlignment="Center">
+                    <ctl:Stepper Value="{Binding PickedHour, Mode=TwoWay}" Minimum="0" Maximum="23" />
+                    <TextBlock Text=":" VerticalAlignment="Center" Classes="strong" />
+                    <ctl:Stepper Value="{Binding PickedMinute, Mode=TwoWay}" Minimum="0" Maximum="59" Increment="5" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}" HorizontalAlignment="Right">
+                    <Button Content="Back" Command="{Binding BackToQueuesCommand}" />
+                    <Button Classes="primary" Content="Use this time" Command="{Binding ApplyPickedDateTimeCommand}" Click="OnPickerChoiceClick" />
+                  </StackPanel>
+                </StackPanel>
+              </Panel>
+            </Border>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <TextBlock Classes="secondary fg2" Text="{Binding NextRunText}" TextWrapping="Wrap" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

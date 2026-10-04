@@ -304,7 +304,7 @@ Primary button says "Start download", or "Add to queue" when the Start control i
 
 ### Import downloads (640 wide)
 
-Header shows "Found N links in your clipboard" (or file, or drop). A toolbar row shows "X of N selected" with Select all and Select none. The list box (radius 12) shows one row per link: checkbox, derived file name with middle truncation, host, size or error. Unavailable links are unchecked, disabled, and marked in `Bad` (for example "Link expired (404)"). Below: Save to (same field as above). Primary button: "Start N downloads", counting only the checked links.
+Header shows "Found N links in your clipboard" (or file, or drop). A toolbar row shows "X of N selected" with Select all and Select none. The list box (radius 12) shows one row per link: checkbox, derived file name with middle truncation, host, size or error. Unavailable links are unchecked, disabled, and marked in `Bad` (for example "Link expired (404)"). Below: Save to (same field as above), then the same **Start** block as Add download (`StartOptionsView`: Start now / Add to queue, the queue picker with Run once presets and "Pick date and time…", the next-run line, "Manage queues…"), then collapsed **Advanced options** with one **Connections per download** stepper (default from Settings) that applies to every checked link; there is no per-link connection count or speed limit. A named queue gets every checked link; a Run once choice puts them all in **one** one-time queue (`ScheduleDownloadsAsync`, named `Scheduled: <first file> + N more`). Primary button: "Start N downloads", or "Add N to queue" when the Start control is on queue, counting only the checked links.
 
 ## 6. Settings
 
@@ -556,7 +556,7 @@ Status of the design items that once had no backing in the code (redesign v2, se
 | Separate Remove / Delete files actions | Built (`RemoveConfirmationViewModel`) |
 | Theme cards, Glass effect, Import theme | Built (`ThemeManager`, Settings > Appearance); dropping a `.json` anywhere also imports |
 | Drag-and-drop | Built on the window; untested against a real browser drag in the development environment |
-| Ctrl K, Esc, Enter / Ctrl+Enter, paste anywhere | Ctrl K, Esc, Enter / Ctrl+Enter and Ctrl+V anywhere on the Downloads page (outside a text field) are built |
+| Ctrl K, Esc, Enter / Ctrl+Enter, paste anywhere | Ctrl K, Esc, Enter / Ctrl+Enter and Ctrl+V on the Downloads page (outside a text field, no dialog open) are built; Ctrl+V adds the clipboard's links like a drop (`MainWindow.OnKeyDown`) |
 | Gauge icon on limited rows, "N interrupted · Resume all" chip | Built |
 
 Conflicts:

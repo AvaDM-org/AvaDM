@@ -46,8 +46,10 @@ public sealed partial class BulkImportItemViewModel : ObservableObject
 /// <summary>
 /// Overlay for importing many links at once (issue #32), opened from the advanced-add dialog's
 /// "import from clipboard / file" buttons. Lists the parsed links with a checkbox each, plus one
-/// editable destination folder shared by the batch. Starting adds every selected link through
-/// <see cref="DownloadManager.AddDownloadAsync"/> - the same call the quick-add box makes - so the
+/// editable destination folder shared by the batch, the same Start block as Add download (now, a queue, or Run once)
+/// and, under Advanced options, one connection count for every link. Starting adds every selected link through
+/// <see cref="DownloadManager.AddDownloadAsync"/> - or, for Run once, one
+/// <see cref="DownloadManager.ScheduleDownloadsAsync"/> call that puts them all in a single one-time queue - so the
 /// concurrency limit decides which start now and which queue.
 ///
 /// Links that were added leave the list; ones that couldn't be (typically an existing
@@ -58,6 +60,7 @@ public sealed partial class BulkImportItemViewModel : ObservableObject
 public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
 {
     private readonly DownloadManager _downloadManager;
+    private readonly DownloadSettings _settings;
     private readonly LinkProbe _probe;
     private readonly Action<DownloadRecord, DownloadHandle?> _onAdded;
     private readonly Action _onClosed;
@@ -70,6 +73,19 @@ public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private string _saveDirectory;
+
+    /// <summary>Start now / Add to queue and the queue picker, shared with Add download.</summary>
+    public StartOptionsViewModel StartOptions { get; }
+
+    [ObservableProperty]
+    private bool _isAdvancedExpanded;
+
+    /// <summary>Connections per download, for every ticked link.</summary>
+    [ObservableProperty]
+    private double _connections;
+
+    [RelayCommand]
+    private void ToggleAdvanced() => IsAdvancedExpanded = !IsAdvancedExpanded;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedCount))]
@@ -92,22 +108,34 @@ public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
 
     public string SelectionSummary => $"{SelectedCount} of {Items.Count} selected";
 
-    public string StartButtonText => SelectedCount == 1 ? "Start 1 download" : $"Start {SelectedCount} downloads";
+    public string StartButtonText => StartOptions.IsQueueMode
+        ? (SelectedCount == 1 ? "Add 1 to queue" : $"Add {SelectedCount} to queue")
+        : (SelectedCount == 1 ? "Start 1 download" : $"Start {SelectedCount} downloads");
 
     public BulkImportViewModel(
         DownloadManager downloadManager,
+        DownloadSettings settings,
         LinkProbe probe,
         IEnumerable<Uri> links,
         string sourceName,
         string saveDirectory,
         Action<DownloadRecord, DownloadHandle?> onAdded,
-        Action onClosed)
+        Action onClosed,
+        Action? onManageQueues = null)
     {
         _downloadManager = downloadManager;
+        _settings = settings;
         _probe = probe;
         _onAdded = onAdded;
         _onClosed = onClosed;
         _saveDirectory = saveDirectory;
+        _connections = settings.DefaultChunkCount;
+        StartOptions = new StartOptionsViewModel(downloadManager, onManageQueues);
+        StartOptions.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StartOptionsViewModel.IsQueueMode))
+                OnPropertyChanged(nameof(StartButtonText));
+        };
 
         Items = new ObservableCollection<BulkImportItemViewModel>(links.Select(l => new BulkImportItemViewModel(l)));
         foreach (var item in Items)
@@ -205,18 +233,48 @@ public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        if (StartOptions.ValidateRunOnceTime() is { } timeError)
+        {
+            ErrorMessage = timeError;
+            return;
+        }
+
         IsBusy = true;
         try
         {
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var failures = 0;
 
-            foreach (var item in Items.Where(i => i.IsSelected).ToList())
+            var chunkCount = (int)Connections;
+            var options = chunkCount == _settings.DefaultChunkCount ? null : new DownloadOptions { ChunkCount = chunkCount };
+
+            var batch = Items.Where(i => i.IsSelected).ToList();
+            var destinations = batch.Select(item =>
             {
                 item.Error = null;
-                var destination = Path.Combine(directory, UniqueFileName(item.Uri, usedNames));
+                return Path.Combine(directory, UniqueFileName(item.Uri, usedNames));
+            }).ToList();
 
-                var result = await _downloadManager.AddDownloadAsync(item.Uri, destination);
+            // Run once: one one-time queue holds the whole batch. Otherwise each link is added on its own, to the chosen queue or straight away.
+            IReadOnlyList<AddDownloadResult> results;
+            if (StartOptions.RunOnceStartLocal is { } startLocal)
+            {
+                results = await _downloadManager.ScheduleDownloadsAsync(
+                    batch.Select((item, n) => new ScheduledDownload(item.Uri, destinations[n], options)).ToList(),
+                    startLocal.ToUniversalTime());
+            }
+            else
+            {
+                var added = new List<AddDownloadResult>(batch.Count);
+                for (var n = 0; n < batch.Count; n++)
+                    added.Add(await _downloadManager.AddDownloadAsync(batch[n].Uri, destinations[n], options, null, StartOptions.QueueId));
+                results = added;
+            }
+
+            for (var n = 0; n < batch.Count; n++)
+            {
+                var item = batch[n];
+                var result = results[n];
                 if (!result.Success)
                 {
                     failures++;

@@ -919,6 +919,60 @@ public sealed class DownloadManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task ScheduleDownloadsAsync_PutsEveryDownloadInOneRunOnceQueue()
+    {
+        var payload = CreatePayload(4 * 1024);
+        await using var server = await LocalHttpServer.StartAsync(payload, holdBody: false);
+        var clock = ClockAt("2026-09-30T00:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+
+        var results = await manager.ScheduleDownloadsAsync(
+            [
+                new ScheduledDownload(server.Uri, Path.Combine(_tempDirectory, "a.bin")),
+                new ScheduledDownload(server.Uri, Path.Combine(_tempDirectory, "b.bin")),
+                new ScheduledDownload(server.Uri, Path.Combine(_tempDirectory, "c.bin")),
+            ],
+            clock.GetUtcNow().UtcDateTime.AddHours(1));
+
+        Assert.All(results, r => Assert.True(r.Success));
+        var queueIds = new HashSet<Guid>();
+        foreach (var r in results)
+            queueIds.Add((await manager.GetDownloadAsync(r.Id!.Value))!.QueueId);
+        var queue = (await manager.GetQueuesAsync()).Single(q => q.Id == Assert.Single(queueIds));
+        Assert.Equal("Scheduled: a.bin + 2 more", queue.Name);
+        Assert.Equal(2, (await manager.GetQueuesAsync()).Count); // Main + the one-time queue
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await manager.EvaluateSchedulesAsync();
+        foreach (var r in results)
+            await PollUntilStateAsync(manager, r.Id!.Value, DownloadState.Completed);
+    }
+
+    [Fact]
+    public async Task ScheduleDownloadsAsync_OneConflict_DoesNotStopTheOthers_AndNoneAddedLeavesNoQueue()
+    {
+        var payload = CreatePayload(4 * 1024);
+        await using var server = await LocalHttpServer.StartAsync(payload, holdBody: false);
+        var clock = ClockAt("2026-09-30T00:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var dup = Path.Combine(_tempDirectory, "dup.bin");
+        var first = await manager.AddDownloadAsync(server.Uri, dup);
+        await PollUntilStateAsync(manager, first.Id!.Value, DownloadState.Completed);
+        var due = clock.GetUtcNow().UtcDateTime.AddHours(1);
+
+        var mixed = await manager.ScheduleDownloadsAsync(
+            [new ScheduledDownload(server.Uri, dup), new ScheduledDownload(server.Uri, Path.Combine(_tempDirectory, "new.bin"))], due);
+        Assert.False(mixed[0].Success);
+        Assert.True(mixed[1].Success);
+
+        var none = await manager.ScheduleDownloadsAsync([new ScheduledDownload(server.Uri, dup)], due);
+        Assert.False(none[0].Success);
+        Assert.Equal(2, (await manager.GetQueuesAsync()).Count); // Main + the queue of "new.bin"
+    }
+
+    [Fact]
     public async Task RunOnceQueue_IsRemovedAfterItsRun_AndFinishedDownloadsMoveToMain()
     {
         var payload = CreatePayload(4 * 1024);

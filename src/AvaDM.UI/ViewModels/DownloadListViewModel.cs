@@ -810,12 +810,14 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
         ActiveAddDownload = null;
         ActiveBulkImport = new BulkImportViewModel(
             _downloadManager,
+            _settings,
             _probe,
             links,
             sourceName,
             saveDirectory ?? _settings.DefaultDownloadDirectory,
             (record, handle) => AddOrUpdateRow(record, handle),
-            () => ActiveBulkImport = null);
+            () => ActiveBulkImport = null,
+            ManageQueues);
     }
 
     // ----- rows -----

@@ -251,11 +251,35 @@ public partial class MainWindow : Window
             UpdateGlass();
     }
 
+    private async Task PasteLinksAsync(DownloadListViewModel list)
+    {
+        try
+        {
+            var text = await (Clipboard?.TryGetTextAsync() ?? Task.FromResult<string?>(null));
+            list.AddFromText(text);
+        }
+        catch
+        {
+            // Nothing useful on the clipboard, or it's unavailable - not worth surfacing.
+        }
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
         {
             this.GetVisualDescendants().OfType<DownloadListView>().FirstOrDefault()?.FocusSearch();
+            e.Handled = true;
+            return;
+        }
+
+        // Ctrl+V on the Downloads page, outside a text field (which pastes its own text) and with no dialog open,
+        // adds the clipboard's links exactly like dropping them: one opens Add download, several open Import downloads.
+        if (e.Key == Key.V && e.KeyModifiers == KeyModifiers.Control
+            && DataContext is MainWindowViewModel { CurrentPageViewModel: DownloadListViewModel { IsAnyDialogOpen: false } pasteTarget }
+            && FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            _ = PasteLinksAsync(pasteTarget);
             e.Handled = true;
             return;
         }

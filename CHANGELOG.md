@@ -11,6 +11,14 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ## [4.2.2] - Unreleased
 
+### Added
+
+- Ctrl+V on the Downloads page (when no text field has focus and no dialog is open) adds the links on the clipboard, like
+  dropping them: one link opens Add download, several open Import downloads (#78).
+- Import downloads has the same Start options as Add download: Start now or Add to queue, with the queue picker, Run once
+  presets and "Pick date and time…". A Run once time puts all the links in one one-time queue (named after the first file,
+  "+ N more"). Advanced options sets the number of connections for every link in the batch (#78).
+
 ### Changed
 
 - The source code now lives in a private repository. Releases are published to `AvaDM-org/AvaDM`, the same address as

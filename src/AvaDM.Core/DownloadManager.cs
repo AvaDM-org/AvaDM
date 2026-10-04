@@ -29,6 +29,9 @@ public abstract class ConflictResolution
 /// <see cref="QueueRecord.WhenFinished"/> action the host should run.</summary>
 public sealed record QueueFinishedEventArgs(QueueRecord Queue);
 
+/// <summary>One download of a <see cref="DownloadManager.ScheduleDownloadsAsync"/> batch.</summary>
+public sealed record ScheduledDownload(Uri Uri, string? DestinationPath, DownloadOptions? Options = null, ConflictResolution? Resolution = null);
+
 public sealed record AddDownloadResult(bool Success, Guid? Id, DownloadHandle? Handle, ConflictCheckResult? Conflict, string? Error = null);
 
 /// <summary>
@@ -278,35 +281,58 @@ public sealed class DownloadManager : IDisposable
     public async Task<AddDownloadResult> ScheduleDownloadAsync(
         Uri uri, string? destinationPath, DateTime scheduledStartAtUtc, DownloadOptions? options = null, ConflictResolution? resolution = null)
     {
+        var results = await ScheduleDownloadsAsync([new ScheduledDownload(uri, destinationPath, options, resolution)], scheduledStartAtUtc);
+        return results[0];
+    }
+
+    /// <summary>Like <see cref="ScheduleDownloadAsync"/> for several downloads at once: they all go into
+    /// <b>one</b> run-once queue (named <c>Scheduled: &lt;first file&gt;</c>, plus <c>" + N more"</c> when there
+    /// are several), so a bulk import doesn't leave a queue per link. Returns one result per item, in order.
+    /// Each add is independent: one that is refused (a conflict, say) doesn't stop the others. The queue is
+    /// removed again if none of them was added.</summary>
+    public async Task<IReadOnlyList<AddDownloadResult>> ScheduleDownloadsAsync(
+        IReadOnlyList<ScheduledDownload> downloads, DateTime scheduledStartAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(downloads);
+        if (downloads.Count == 0)
+            return [];
+
         await EnsureInitializedAsync();
 
         var due = TimeZoneInfo.ConvertTime(new DateTimeOffset(DateTime.SpecifyKind(scheduledStartAtUtc, DateTimeKind.Utc)), _timeProvider.LocalTimeZone);
-        var queue = await CreateQueueAsync("Scheduled: " + Path.GetFileName(ResolvePath(uri, destinationPath)));
+        var name = "Scheduled: " + Path.GetFileName(ResolvePath(downloads[0].Uri, downloads[0].DestinationPath));
+        if (downloads.Count > 1)
+            name += $" + {downloads.Count - 1} more";
+
+        var queue = await CreateQueueAsync(name);
         await _repository.UpdateQueueAsync(queue with
         {
             RunOnceDate = DateOnly.FromDateTime(due.DateTime),
             StartTime = new TimeOnly(due.Hour, due.Minute),
         });
 
-        AddDownloadResult result;
+        var results = new List<AddDownloadResult>(downloads.Count);
         try
         {
-            result = await AddDownloadAsync(uri, destinationPath, options, resolution, queue.Id);
+            foreach (var download in downloads)
+                results.Add(await AddDownloadAsync(download.Uri, download.DestinationPath, download.Options, download.Resolution, queue.Id));
         }
         catch
         {
-            await _repository.DeleteQueueAsync(queue.Id);
+            // Nothing is left half-scheduled: a queue with no downloads is just removed.
+            if (!results.Any(r => r.Success))
+                await _repository.DeleteQueueAsync(queue.Id);
             throw;
         }
 
-        if (!result.Success)
+        if (!results.Any(r => r.Success))
         {
             await _repository.DeleteQueueAsync(queue.Id);
-            return result;
+            return results;
         }
 
         await EvaluateSchedulesAsync(); // a time already past opens the queue now
-        return result;
+        return results;
     }
 
     /// <summary>Shared conflict-check-and-resolve step for <see cref="AddDownloadAsync"/> and
