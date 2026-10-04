@@ -1212,8 +1212,14 @@ public sealed class DownloadManager : IDisposable
             var unfinished = records.Any(r => r.QueueId == queue.Id
                 && r.State is DownloadState.Pending or DownloadState.Running or DownloadState.Queued
                     or DownloadState.QueuedPaused or DownloadState.Paused);
-            if (!unfinished && !_handleQueues.Values.Contains(queue.Id))
-                await DeleteQueueAsync(queue.Id);
+            if (unfinished || _handleQueues.Values.Contains(queue.Id))
+                continue;
+
+            // The last download can finish between its state write and its own finish check; if this sweep
+            // lands in that gap the queue would be gone before the event could name it. Raise it here first
+            // (the mark makes that exactly-once, whichever side wins).
+            await RaiseQueueFinishedIfDoneAsync(queue.Id);
+            await DeleteQueueAsync(queue.Id);
         }
     }
 
@@ -1388,12 +1394,26 @@ public sealed class DownloadManager : IDisposable
                 return;
             }
 
-            var open = IsQueueOpen(queue);
-            var pending = (await _repository.GetAllAsync()).Any(r => r.QueueId == queueId
-                && (r.State is DownloadState.Pending or DownloadState.Running
-                    || (r.State == DownloadState.Queued && open)));
-            var live = _activeHandles.Any(kv => kv.Value.State is DownloadState.Pending or DownloadState.Running
-                && _handleQueues.TryGetValue(kv.Key, out var q) && q == queueId);
+            // Under the admission lock, which is where every download becomes Running: a row persisted as
+            // Running always has its handle registered by the time the lock is free, so "Running with no
+            // handle" can only be a row an earlier process left behind (the UI's "Interrupted"). That row
+            // is not transferring and nothing will start it, so it must not hold the queue back.
+            bool pending, live;
+            await _admissionLock.WaitAsync();
+            try
+            {
+                var open = IsQueueOpen(queue);
+                pending = (await _repository.GetAllAsync()).Any(r => r.QueueId == queueId
+                    && ((r.State is DownloadState.Pending or DownloadState.Running && _activeHandles.ContainsKey(r.Id))
+                        || (r.State == DownloadState.Queued && open)));
+                live = _activeHandles.Any(kv => kv.Value.State is DownloadState.Pending or DownloadState.Running
+                    && _handleQueues.TryGetValue(kv.Key, out var q) && q == queueId);
+            }
+            finally
+            {
+                _admissionLock.Release();
+            }
+
             if (pending || live)
                 return;
 
