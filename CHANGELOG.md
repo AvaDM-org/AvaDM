@@ -19,6 +19,14 @@ fail fast if its version has no section here**. Add the entry before pushing the
   presets and "Pick date and time…". A Run once time puts all the links in one one-time queue (named after the first file,
   "+ N more"). Advanced options sets the number of connections for every link in the batch (#78).
 
+### Fixed
+
+- A queue's "when finished" action (quit, sleep, shut down) never ran if the queue also held a download that an earlier session had left
+  Interrupted: that row was still counted as running, so the queue never counted as finished (#80). The check now looks at what is
+  actually transferring. It also no longer fires in the gap between two automatic retries of a failed download, or while a sibling download is still saving its final state.
+- When the action does run, the log (Settings > Storage > Open log folder) now records the command and, if the OS refuses it, the exit
+  code and message.
+
 ### Changed
 
 - The source code now lives in a private repository. Releases are published to `AvaDM-org/AvaDM`, the same address as
