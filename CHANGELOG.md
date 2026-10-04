@@ -9,6 +9,16 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
+## [4.2.3] - Unreleased
+
+### Fixed
+
+- A queue's "when finished" action (quit, sleep, shut down) never ran if the queue also held a download that an earlier session had left
+  Interrupted: that row was still counted as running, so the queue never counted as finished (#80). The check now looks at what is
+  actually transferring. It also no longer fires in the gap between two automatic retries of a failed download, or while a sibling download is still saving its final state.
+- When the action does run, the log (Settings > Storage > Open log folder) now records the command and, if the OS refuses it, the exit
+  code and message.
+
 ## [4.2.2] - 2026-10-05
 
 ### Added
@@ -18,14 +28,6 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - Import downloads has the same Start options as Add download: Start now or Add to queue, with the queue picker, Run once
   presets and "Pick date and time…". A Run once time puts all the links in one one-time queue (named after the first file,
   "+ N more"). Advanced options sets the number of connections for every link in the batch (#78).
-
-### Fixed
-
-- A queue's "when finished" action (quit, sleep, shut down) never ran if the queue also held a download that an earlier session had left
-  Interrupted: that row was still counted as running, so the queue never counted as finished (#80). The check now looks at what is
-  actually transferring. It also no longer fires in the gap between two automatic retries of a failed download, or while a sibling download is still saving its final state.
-- When the action does run, the log (Settings > Storage > Open log folder) now records the command and, if the OS refuses it, the exit
-  code and message.
 
 ### Changed
 
