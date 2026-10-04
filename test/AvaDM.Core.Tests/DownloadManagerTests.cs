@@ -1732,6 +1732,32 @@ public sealed class DownloadManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task QueueFinished_RaisedWhenAWindowedQueueFinishesBeforeItsStopTime()
+    {
+        var clock = ClockAt("2026-09-30T00:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await CreateScheduledQueueAsync(manager, "01:00", "07:00");
+        await manager.UpdateQueueAsync(queue with { WhenFinished = QueueFinishedAction.Shutdown });
+        await manager.EvaluateSchedulesAsync();
+        var raised = 0;
+        manager.QueueFinished += (_, _) => Interlocked.Increment(ref raised);
+
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        var result = await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "window.bin"), queueId: queue.Id);
+        Assert.Null(result.Handle); // before 01:00
+        clock.Advance(TimeSpan.FromHours(1));
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, result.Id!.Value, DownloadState.Completed);
+
+        Assert.True(await WaitForAsync(() => Volatile.Read(ref raised) == 1));
+        clock.Advance(TimeSpan.FromHours(6)); // the stop time passes with nothing left to stop
+        await manager.EvaluateSchedulesAsync();
+        await Task.Delay(300);
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
     public async Task QueueFinished_TwoQueuesFinishIndependently()
     {
         using var client = CreateHttpClient();
