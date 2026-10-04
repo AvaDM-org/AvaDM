@@ -1368,10 +1368,12 @@ public sealed class DownloadManager : IDisposable
         // ResumeDownloadAsync_ManualCall_ResetsAutoRetryCounter's fixed timing budgets flaky. The
         // trade-off: a retry can now win a just-freed slot ahead of something else already queued,
         // rather than always queuing behind it - a minor fairness question, not a correctness one.
-        if (handle.State == DownloadState.Failed)
-            await TryAutoRetryAsync(id, handle);
+        var retried = handle.State == DownloadState.Failed && await TryAutoRetryAsync(id, handle);
 
-        if (queueId is { } finishedQueue && !_requeuing.ContainsKey(id))
+        // A finalization that started a retry is not the end of anything: the retry's own finalization does
+        // the check. Checking here as well could run after the retry has already ended and been followed by
+        // another one, and raise the event in the gap between two attempts.
+        if (queueId is { } finishedQueue && !retried && !_requeuing.ContainsKey(id))
             await RaiseQueueFinishedIfDoneAsync(finishedQueue);
 
         _ = AdmitQueuedDownloadsAsync();
@@ -1394,27 +1396,27 @@ public sealed class DownloadManager : IDisposable
                 return;
             }
 
-            // Under the admission lock, which is where every download becomes Running: a row persisted as
-            // Running always has its handle registered by the time the lock is free, so "Running with no
-            // handle" can only be a row an earlier process left behind (the UI's "Interrupted"). That row
-            // is not transferring and nothing will start it, so it must not hold the queue back.
-            bool pending, live;
+            // Under the admission lock, which is where every download becomes Running, so a download that is
+            // being admitted can't be missed. What is transferring is read from the live handles, not from the
+            // persisted state: a row an earlier process left Running or Pending (the UI's "Interrupted") has
+            // no handle and nothing will start it, and the row of a handle that was just paused can still
+            // read Running (progress writes are throttled). Only a download waiting in an open queue is
+            // read from its row.
+            bool pending;
             await _admissionLock.WaitAsync();
             try
             {
                 var open = IsQueueOpen(queue);
-                pending = (await _repository.GetAllAsync()).Any(r => r.QueueId == queueId
-                    && ((r.State is DownloadState.Pending or DownloadState.Running && _activeHandles.ContainsKey(r.Id))
-                        || (r.State == DownloadState.Queued && open)));
-                live = _activeHandles.Any(kv => kv.Value.State is DownloadState.Pending or DownloadState.Running
-                    && _handleQueues.TryGetValue(kv.Key, out var q) && q == queueId);
+                pending = _activeHandles.Any(kv => kv.Value.State is DownloadState.Pending or DownloadState.Running
+                        && _handleQueues.TryGetValue(kv.Key, out var q) && q == queueId)
+                    || (open && (await _repository.GetAllAsync()).Any(r => r.QueueId == queueId && r.State == DownloadState.Queued));
             }
             finally
             {
                 _admissionLock.Release();
             }
 
-            if (pending || live)
+            if (pending)
                 return;
 
             if (_queueRanSinceFinished.TryRemove(queueId, out _))
@@ -1433,22 +1435,23 @@ public sealed class DownloadManager : IDisposable
     /// lost between attempts. Never counts against, or is reset by, a manual
     /// <see cref="ResumeDownloadAsync"/> call except to clear the counter (see there); an explicit
     /// user cancel or removal also clears it, so a re-added download always starts with a full
-    /// budget.</summary>
-    private async Task TryAutoRetryAsync(Guid id, DownloadHandle handle)
+    /// budget. Returns whether a retry was started.</summary>
+    private async Task<bool> TryAutoRetryAsync(Guid id, DownloadHandle handle)
     {
         var limit = _settings.DefaultAutoRetryAttempts;
         if (limit <= 0)
-            return;
+            return false;
 
         var attempt = _autoRetryAttempts.AddOrUpdate(id, 1, (_, count) => count + 1);
         if (attempt > limit)
-            return;
+            return false;
 
         handle.Log($"Retrying automatically (attempt {attempt} of {limit})...");
 
         var result = await ResumeDownloadCoreAsync(id);
         if (!result.Success)
             handle.Log($"Automatic retry could not be started: {result.Error}");
+        return result.Success;
     }
 
     /// <summary>Runs the real initialization exactly once per <see cref="DownloadManager"/>

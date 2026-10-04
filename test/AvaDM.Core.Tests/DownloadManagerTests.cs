@@ -1644,10 +1644,10 @@ public sealed class DownloadManagerTests : IDisposable
 
         await manager.AddDownloadAsync(new Uri("http://127.0.0.1/always-fails.bin"), Path.Combine(_tempDirectory, "always-fails.bin"));
 
-        Assert.True(await WaitForAsync(() => Volatile.Read(ref raised) == 1));
-        await Task.Delay(300);
+        Assert.True(await WaitForAsync(() => Volatile.Read(ref raised) >= 1));
+        await Task.Delay(500); // a premature event between two attempts would show up as a second one
         Assert.Equal(1, raised);
-        Assert.Equal(3, handler.RequestCount); // the event waited for both automatic retries
+        Assert.Equal(3, handler.RequestCount); // the event waited for both automatic retries // the event waited for both automatic retries
     }
 
     [Fact]
