@@ -37,6 +37,10 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
     }
 
+    private static bool IsTrayWatcherCancellation(Exception exception) =>
+        exception is OperationCanceledException
+        && exception.StackTrace?.Contains("DBusTrayIconImpl", StringComparison.Ordinal) == true;
+
     public override void OnFrameworkInitializationCompleted()
     {
         // Registered before anything else runs, per Avalonia's documented strategy - covers
@@ -47,6 +51,16 @@ public partial class App : Application
         // app in an inconsistent state - safer to log, offer to report, and let it terminate.
         Dispatcher.UIThread.UnhandledException += (_, e) =>
         {
+            // Avalonia's Linux tray icon watches the DBus StatusNotifierWatcher in a task that it
+            // cancels when the icon is disposed (on quit), then rethrows the cancellation onto the
+            // UI thread. It is not a failure, so don't treat it as a crash (#85).
+            if (IsTrayWatcherCancellation(e.Exception))
+            {
+                Log.Debug("Ignored tray icon watcher cancellation");
+                e.Handled = true;
+                return;
+            }
+
             Log.Fatal(e.Exception, "Unhandled UI thread exception");
             Log.CloseAndFlush();
             CrashReporter.Report(e.Exception);

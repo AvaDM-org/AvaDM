@@ -9,6 +9,13 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
+## [4.2.3] - Unreleased
+
+### Fixed
+
+- Quitting on Linux no longer logs a fatal "task was canceled" error and opens a crash report (#85). It came from the tray
+  icon's DBus watcher being cancelled on shutdown and is now ignored.
+
 ## [4.2.2] - 2026-10-05
 
 ### Added
