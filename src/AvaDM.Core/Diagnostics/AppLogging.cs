@@ -53,19 +53,42 @@ public static class AppLogging
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             var exception = e.ExceptionObject as Exception;
-            Log.Fatal(exception, "Unhandled exception (IsTerminating={IsTerminating})", e.IsTerminating);
+            if (IsCancellation(exception))
+                Log.Warning(exception, "Unhandled task cancellation (IsTerminating={IsTerminating})", e.IsTerminating);
+            else
+                Log.Fatal(exception, "Unhandled exception (IsTerminating={IsTerminating})", e.IsTerminating);
             Log.CloseAndFlush();
 
-            if (exception is not null)
+            if (exception is not null && !IsCancellation(exception))
                 onFatal?.Invoke(exception);
         };
 
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
+            if (IsCancellation(e.Exception))
+            {
+                Log.Debug(e.Exception, "Unobserved task cancellation");
+                e.SetObserved();
+                return;
+            }
+
             Log.Error(e.Exception, "Unobserved task exception");
             e.SetObserved();
         };
     }
+
+    /// <summary>True when <paramref name="exception"/> is only a cancellation (a
+    /// <see cref="OperationCanceledException"/>, including <see cref="TaskCanceledException"/>,
+    /// alone or wrapped in an <see cref="AggregateException"/>). A cancelled task is a normal way
+    /// for work to end (quit, closed dialog, superseded request), never a crash worth reporting;
+    /// framework code can also surface one on the UI thread when it is torn down at shutdown.</summary>
+    public static bool IsCancellation(Exception? exception) => exception switch
+    {
+        null => false,
+        OperationCanceledException => true,
+        AggregateException aggregate => aggregate.InnerExceptions.Count > 0 && aggregate.InnerExceptions.All(IsCancellation),
+        _ => false,
+    };
 
     /// <summary>Path to the most recently written log file, for attaching to a crash report.
     /// <c>null</c> if the log directory can't be read (e.g. permissions) or is empty.</summary>

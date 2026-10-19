@@ -14,7 +14,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
 ### Fixed
 
 - Quitting on Linux no longer logs a fatal "task was canceled" error and opens a crash report (#85). It came from the tray
-  icon's DBus watcher being cancelled on shutdown and is now ignored.
+  icon's DBus watcher being cancelled on shutdown. Cancelled-task exceptions anywhere (UI thread, unhandled, unobserved)
+  are now treated as normal and no longer reported as crashes.
 
 ## [4.2.2] - 2026-10-05
 
