@@ -19,6 +19,12 @@ fail fast if its version has no section here**. Add the entry before pushing the
   The old releases were removed; their code is still in the git history. **A 4.x install does not offer 0.4.3 as an
   update** (it only offers a higher version number, and apt/dpkg see a downgrade too): install 0.4.3 by hand once.
 
+### Fixed
+
+- On Linux (X11), AvaDM crashed whenever the session ended: logging out, rebooting, or shutting down to install updates
+  (#89). Avalonia's session-management code used its connection to the session manager after freeing it; updated
+  Avalonia to 12.1.6, which fixes it.
+
 ## Earlier versions (old numbering)
 
 The entries below are the releases made before the renumbering, under their original version numbers. Their releases
