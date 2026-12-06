@@ -335,7 +335,7 @@ A maintainer reviews the draft and clicks "Publish" to make it live.
 
 ## License
 
-By contributing, you agree that your code will be licensed under the [MIT License](LICENSE). We don't require contributor agreements; your contributions remain yours to use elsewhere.
+By contributing, you agree that your code will be licensed under the [GNU General Public License v3.0](LICENSE). We don't require contributor agreements; you keep the copyright to your contributions.
 
 ---
 

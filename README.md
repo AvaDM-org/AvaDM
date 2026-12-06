@@ -53,7 +53,7 @@ Want to help build AvaDM? See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set 
 
 ## License
 
-AvaDM is open source and available under the [MIT License](LICENSE).
+AvaDM is free and open-source software, licensed under the [GNU General Public License v3.0](LICENSE).
 
 ---
 
