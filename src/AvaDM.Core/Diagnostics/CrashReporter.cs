@@ -20,6 +20,11 @@ public static class CrashReporter
     /// log file, or vice versa.</summary>
     public static void Report(Exception exception)
     {
+        // A cancellation is how work ends on quit, a closed dialog or a superseded request - never a
+        // bug for the user to file. Checked here so no caller can open an issue page for one (#85).
+        if (AppLogging.IsCancellation(exception))
+            return;
+
         TryOpenUrl(BuildIssueUrl(exception));
 
         var logPath = AppLogging.GetLatestLogFilePath();

@@ -53,8 +53,12 @@ public static class AppLogging
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             var exception = e.ExceptionObject as Exception;
-            if (IsCancellation(exception))
+            // A cancellation never opens a crash report (see CrashReporter.Report), but one that takes the
+            // process down is still logged as Fatal: the app vanished, and the log must say why.
+            if (IsCancellation(exception) && !e.IsTerminating)
                 Log.Warning(exception, "Unhandled task cancellation (IsTerminating={IsTerminating})", e.IsTerminating);
+            else if (IsCancellation(exception))
+                Log.Fatal(exception, "Process terminating on an unhandled task cancellation");
             else
                 Log.Fatal(exception, "Unhandled exception (IsTerminating={IsTerminating})", e.IsTerminating);
             Log.CloseAndFlush();
@@ -67,7 +71,9 @@ public static class AppLogging
         {
             if (IsCancellation(e.Exception))
             {
-                Log.Debug(e.Exception, "Unobserved task cancellation");
+                // Information, not Debug: the file log drops Debug, and a cancellation that hides a real
+                // bug should leave a trace.
+                Log.Information(e.Exception, "Unobserved task cancellation");
                 e.SetObserved();
                 return;
             }

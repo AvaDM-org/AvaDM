@@ -52,7 +52,7 @@ public partial class App : Application
             // an `async void` handler whose awaited work was cancelled would land here too.
             if (AppLogging.IsCancellation(e.Exception))
             {
-                Log.Debug(e.Exception, "Ignored a task cancellation on the UI thread");
+                Log.Information(e.Exception, "Ignored a task cancellation on the UI thread");
                 e.Handled = true;
                 return;
             }
