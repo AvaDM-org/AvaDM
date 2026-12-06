@@ -19,6 +19,14 @@ fail fast if its version has no section here**. Add the entry before pushing the
   The old releases were removed; their code is still in the git history. **A 4.x install does not offer 0.4.3 as an
   update** (it only offers a higher version number, and apt/dpkg see a downgrade too): install 0.4.3 by hand once.
 
+### Added
+
+- The log (Settings > Storage > Open log folder) now records how each run ends: why AvaDM quit (tray Exit, closing the
+  window, logout or shutdown, a queue's when-finished action, an update restart), termination signals, and a final
+  "exited cleanly" line, so a log that stops before it shows the app died on the way out. The startup line now has the
+  full version, the install type, the desktop session and the launch arguments, and crash reports carry the full version
+  too (#91).
+
 ## Earlier versions (old numbering)
 
 The entries below are the releases made before the renumbering, under their original version numbers. Their releases
