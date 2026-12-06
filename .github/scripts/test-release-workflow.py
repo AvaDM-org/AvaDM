@@ -19,10 +19,10 @@ def step(job, name):
 changelog_step = step("version", "Require a CHANGELOG entry for this version")
 notes_step = step("publish-release", "Build release notes from CHANGELOG.md")
 release_step = step("publish-release", "Create draft GitHub release")
-public_step = step("publish-release", "Create draft public GitHub release")
 steps = [x.get("name") for x in wf["jobs"]["publish-release"]["steps"]]
-assert steps.index(public_step["name"]) < steps.index(release_step["name"]), "public draft must come first"
-assert public_step["env"]["GH_TOKEN"] == "${{ secrets.PUBLIC_RELEASE_TOKEN }}", public_step["env"]
+# The source repo is the release repo: one draft, made with the workflow's own token.
+assert [x for x in steps if x and "release" in x.lower() and x.startswith("Create")] == [release_step["name"]], steps
+assert "PUBLIC_RELEASE_TOKEN" not in (root / ".github/workflows/release.yml").read_text()
 assert release_step["env"]["GH_TOKEN"] == "${{ github.token }}", release_step["env"]
 
 CHANGELOG = textwrap.dedent("""\
@@ -88,8 +88,6 @@ with tempfile.TemporaryDirectory() as tmp:
         return (repo / "release-notes.md").read_text()
 
     n = notes("v4.1.0")
-    pn = (repo / "release-notes-public.md").read_text()
-    check("the 4.1.0 notes" in pn and "compare" not in pn, f"public notes have no compare link: {pn!r}")
     check("the 4.1.0 notes" in n and "compare/v4.0.0...v4.1.0" in n, f"stable notes and compare link: {n!r}")
     n = notes("v4.1.1-rc.1")
     check("the rc.1 own notes" in n and "compare/v4.1.0...v4.1.1-rc.1" in n, f"rc own section, previous is the last stable: {n!r}")
@@ -116,25 +114,6 @@ with tempfile.TemporaryDirectory() as tmp:
     # Stable args are exactly the old command (modulo nothing added).
     check(stable == ["release", "create", "v4.2.0", "artifacts/a.zip", "--title", "AvaDM", "v4.2.0", "--draft", "--notes-file", "release-notes.md"],
           f"stable gh arguments are unchanged: {stable}")
-
-    def public_run(tag, token="x"):
-        v = versions(tag)
-        argsfile = repo / "gh-args-public"
-        argsfile.unlink(missing_ok=True)
-        notes(tag)
-        script = public_step["run"].replace("${{ github.ref_name }}", tag)
-        r = run(script, {"PRERELEASE": v["prerelease"], "GH_ARGS_FILE": str(argsfile), "GH_TOKEN": token}, repo, str(stub))
-        return r, (argsfile.read_text().split() if argsfile.exists() else None)
-
-    r, a = public_run("v4.2.0")
-    check(r.returncode == 0 and a is not None, f"public release step runs: {r.stderr}")
-    check(a[:3] == ["release", "create", "v4.2.0"] and "--draft" in a and "--prerelease" not in a, f"public stable args: {a}")
-    check(a[a.index("--repo") + 1] == "AvaDM-org/AvaDM" and a[a.index("--target") + 1] == "main", f"public repo and target: {a}")
-    check(a[a.index("--notes-file") + 1] == "release-notes-public.md", f"public notes file: {a}")
-    r, a = public_run("v4.2.0-rc.1")
-    check("--prerelease" in a and "--draft" in a, f"public pre-release args: {a}")
-    r, a = public_run("v4.2.0", token="")
-    check(r.returncode != 0 and a is None and "PUBLIC_RELEASE_TOKEN" in r.stdout, f"missing token fails before gh runs: {r.stdout!r} {a}")
 
 if failures:
     print("\n".join("FAIL " + f for f in failures)); sys.exit(1)
