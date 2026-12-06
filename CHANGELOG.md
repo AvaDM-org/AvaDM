@@ -11,6 +11,14 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ## [0.4.3] - Unreleased
 
+### Changed
+
+- AvaDM is open source again, under the GPL-3.0 license: the source, issues and releases all live in
+  [AvaDM-org/AvaDM](https://github.com/AvaDM-org/AvaDM) (#87).
+- Version numbers restart below 1.0: every part shifts one place to the right, so the release after 4.2.2 is 0.4.3.
+  The old releases were removed; their code is still in the git history. **A 4.x install does not offer 0.4.3 as an
+  update** (it only offers a higher version number, and apt/dpkg see a downgrade too): install 0.4.3 by hand once.
+
 ### Fixed
 
 - A queue's "when finished" action (quit, sleep, shut down) never ran if the queue also held a download that an earlier session had left
@@ -18,6 +26,11 @@ fail fast if its version has no section here**. Add the entry before pushing the
   actually transferring. It also no longer fires in the gap between two automatic retries of a failed download, or while a sibling download is still saving its final state.
 - When the action does run, the log (Settings > Storage > Open log folder) now records the command and, if the OS refuses it, the exit
   code and message.
+
+## Earlier versions (old numbering)
+
+The entries below are the releases made before the renumbering, under their original version numbers. Their releases
+and tags no longer exist.
 
 ## [4.2.2] - 2026-10-05
 
