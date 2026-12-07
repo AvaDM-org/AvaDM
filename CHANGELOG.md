@@ -19,6 +19,14 @@ fail fast if its version has no section here**. Add the entry before pushing the
   The old releases were removed; their code is still in the git history. **A 4.x install does not offer 0.4.3 as an
   update** (it only offers a higher version number, and apt/dpkg see a downgrade too): install 0.4.3 by hand once.
 
+### Fixed
+
+- A queue's "when finished" action (quit, sleep, shut down) never ran if the queue also held a download that an earlier session had left
+  Interrupted: that row was still counted as running, so the queue never counted as finished (#80). The check now looks at what is
+  actually transferring. It also no longer fires in the gap between two automatic retries of a failed download, or while a sibling download is still saving its final state.
+- When the action does run, the log (Settings > Storage > Open log folder) now records the command and, if the OS refuses it, the exit
+  code and message.
+
 ## Earlier versions (old numbering)
 
 The entries below are the releases made before the renumbering, under their original version numbers. Their releases
