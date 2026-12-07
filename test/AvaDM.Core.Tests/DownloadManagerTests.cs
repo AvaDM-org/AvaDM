@@ -1583,6 +1583,204 @@ public sealed class DownloadManagerTests : IDisposable
         Assert.Equal(1, raised);
     }
 
+    [Theory]
+    [InlineData(DownloadState.Running)]
+    [InlineData(DownloadState.Pending)]
+    public async Task QueueFinished_NotHeldBackByARowAnEarlierProcessLeftRunningOrPending(DownloadState leftBehind)
+    {
+        // A row persisted as Running/Pending with no live handle is what the UI calls "Interrupted": it is
+        // not transferring and nothing will start it, so it must not keep the queue from finishing.
+        await using var staleServer = await LocalHttpServer.StartAsync(CreatePayload(64 * 1024), holdBody: true);
+        var repository = new DownloadRepository(DatabasePath);
+        await repository.InitializeAsync();
+        await repository.InsertAsync(Guid.NewGuid(), staleServer.Uri.AbsoluteUri, Path.Combine(_tempDirectory, "stale.bin"), leftBehind, 1);
+
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var raised = 0;
+        manager.QueueFinished += (_, _) => Interlocked.Increment(ref raised);
+
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "fresh.bin"));
+
+        Assert.True(await WaitForAsync(() => Volatile.Read(ref raised) == 1));
+    }
+
+    [Fact]
+    public async Task QueueFinished_NotHeldBackByAPausedDownload()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var raised = 0;
+        manager.QueueFinished += (_, _) => Interlocked.Increment(ref raised);
+
+        var (held, heldServer) = await AddHeldAsync(manager, "paused.bin");
+        await using var _held = heldServer;
+        Assert.True(await WaitForHandleAsync(manager, held.Id!.Value));
+        held.Handle!.Pause();
+        await PollUntilStateAsync(manager, held.Id.Value, DownloadState.Paused);
+        Assert.Equal(0, Volatile.Read(ref raised)); // pausing is not a download ending
+
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "other.bin"));
+
+        Assert.True(await WaitForAsync(() => Volatile.Read(ref raised) == 1));
+    }
+
+    [Fact]
+    public async Task QueueFinished_RaisedOnceAfterAFailedDownloadUsesUpItsAutoRetries()
+    {
+        var handler = new AlwaysFailingHandler();
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        using var manager = new DownloadManager(client, new DownloadSettings
+        {
+            RepositoryPath = DatabasePath,
+            DefaultDownloadDirectory = _tempDirectory,
+            DefaultMaxRetryAttempts = 1,
+            DefaultAutoRetryAttempts = 2,
+        });
+        var raised = 0;
+        manager.QueueFinished += (_, _) => Interlocked.Increment(ref raised);
+
+        await manager.AddDownloadAsync(new Uri("http://127.0.0.1/always-fails.bin"), Path.Combine(_tempDirectory, "always-fails.bin"));
+
+        Assert.True(await WaitForAsync(() => Volatile.Read(ref raised) >= 1));
+        await Task.Delay(500); // a premature event between two attempts would show up as a second one
+        Assert.Equal(1, raised);
+        Assert.Equal(3, handler.RequestCount); // the event waited for both automatic retries // the event waited for both automatic retries
+    }
+
+    [Fact]
+    public async Task QueueFinished_RaisedForARunOnceQueueEvenThoughItIsDeletedOnceItsRunHasPassed()
+    {
+        var clock = ClockAt("2026-09-30T00:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queues = new List<QueueRecord>();
+        manager.QueueFinished += (_, e) => { lock (queues) queues.Add(e.Queue); };
+
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        var result = await manager.ScheduleDownloadAsync(
+            server.Uri, Path.Combine(_tempDirectory, "once.bin"), clock.GetUtcNow().UtcDateTime.AddHours(1));
+        var runOnce = (await manager.GetQueuesAsync()).Single(q => q.IsRunOnce);
+        await manager.UpdateQueueAsync(runOnce with { WhenFinished = QueueFinishedAction.Shutdown });
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, result.Id!.Value, DownloadState.Completed);
+        // Keep evaluating while the download finishes: the run is over, so the sweep is allowed to delete the queue.
+        for (var i = 0; i < 20; i++)
+        {
+            await manager.EvaluateSchedulesAsync();
+            await Task.Delay(10);
+        }
+
+        Assert.True(await WaitForAsync(() => { lock (queues) return queues.Count == 1; }));
+        lock (queues)
+            Assert.Equal(QueueFinishedAction.Shutdown, queues[0].WhenFinished);
+    }
+
+    [Fact]
+    public async Task QueueFinished_RaisedForAQueueWithNoStopTimeWhenItsLastDownloadCompletes()
+    {
+        var clock = ClockAt("2026-09-30T00:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await CreateScheduledQueueAsync(manager, "01:00", null);
+        await manager.UpdateQueueAsync(queue with { WhenFinished = QueueFinishedAction.Sleep });
+        await manager.EvaluateSchedulesAsync();
+        var raised = new List<QueueFinishedEventArgs>();
+        manager.QueueFinished += (_, e) => { lock (raised) raised.Add(e); };
+
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        var result = await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "latch.bin"), queueId: queue.Id);
+        Assert.Null(result.Handle); // before 01:00
+        clock.Advance(TimeSpan.FromHours(1));
+        await manager.EvaluateSchedulesAsync(); // 01:00: the window opens and the download runs
+
+        await PollUntilStateAsync(manager, result.Id!.Value, DownloadState.Completed);
+        Assert.True(await WaitForAsync(() => { lock (raised) return raised.Count == 1; }));
+        lock (raised)
+            Assert.Equal(QueueFinishedAction.Sleep, raised[0].Queue.WhenFinished);
+    }
+
+    [Fact]
+    public async Task QueueFinished_SeveralDownloadsFinishingTogether_RaiseItOnceAfterEveryRowIsCompleted()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var queue = await manager.CreateQueueAsync("Night");
+        var statesAtRaise = new List<DownloadState[]>();
+        manager.QueueFinished += (_, _) =>
+        {
+            var states = manager.GetAllDownloadsAsync().GetAwaiter().GetResult().Select(r => r.State).ToArray();
+            lock (statesAtRaise) statesAtRaise.Add(states);
+        };
+
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        for (var i = 0; i < 6; i++)
+            await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, $"d{i}.bin"), queueId: queue.Id);
+
+        Assert.True(await WaitForAsync(() => { lock (statesAtRaise) return statesAtRaise.Count > 0; }));
+        await Task.Delay(300);
+        lock (statesAtRaise)
+        {
+            var states = Assert.Single(statesAtRaise);
+            Assert.Equal(6, states.Length);
+            Assert.All(states, state => Assert.Equal(DownloadState.Completed, state));
+        }
+    }
+
+    [Fact]
+    public async Task QueueFinished_RaisedWhenAWindowedQueueFinishesBeforeItsStopTime()
+    {
+        var clock = ClockAt("2026-09-30T00:00:00Z");
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client, timeProvider: clock);
+        var queue = await CreateScheduledQueueAsync(manager, "01:00", "07:00");
+        await manager.UpdateQueueAsync(queue with { WhenFinished = QueueFinishedAction.Shutdown });
+        await manager.EvaluateSchedulesAsync();
+        var raised = 0;
+        manager.QueueFinished += (_, _) => Interlocked.Increment(ref raised);
+
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        var result = await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "window.bin"), queueId: queue.Id);
+        Assert.Null(result.Handle); // before 01:00
+        clock.Advance(TimeSpan.FromHours(1));
+        await manager.EvaluateSchedulesAsync();
+        await PollUntilStateAsync(manager, result.Id!.Value, DownloadState.Completed);
+
+        Assert.True(await WaitForAsync(() => Volatile.Read(ref raised) == 1));
+        clock.Advance(TimeSpan.FromHours(6)); // the stop time passes with nothing left to stop
+        await manager.EvaluateSchedulesAsync();
+        await Task.Delay(300);
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public async Task QueueFinished_TwoQueuesFinishIndependently()
+    {
+        using var client = CreateHttpClient();
+        using var manager = CreateManager(client);
+        var a = await manager.CreateQueueAsync("A");
+        var b = await manager.CreateQueueAsync("B");
+        var raised = new List<Guid>();
+        manager.QueueFinished += (_, e) => { lock (raised) raised.Add(e.Queue.Id); };
+
+        var (held, heldServer) = await AddHeldAsync(manager, "b.bin", b.Id);
+        await using var _held = heldServer;
+        await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
+        await manager.AddDownloadAsync(server.Uri, Path.Combine(_tempDirectory, "a.bin"), queueId: a.Id);
+
+        Assert.True(await WaitForAsync(() => { lock (raised) return raised.Count == 1; }));
+        lock (raised)
+            Assert.Equal(a.Id, raised[0]); // B is still downloading
+        await manager.CancelDownloadAsync(held.Id!.Value);
+        Assert.True(await WaitForAsync(() => { lock (raised) return raised.Count == 2; }));
+        lock (raised)
+            Assert.Equal(b.Id, raised[1]);
+    }
+
     // ---- Queue schedules (B3a of #44) ----
 
     private static FakeTimeProvider ClockAt(string utc)
