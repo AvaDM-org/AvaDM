@@ -29,6 +29,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - Quitting on Linux no longer logs a fatal "task was canceled" error and opens a crash report (#85). It came from the tray
   icon's DBus watcher being cancelled on shutdown. Cancelled-task exceptions anywhere (UI thread, unhandled, unobserved)
   are now treated as normal and never open the GitHub issue page; one that ends the app is still recorded in the log.
+- On Linux (X11), AvaDM crashed whenever the session ended: logging out, rebooting, or shutting down to install updates
+  (#89). Avalonia's session-management code used its connection to the session manager after freeing it; updated
+  Avalonia to 12.1.6, which fixes it.
 
 ## Earlier versions (old numbering)
 
