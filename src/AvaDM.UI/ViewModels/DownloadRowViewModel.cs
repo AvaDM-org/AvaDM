@@ -220,7 +220,8 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
     /// <summary>"Today, 22:59" (docs/DESIGN.md section 10), local time.</summary>
     public string AddedText => FormatHelpers.FormatRelativeDate(CreatedAt.ToLocalTime());
 
-    public double ProgressPercent => TotalBytes > 0 ? BytesDownloaded * 100.0 / TotalBytes : 0.0;
+    // Clamped: a size that turns out wrong must never show as e.g. 8,705,688,857% (#94).
+    public double ProgressPercent => TotalBytes > 0 ? Math.Min(100.0, BytesDownloaded * 100.0 / TotalBytes) : 0.0;
 
     public string PercentText => IsSizeUnknown ? string.Empty : $"{ProgressPercent:N0}%";
 

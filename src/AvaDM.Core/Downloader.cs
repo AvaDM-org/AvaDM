@@ -116,6 +116,16 @@ public class Downloader
 
         long? contentLength = headResponse.Content.Headers.ContentLength;
         bool supportsRanges = headResponse.Headers.AcceptRanges.Contains("bytes");
+        if (!headResponse.IsSuccessStatusCode)
+        {
+            // A server that refuses HEAD (404/403/405...) still answers it with a body - its error
+            // page - and that page's Content-Length says nothing about the file. Trusting it once
+            // made a multi-GB download "complete" as a 14-byte file (#94). Treat the size and Range
+            // support as unknown; the GET below has its own status check.
+            handle.Log($"Server answered the size check with HTTP {(int)headResponse.StatusCode}; downloading without a known size.");
+            contentLength = null;
+            supportsRanges = false;
+        }
 
         var directory = Path.GetDirectoryName(destinationPath);
         if (!string.IsNullOrEmpty(directory))
@@ -580,6 +590,13 @@ public class Downloader
                     using var resp = await SendWithStallWatchdogAsync(req, stallCts, stallTimeout, ct);
                     resp.EnsureSuccessStatusCode();
 
+                    // The size came from HEAD; the GET is what actually gets written. If the two
+                    // disagree, the file on disk can't be trusted to match totalSize, so fail
+                    // rather than truncate or overrun into the footer region (#94).
+                    if (resp.Content.Headers.ContentLength is long getLength && getLength != totalSize)
+                        throw new InvalidDataException(
+                            $"The server reported {totalSize} bytes for this file but is sending {getLength}.");
+
                     await using var stream = await resp.Content.ReadAsStreamAsync(ct);
 
                     long offset = 0;
@@ -591,9 +608,20 @@ public class Downloader
                             var bytesRead = await ReadWithStallWatchdogAsync(stream, buffer, stallCts, stallTimeout, ct);
                             if (bytesRead == 0)
                             {
+                                // A body that ends early is a dropped connection: IOException
+                                // lets the retry pipeline restart it.
+                                if (offset != totalSize)
+                                    throw new IOException(
+                                        $"The server ended the download after {offset} of {totalSize} bytes.");
                                 completed = true;
                                 break;
                             }
+
+                            // Never write past totalSize: the footer lives there, and the file is
+                            // cut to totalSize at the end (#94).
+                            if (offset + bytesRead > totalSize)
+                                throw new InvalidDataException(
+                                    $"The server sent more than the {totalSize} bytes it reported for this file.");
 
                             await SpeedLimiter.WaitForTokensAsync(handle.SpeedLimiter, GlobalSpeedLimiter, bytesRead, ct);
 

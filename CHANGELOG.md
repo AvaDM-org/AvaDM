@@ -39,6 +39,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - On Linux (X11), AvaDM crashed whenever the session ended: logging out, rebooting, or shutting down to install updates
   (#89). Avalonia's session-management code used its connection to the session manager after freeing it; updated
   Avalonia to 12.1.6, which fixes it.
+- A download from a server that rejects the size check (HEAD) no longer "completes" as a tiny truncated file with a
+  progress of billions of percent: the size is treated as unknown, and a server sending more or less than the size it
+  reported fails the download instead of silently cutting the file (#94).
 
 ## Earlier versions (old numbering)
 
