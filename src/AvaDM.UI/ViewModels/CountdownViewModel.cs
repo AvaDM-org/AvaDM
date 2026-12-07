@@ -15,7 +15,7 @@ public sealed partial class CountdownViewModel : ViewModelBase
     private readonly Func<bool> _shouldAbort;
     private readonly Action<CountdownViewModel> _onEnded;
     private readonly Action<QueueFinishedAction> _onElapsed;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly IDisposable _ticker;
     private bool _ended;
 
     [ObservableProperty]
@@ -46,13 +46,16 @@ public sealed partial class CountdownViewModel : ViewModelBase
     /// <param name="shouldAbort">Polled once a second; true cancels the countdown (a download started or resumed).</param>
     /// <param name="onEnded">Always called once, when the countdown ends for any reason.</param>
     /// <param name="onElapsed">Called after <paramref name="onEnded"/> when the action should run (zero reached or Run now).</param>
+    /// <param name="startTicker">Starts calling the given action once a second and returns what stops it; null is a
+    /// <see cref="DispatcherTimer"/>. Tests pass their own so they can tick by hand.</param>
     public CountdownViewModel(
         QueueRecord queue,
         int completedDownloads,
         int seconds,
         Func<bool> shouldAbort,
         Action<CountdownViewModel> onEnded,
-        Action<QueueFinishedAction> onElapsed)
+        Action<QueueFinishedAction> onElapsed,
+        Func<Action, IDisposable>? startTicker = null)
     {
         _action = queue.WhenFinished;
         _shouldAbort = shouldAbort;
@@ -62,20 +65,38 @@ public sealed partial class CountdownViewModel : ViewModelBase
         _remaining = TotalSeconds;
         Subtitle = SubtitleText(queue.Name, completedDownloads);
 
-        _timer.Tick += (_, _) =>
+        _ticker = (startTicker ?? StartDispatcherTicker)(Tick);
+    }
+
+    private static IDisposable StartDispatcherTicker(Action tick)
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) => tick();
+        timer.Start();
+        return new TimerStop(timer);
+    }
+
+    private sealed class TimerStop(DispatcherTimer timer) : IDisposable
+    {
+        public void Dispose() => timer.Stop();
+    }
+
+    /// <summary>One second passed: cancels if something started meanwhile, otherwise counts down and runs the action at zero.</summary>
+    public void Tick()
+    {
+        if (_ended)
+            return;
+
+        if (_shouldAbort())
         {
-            if (_shouldAbort())
-            {
-                Cancel();
-                return;
-            }
+            Cancel();
+            return;
+        }
 
-            if (--Remaining > 0)
-                return;
+        if (--Remaining > 0)
+            return;
 
-            End(runAction: true);
-        };
-        _timer.Start();
+        End(runAction: true);
     }
 
     [RelayCommand]
@@ -90,7 +111,7 @@ public sealed partial class CountdownViewModel : ViewModelBase
             return;
 
         _ended = true;
-        _timer.Stop();
+        _ticker.Dispose();
         _onEnded(this);
         if (runAction)
             _onElapsed(_action);
