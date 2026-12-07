@@ -19,6 +19,12 @@ fail fast if its version has no section here**. Add the entry before pushing the
   The old releases were removed; their code is still in the git history. **A 4.x install does not offer 0.4.3 as an
   update** (it only offers a higher version number, and apt/dpkg see a downgrade too): install 0.4.3 by hand once.
 
+### Fixed
+
+- A download from a server that rejects the size check (HEAD) no longer "completes" as a tiny truncated file with a
+  progress of billions of percent: the size is treated as unknown, and a server sending more or less than the size it
+  reported fails the download instead of silently cutting the file (#94).
+
 ## Earlier versions (old numbering)
 
 The entries below are the releases made before the renumbering, under their original version numbers. Their releases
