@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
 using Serilog;
 using Serilog.Events;
 
@@ -17,6 +19,12 @@ public static class AppLogging
 
     public static string LogDirectory { get; } = ResolveLogDirectory();
 
+    /// <summary>The running build's full version: the entry assembly's informational version, e.g.
+    /// <c>0.4.3-rc.1+3f2a1c9…</c>. release.yml stamps it with <c>-p:Version=</c>; the SDK adds the
+    /// commit after the <c>+</c>, so even a local build (<c>1.0.0+sha</c>) names the commit it came
+    /// from. The assembly version (<c>1.0.0.0</c>, no pre-release suffix) says neither.</summary>
+    public static string AppVersion { get; } = ResolveAppVersion();
+
     /// <summary>Configures the process-wide Serilog logger. Call once, as early as possible in
     /// each entry point's Main, before any other AvaDM code runs.</summary>
     public static void Initialize()
@@ -35,9 +43,11 @@ public static class AppLogging
             .CreateLogger();
 
         Log.Information(
-            "AvaDM starting - version {Version}, OS {OS}, .NET {Runtime}",
-            typeof(AppLogging).Assembly.GetName().Version,
-            Environment.OSVersion,
+            "AvaDM starting - version {Version}, pid {Pid}, OS {OS} ({Arch}), .NET {Runtime}",
+            AppVersion,
+            Environment.ProcessId,
+            RuntimeInformation.OSDescription,
+            RuntimeInformation.OSArchitecture,
             Environment.Version);
     }
 
@@ -53,19 +63,48 @@ public static class AppLogging
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             var exception = e.ExceptionObject as Exception;
-            Log.Fatal(exception, "Unhandled exception (IsTerminating={IsTerminating})", e.IsTerminating);
+            // A cancellation never opens a crash report (see CrashReporter.Report), but one that takes the
+            // process down is still logged as Fatal: the app vanished, and the log must say why.
+            if (IsCancellation(exception) && !e.IsTerminating)
+                Log.Warning(exception, "Unhandled task cancellation (IsTerminating={IsTerminating})", e.IsTerminating);
+            else if (IsCancellation(exception))
+                Log.Fatal(exception, "Process terminating on an unhandled task cancellation");
+            else
+                Log.Fatal(exception, "Unhandled exception (IsTerminating={IsTerminating})", e.IsTerminating);
             Log.CloseAndFlush();
 
-            if (exception is not null)
+            if (exception is not null && !IsCancellation(exception))
                 onFatal?.Invoke(exception);
         };
 
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
+            if (IsCancellation(e.Exception))
+            {
+                // Information, not Debug: the file log drops Debug, and a cancellation that hides a real
+                // bug should leave a trace.
+                Log.Information(e.Exception, "Unobserved task cancellation");
+                e.SetObserved();
+                return;
+            }
+
             Log.Error(e.Exception, "Unobserved task exception");
             e.SetObserved();
         };
     }
+
+    /// <summary>True when <paramref name="exception"/> is only a cancellation (a
+    /// <see cref="OperationCanceledException"/>, including <see cref="TaskCanceledException"/>,
+    /// alone or wrapped in an <see cref="AggregateException"/>). A cancelled task is a normal way
+    /// for work to end (quit, closed dialog, superseded request), never a crash worth reporting;
+    /// framework code can also surface one on the UI thread when it is torn down at shutdown.</summary>
+    public static bool IsCancellation(Exception? exception) => exception switch
+    {
+        null => false,
+        OperationCanceledException => true,
+        AggregateException aggregate => aggregate.InnerExceptions.Count > 0 && aggregate.InnerExceptions.All(IsCancellation),
+        _ => false,
+    };
 
     /// <summary>Path to the most recently written log file, for attaching to a crash report.
     /// <c>null</c> if the log directory can't be read (e.g. permissions) or is empty.</summary>
@@ -81,6 +120,14 @@ public static class AppLogging
         {
             return null;
         }
+    }
+
+    private static string ResolveAppVersion()
+    {
+        var assembly = Assembly.GetEntryAssembly() ?? typeof(AppLogging).Assembly;
+        return assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+               ?? assembly.GetName().Version?.ToString()
+               ?? "unknown";
     }
 
     private static string ResolveLogDirectory()

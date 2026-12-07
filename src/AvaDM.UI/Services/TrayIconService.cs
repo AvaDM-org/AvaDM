@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using AvaDM.UI.ViewModels;
 using CommunityToolkit.Mvvm.Input;
+using Serilog;
 
 namespace AvaDM.UI.Services;
 
@@ -229,7 +230,7 @@ public sealed class TrayIconService
         }
 
         _menu.Items.Add(new NativeMenuItemSeparator());
-        _menu.Items.Add(new NativeMenuItem("Exit") { Command = new RelayCommand(RequestExit) });
+        _menu.Items.Add(new NativeMenuItem("Exit") { Command = new RelayCommand(() => RequestExit("the tray menu's Exit")) });
     }
 
     /// <summary>Whole-number percent, not one decimal place: a coarser value changes less often,
@@ -324,7 +325,11 @@ public sealed class TrayIconService
         // cancelling it there is what makes KDE/GNOME abort the logout with "Logout
         // canceled by ''". Those must be allowed through.
         if (e.CloseReason != WindowCloseReason.WindowClosing || _isExiting)
+        {
+            if (e.CloseReason == WindowCloseReason.OSShutdown)
+                Log.Information("Main window closing: the OS session is ending");
             return;
+        }
 
         if (_settings.CloseToTray)
         {
@@ -337,13 +342,14 @@ public sealed class TrayIconService
         // Close-to-tray disabled: the window really is going away. ShutdownMode is
         // OnExplicitShutdown (see App.axaml.cs), so closing the last window no longer ends
         // the process on its own - do it here.
-        RequestExit();
+        RequestExit("the main window was closed and close-to-tray is off");
     }
 
     /// <summary>The tray menu's own Exit item - always performs a real shutdown, bypassing the
     /// close-to-tray setting entirely (that setting only governs the window's own Closing event).</summary>
-    private void RequestExit()
+    private void RequestExit(string reason)
     {
+        Log.Information("Quitting: {Reason}", reason);
         _isExiting = true;
         _trayIcon.IsVisible = false;
         _desktop.Shutdown();

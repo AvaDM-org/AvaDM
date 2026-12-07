@@ -47,6 +47,16 @@ public partial class App : Application
         // app in an inconsistent state - safer to log, offer to report, and let it terminate.
         Dispatcher.UIThread.UnhandledException += (_, e) =>
         {
+            // A cancellation is never a crash. Known source: Avalonia's Linux tray icon cancels its
+            // DBus watcher task when disposed on quit and rethrows that onto the UI thread (#85);
+            // an `async void` handler whose awaited work was cancelled would land here too.
+            if (AppLogging.IsCancellation(e.Exception))
+            {
+                Log.Information(e.Exception, "Ignored a task cancellation on the UI thread");
+                e.Handled = true;
+                return;
+            }
+
             Log.Fatal(e.Exception, "Unhandled UI thread exception");
             Log.CloseAndFlush();
             CrashReporter.Report(e.Exception);
@@ -109,7 +119,11 @@ public partial class App : Application
 
             var mainWindowViewModel = new MainWindowViewModel(
                 downloadManager, settings, uiPreferences, ThemeManager, closeToTray, doubleClickAction,
-                autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup, updateService, new LinkProbe(_httpClient), () => desktop.Shutdown());
+                autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup, updateService, new LinkProbe(_httpClient), () =>
+                {
+                    Log.Information("Quitting: requested by the app itself (a queue's when-finished Quit, or a restart to apply an update)");
+                    desktop.Shutdown();
+                });
             var window = new MainWindow { DataContext = mainWindowViewModel };
 #if DEBUG
             if (AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []))
@@ -132,6 +146,14 @@ public partial class App : Application
             // a window close while close-to-tray is disabled (TrayIconService.OnWindowClosing),
             // or the OS session manager on logout/reboot.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            // The shutdown trail (#91): with the reasons logged where each quit starts, a log that
+            // stops before Program.Main's "exited cleanly" line means the process died on the way out.
+            // AvaDM never calls TryShutdown, so ShutdownRequested here is the OS session ending.
+            desktop.ShutdownRequested += (_, e) =>
+                Log.Information("Shutdown requested by the OS session (logout, reboot or power off); cancel={Cancel}", e.Cancel);
+            desktop.Exit += (_, e) =>
+                Log.Information("Application lifetime ended with exit code {ExitCode}", e.ApplicationExitCode);
 
             // "Manage queues…" in the queue picker opens the Scheduler window over the main window.
             mainWindowViewModel.DownloadListViewModel.OpenScheduler = () =>

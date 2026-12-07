@@ -795,6 +795,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             if (result.Succeeded && result.ShouldExitApp)
             {
                 UpdateState = UpdateState.Restarting;
+                Log.Information("Quitting so the update to {Version} can be applied", update.LatestVersion);
                 _requestAppExit();
             }
             else if (result.Succeeded)

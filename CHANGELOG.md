@@ -11,6 +11,13 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ## [0.4.3] - Unreleased
 
+### Added
+
+- The log (Settings > Storage > Open log folder) now records how each run ends: why AvaDM quit (tray Exit, closing the
+  window, logout or shutdown, a queue's when-finished action, an update restart), termination signals, and a final
+  "exited cleanly" line, so a log that stops before it shows the app died on the way out. The startup line now has the
+  full version, the install type, the desktop session and the launch arguments, and crash reports carry the full version
+  too (#91).
 ### Changed
 
 - AvaDM is open source again, under the GPL-3.0 license: the source, issues and releases all live in
@@ -21,6 +28,17 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ### Fixed
 
+- A queue's "when finished" action (quit, sleep, shut down) never ran if the queue also held a download that an earlier session had left
+  Interrupted: that row was still counted as running, so the queue never counted as finished (#80). The check now looks at what is
+  actually transferring. It also no longer fires in the gap between two automatic retries of a failed download, or while a sibling download is still saving its final state.
+- When the action does run, the log (Settings > Storage > Open log folder) now records the command and, if the OS refuses it, the exit
+  code and message.
+- Quitting on Linux no longer logs a fatal "task was canceled" error and opens a crash report (#85). It came from the tray
+  icon's DBus watcher being cancelled on shutdown. Cancelled-task exceptions anywhere (UI thread, unhandled, unobserved)
+  are now treated as normal and never open the GitHub issue page; one that ends the app is still recorded in the log.
+- On Linux (X11), AvaDM crashed whenever the session ended: logging out, rebooting, or shutting down to install updates
+  (#89). Avalonia's session-management code used its connection to the session manager after freeing it; updated
+  Avalonia to 12.1.6, which fixes it.
 - A download from a server that rejects the size check (HEAD) no longer "completes" as a tiny truncated file with a
   progress of billions of percent: the size is treated as unknown, and a server sending more or less than the size it
   reported fails the download instead of silently cutting the file (#94).

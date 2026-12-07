@@ -8,24 +8,46 @@ namespace AvaDM.UI.Services;
 /// <c>QueueFinished</c>; this is the host side. Each action starts the platform's own command and never throws.</summary>
 public static class PowerActions
 {
+    public enum Platform { Windows, MacOS, Linux }
+
+    public static Platform Current =>
+        OperatingSystem.IsWindows() ? Platform.Windows : OperatingSystem.IsMacOS() ? Platform.MacOS : Platform.Linux;
+
+    /// <summary>The command that performs <paramref name="action"/> on <paramref name="platform"/>, or null when the
+    /// action has no OS part (Do nothing, Quit - quitting is the caller's job). Arguments are a list, never one string,
+    /// so nothing depends on how a platform splits a command line.</summary>
+    public static (string File, string[] Arguments)? CommandFor(QueueFinishedAction action, Platform platform) => (action, platform) switch
+    {
+        (QueueFinishedAction.Sleep, Platform.Windows) => ("rundll32.exe", ["powrprof.dll,SetSuspendState", "0,1,0"]),
+        (QueueFinishedAction.Sleep, Platform.MacOS) => ("pmset", ["sleepnow"]),
+        (QueueFinishedAction.Sleep, Platform.Linux) => ("systemctl", ["suspend"]),
+        (QueueFinishedAction.Shutdown, Platform.Windows) => ("shutdown", ["/s", "/t", "0"]),
+        (QueueFinishedAction.Shutdown, Platform.MacOS) => ("osascript", ["-e", "tell app \"System Events\" to shut down"]),
+        (QueueFinishedAction.Shutdown, Platform.Linux) => ("systemctl", ["poweroff"]),
+        _ => null,
+    };
+
     /// <summary>Runs the OS part of <paramref name="action"/> (Quit is the caller's job: it shuts the app down).</summary>
     public static void Run(QueueFinishedAction action)
     {
         try
         {
-            switch (action)
+            if (CommandFor(action, Current) is not { } command)
+                return;
+
+            var info = new ProcessStartInfo(command.File)
             {
-                case QueueFinishedAction.Sleep:
-                    if (OperatingSystem.IsWindows()) Start("rundll32.exe", "powrprof.dll,SetSuspendState 0,1,0");
-                    else if (OperatingSystem.IsMacOS()) Start("pmset", "sleepnow");
-                    else Start("systemctl", "suspend");
-                    break;
-                case QueueFinishedAction.Shutdown:
-                    if (OperatingSystem.IsWindows()) Start("shutdown", "/s /t 0");
-                    else if (OperatingSystem.IsMacOS()) Start("osascript", "-e \"tell app \\\"System Events\\\" to shut down\"");
-                    else Start("systemctl", "poweroff");
-                    break;
-            }
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true,
+            };
+            foreach (var argument in command.Arguments)
+                info.ArgumentList.Add(argument);
+
+            Log.Information("Running the {Action} action: {File} {Arguments}", action, command.File, string.Join(' ', command.Arguments));
+            var process = Process.Start(info);
+            if (process is not null)
+                _ = LogOutcomeAsync(process, action);
         }
         catch (Exception ex)
         {
@@ -33,6 +55,23 @@ public static class PowerActions
         }
     }
 
-    private static void Start(string file, string arguments) =>
-        Process.Start(new ProcessStartInfo(file, arguments) { UseShellExecute = false, CreateNoWindow = true });
+    // A refused command (macOS asks the user to let AvaDM control System Events, systemctl may need polkit) otherwise
+    // fails silently: the countdown ends, nothing happens and nothing says why.
+    private static async Task LogOutcomeAsync(Process process, QueueFinishedAction action)
+    {
+        try
+        {
+            using (process)
+            {
+                var error = await process.StandardError.ReadToEndAsync();
+                await process.WaitForExitAsync();
+                if (process.ExitCode != 0)
+                    Log.Warning("The {Action} action exited with code {Code}: {Error}", action, process.ExitCode, error.Trim());
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not read the outcome of the {Action} action", action);
+        }
+    }
 }
