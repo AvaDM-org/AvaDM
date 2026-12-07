@@ -47,6 +47,16 @@ public partial class App : Application
         // app in an inconsistent state - safer to log, offer to report, and let it terminate.
         Dispatcher.UIThread.UnhandledException += (_, e) =>
         {
+            // A cancellation is never a crash. Known source: Avalonia's Linux tray icon cancels its
+            // DBus watcher task when disposed on quit and rethrows that onto the UI thread (#85);
+            // an `async void` handler whose awaited work was cancelled would land here too.
+            if (AppLogging.IsCancellation(e.Exception))
+            {
+                Log.Information(e.Exception, "Ignored a task cancellation on the UI thread");
+                e.Handled = true;
+                return;
+            }
+
             Log.Fatal(e.Exception, "Unhandled UI thread exception");
             Log.CloseAndFlush();
             CrashReporter.Report(e.Exception);

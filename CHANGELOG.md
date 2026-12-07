@@ -26,6 +26,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
   actually transferring. It also no longer fires in the gap between two automatic retries of a failed download, or while a sibling download is still saving its final state.
 - When the action does run, the log (Settings > Storage > Open log folder) now records the command and, if the OS refuses it, the exit
   code and message.
+- Quitting on Linux no longer logs a fatal "task was canceled" error and opens a crash report (#85). It came from the tray
+  icon's DBus watcher being cancelled on shutdown. Cancelled-task exceptions anywhere (UI thread, unhandled, unobserved)
+  are now treated as normal and never open the GitHub issue page; one that ends the app is still recorded in the log.
 
 ## Earlier versions (old numbering)
 
