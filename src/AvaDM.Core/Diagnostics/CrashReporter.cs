@@ -34,7 +34,7 @@ public static class CrashReporter
 
     private static string BuildIssueUrl(Exception exception)
     {
-        var version = typeof(CrashReporter).Assembly.GetName().Version;
+        var version = AppLogging.AppVersion;
         var title = $"Crash: {exception.GetType().Name}: {exception.Message}";
         var body = $"""
             **AvaDM version:** {version}

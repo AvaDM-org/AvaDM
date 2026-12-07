@@ -3,7 +3,10 @@ using AvaDM.Core.Diagnostics;
 using AvaDM.UI.Services;
 using Serilog;
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 namespace AvaDM.UI;
 
@@ -38,6 +41,8 @@ class Program
         // otherwise a launch that silently redirects to an already-running instance would leave
         // no evidence in the log that it ever ran.
         AppLogging.Initialize();
+        Log.Information("Launch: args [{Args}], update channel {Channel}, session {Session}",
+            string.Join(' ', args), UpdateChannelDetector.Detect(), DescribeSession());
 
 #if DEBUG
         // Developer harness runs (--gallery / --shot) don't take the single-instance lock.
@@ -53,10 +58,15 @@ class Program
         }
 
         AppLogging.InstallGlobalExceptionHandlers(CrashReporter.Report);
+        LogTerminationSignals();
 
         try
         {
-            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            var exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            // The last line of a normal run. A log that ends before it means the process died on its
+            // way out - e.g. a native crash, which no managed handler sees.
+            Log.Information("AvaDM exited cleanly (exit code {ExitCode})", exitCode);
+            s_exitedCleanly = true;
         }
         catch (Exception e)
         {
@@ -68,6 +78,49 @@ class Program
             singleInstance?.Dispose();
             Log.CloseAndFlush();
         }
+    }
+
+    private static volatile bool s_exitedCleanly;
+    private static readonly List<PosixSignalRegistration> s_signalRegistrations = [];
+
+    /// <summary>The desktop session as the environment describes it, e.g. <c>x11 / KDE</c>. On Linux, X11 and Wayland
+    /// take different code paths in Avalonia (session management, tray, clipboard), so a log needs to say which.</summary>
+    private static string DescribeSession()
+    {
+        if (!OperatingSystem.IsLinux())
+            return "n/a";
+
+        var type = Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") ?? "?";
+        var desktop = Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP") ?? "?";
+        var wayland = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 } ? ", WAYLAND_DISPLAY set" : "";
+        var x11 = Environment.GetEnvironmentVariable("DISPLAY") is { Length: > 0 } d ? $", DISPLAY={d}" : "";
+        return $"{type} / {desktop}{wayland}{x11}";
+    }
+
+    /// <summary>Logs a termination signal (logout and shutdown end a session's processes with SIGTERM) and a process exit
+    /// that never got back to Main, so the log shows how a run ended. Neither handler changes what happens next.</summary>
+    private static void LogTerminationSignals()
+    {
+        foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGHUP, PosixSignal.SIGINT })
+        {
+            try
+            {
+                s_signalRegistrations.Add(PosixSignalRegistration.Create(signal,
+                    context => Log.Information("Received {Signal}: the process is being asked to end", context.Signal)));
+            }
+            catch (Exception e) when (e is PlatformNotSupportedException or IOException)
+            {
+                // Not every signal exists on every OS (SIGHUP on Windows); nothing to log then.
+            }
+        }
+
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            if (s_exitedCleanly)
+                return;
+            Log.Information("Process exiting without returning to Main (exit code {ExitCode})", Environment.ExitCode);
+            Log.CloseAndFlush();
+        };
     }
 
     // Avalonia configuration, don't remove; also used by visual designer.

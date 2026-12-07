@@ -11,6 +11,13 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ## [0.4.3] - Unreleased
 
+### Added
+
+- The log (Settings > Storage > Open log folder) now records how each run ends: why AvaDM quit (tray Exit, closing the
+  window, logout or shutdown, a queue's when-finished action, an update restart), termination signals, and a final
+  "exited cleanly" line, so a log that stops before it shows the app died on the way out. The startup line now has the
+  full version, the install type, the desktop session and the launch arguments, and crash reports carry the full version
+  too (#91).
 ### Changed
 
 - AvaDM is open source again, under the GPL-3.0 license: the source, issues and releases all live in
