@@ -136,10 +136,10 @@ public static class DebugHarness
             if (Arg(args, "--dialog") is "add" or "import")
             {
                 if (Arg(args, "--dialog") == "add") list.AddDownloadCommand.Execute(null);
-                else list.AddFromText(string.Join('\n', SampleLinks()));
+                else list.AddFromText(Arg(args, "--url") ?? string.Join('\n', SampleLinks()));
                 if (list.ActiveAddDownload is { } add)
                 {
-                    add.Url = SampleLinks()[0];
+                    add.Url = Arg(args, "--url") ?? SampleLinks()[0];
                     ApplyStartFlags(add.StartOptions);
                     if (args.Contains("--advanced")) add.IsAdvancedExpanded = true;
                 }

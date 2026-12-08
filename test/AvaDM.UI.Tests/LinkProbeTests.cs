@@ -62,6 +62,37 @@ public sealed class LinkProbeTests : IDisposable
                 response.ContentLength64 = 1;
                 response.OutputStream.Write(new byte[1]);
                 break;
+            case "/get":
+                response.AddHeader("Content-Disposition", "attachment; filename=\"report 2026.pdf\"");
+                response.ContentLength64 = 10;
+                if (ctx.Request.HttpMethod != "HEAD") response.OutputStream.Write(new byte[10]);
+                break;
+            case "/encoded":
+                response.AddHeader("Content-Disposition", "attachment; filename=\"fallback.pdf\"; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf");
+                response.ContentLength64 = 10;
+                if (ctx.Request.HttpMethod != "HEAD") response.OutputStream.Write(new byte[10]);
+                break;
+            case "/traversal":
+                response.AddHeader("Content-Disposition", "attachment; filename=\"../../etc/passwd\"");
+                response.ContentLength64 = 10;
+                if (ctx.Request.HttpMethod != "HEAD") response.OutputStream.Write(new byte[10]);
+                break;
+            case "/redirect":
+                response.StatusCode = 302;
+                response.AddHeader("Location", "/files/real-name.zip");
+                break;
+            case "/files/real-name.zip":
+                response.ContentLength64 = 42;
+                if (ctx.Request.HttpMethod != "HEAD") response.OutputStream.Write(new byte[42]);
+                break;
+            case "/nohead-named":
+                if (ctx.Request.HttpMethod == "HEAD") { response.StatusCode = 405; break; }
+                response.StatusCode = 206;
+                response.AddHeader("Content-Disposition", "attachment; filename=\"from-get.iso\"");
+                response.AddHeader("Content-Range", "bytes 0-0/5000");
+                response.ContentLength64 = 1;
+                response.OutputStream.Write(new byte[1]);
+                break;
             default:
                 response.StatusCode = 404;
                 break;
@@ -123,6 +154,40 @@ public sealed class LinkProbeTests : IDisposable
         Assert.False(result.Ok);
         Assert.Null(result.StatusCode);
     }
+
+    [Theory]
+    [InlineData("get", "report 2026.pdf")]
+    [InlineData("encoded", "résumé.pdf")]
+    [InlineData("redirect", "real-name.zip")]
+    [InlineData("traversal", "passwd")]
+    [InlineData("nohead-named", "from-get.iso")]
+    public async Task Probe_ReadsTheFileNameTheServerGives(string path, string expected)
+    {
+        var result = await new LinkProbe(_client).ProbeAsync(new Uri(_baseUri, path), TestContext.Current.CancellationToken);
+
+        Assert.True(result.Ok);
+        Assert.Equal(expected, result.FileName);
+    }
+
+    [Fact]
+    public async Task Probe_WithoutDispositionOrRedirect_GivesNoFileName()
+    {
+        var result = await new LinkProbe(_client).ProbeAsync(new Uri(_baseUri, "file.bin"), TestContext.Current.CancellationToken);
+
+        Assert.True(result.Ok);
+        Assert.Null(result.FileName);
+    }
+
+    [Theory]
+    [InlineData("\"a.txt\"", "a.txt")]
+    [InlineData("C:\\x\\y.txt", "y.txt")]
+    [InlineData("a<b>.txt", "ab.txt")]
+    [InlineData("name.", "name")]
+    [InlineData("..", null)]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    public void Sanitize_LeavesASafeFileNameOrNothing(string? name, string? expected) =>
+        Assert.Equal(expected, LinkProbe.Sanitize(name));
 }
 
 public sealed class QueueTextTests
