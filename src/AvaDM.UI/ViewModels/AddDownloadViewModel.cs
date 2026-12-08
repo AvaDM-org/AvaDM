@@ -249,6 +249,15 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
             }
 
             _probedSize = result.Size;
+
+            // The server's own name (Content-Disposition or a redirect) beats the one guessed from the link, but
+            // only while the user hasn't taken the field over.
+            if (result.FileName is { } serverName && (string.IsNullOrEmpty(FileName) || FileName == _autoFilledName))
+            {
+                _autoFilledName = serverName;
+                FileName = serverName;
+            }
+
             var name = string.IsNullOrWhiteSpace(FileName) ? Downloader.SuggestFileName(uri) : FileName.Trim();
             var parts = new List<string> { name };
             if (result.Size is { } size)

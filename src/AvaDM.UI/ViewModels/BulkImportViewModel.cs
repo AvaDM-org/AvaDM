@@ -14,8 +14,10 @@ public sealed partial class BulkImportItemViewModel : ObservableObject
 
     public string Url => Uri.AbsoluteUri;
 
-    /// <summary>The name the file will get, shown middle-truncated.</summary>
-    public string FileName { get; }
+    /// <summary>The name the file will get, shown middle-truncated: guessed from the link, then replaced by the
+    /// server's own name (Content-Disposition or a redirect) once the probe finds one.</summary>
+    [ObservableProperty]
+    private string _fileName;
 
     public string Host => Uri.Host;
 
@@ -39,7 +41,7 @@ public sealed partial class BulkImportItemViewModel : ObservableObject
     public BulkImportItemViewModel(Uri uri)
     {
         Uri = uri;
-        FileName = Downloader.SuggestFileName(uri);
+        _fileName = Downloader.SuggestFileName(uri);
     }
 }
 
@@ -161,6 +163,8 @@ public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
                     if (result.Ok)
                     {
                         item.SizeText = result.Size is { } size ? Converters.FormatHelpers.FormatBytes(size) : "Unknown size";
+                        if (result.FileName is { } serverName)
+                            item.FileName = serverName;
                     }
                     else if (result.StatusCode is not null)
                     {
@@ -252,7 +256,7 @@ public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
             var destinations = batch.Select(item =>
             {
                 item.Error = null;
-                return Path.Combine(directory, UniqueFileName(item.Uri, usedNames));
+                return Path.Combine(directory, UniqueFileName(item.FileName, usedNames));
             }).ToList();
 
             // Run once: one one-time queue holds the whole batch. Otherwise each link is added on its own, to the chosen queue or straight away.
@@ -317,12 +321,10 @@ public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
 
     private bool CanStart() => !IsBusy && SelectedCount > 0;
 
-    /// <summary>The name <see cref="Downloader.SuggestFileName"/> gives the link, with a
-    /// <c>" (2)"</c>-style suffix when an earlier link in this batch already took it - two links
-    /// that both end in <c>download.zip</c> would otherwise write to the same file.</summary>
-    private static string UniqueFileName(Uri uri, HashSet<string> usedNames)
+    /// <summary>The link's file name, with a <c>" (2)"</c>-style suffix when an earlier link in this batch
+    /// already took it - two links that both end in <c>download.zip</c> would otherwise write to the same file.</summary>
+    private static string UniqueFileName(string name, HashSet<string> usedNames)
     {
-        var name = Downloader.SuggestFileName(uri);
         if (usedNames.Add(name))
             return name;
 
