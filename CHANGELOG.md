@@ -9,7 +9,7 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
-## [0.4.4] - Unreleased
+## [0.4.4] - 2026-12-08
 
 ### Fixed
 
