@@ -9,6 +9,14 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
+## [0.4.4] - Unreleased
+
+### Fixed
+
+- Add download and Import downloads now show and use the file's real name when the link doesn't end in it - the name
+  the server sends (`Content-Disposition`) or the one at the end of a redirect - instead of a name guessed from the
+  link such as `get` or `download`. A name you typed yourself is never replaced (#98).
+
 ## [0.4.3] - 2026-12-07
 
 ### Added
