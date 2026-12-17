@@ -197,7 +197,7 @@ public static class DebugHarness
         [
             $"{b}/blender-5.2.2-linux-x64.tar.xz",
             $"{b}/fedora-44-workstation-live.iso",
-            $"{b}/Udemy_Blender_Environment_Artist_Create_Realistic_Worlds_5.1.part2.rar",
+            $"{b}/Sintel_4K_Open_Movie_Remastered_Collection_2010.part2.zip",
             $"{b}/expired/old-installer-2019.exe",
             $"{b}/debian-13.1.0-amd64-netinst.iso",
         ];
