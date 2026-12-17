@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Figtree;font-weight:400;src:url('ASSETS/Fonts/Figtree-400.ttf')}
+@font-face{font-family:Figtree;font-weight:500;src:url('ASSETS/Fonts/Figtree-500.ttf')}
+@font-face{font-family:Figtree;font-weight:600;src:url('ASSETS/Fonts/Figtree-600.ttf')}
+@font-face{font-family:Figtree;font-weight:700;src:url('ASSETS/Fonts/Figtree-700.ttf')}
+*{box-sizing:border-box;margin:0}
+html,body{width:1280px;height:640px;overflow:hidden}
+body{font-family:Figtree,sans-serif;color:#EEF3F6;position:relative;
+  background:
+    radial-gradient(55% 75% at 8% 0%, rgba(31,120,150,.70), transparent 65%),
+    radial-gradient(45% 60% at 100% 100%, rgba(98,64,170,.75), transparent 65%),
+    radial-gradient(35% 45% at 70% 0%, rgba(16,140,120,.45), transparent 60%),
+    #090E14;}
+/* faint dot grid that fades out toward the right */
+.grid{position:absolute;inset:0;
+  background-image:radial-gradient(rgba(255,255,255,.10) 1px, transparent 1.2px);
+  background-size:22px 22px;
+  -webkit-mask-image:linear-gradient(100deg,#000 0%,rgba(0,0,0,.35) 40%,transparent 62%);}
+/* speed streaks */
+.streak{position:absolute;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,rgba(86,189,220,.9));opacity:.55}
+.copy{position:absolute;left:72px;top:0;bottom:0;width:520px;display:flex;flex-direction:column;justify-content:center}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:34px}
+.brand img{width:52px;height:52px;border-radius:13px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.brand span{font-size:30px;font-weight:700;letter-spacing:-.3px}
+h1{font-size:58px;line-height:1.04;font-weight:700;letter-spacing:-1.6px}
+h1 em{font-style:normal;background:linear-gradient(90deg,#56BDDC,#5FD8A0);-webkit-background-clip:text;color:transparent}
+p.sub{margin-top:22px;font-size:20px;line-height:1.45;color:rgba(238,243,246,.78);max-width:440px}
+.pills{display:flex;gap:10px;margin-top:30px}
+.pill{font-size:14px;font-weight:600;padding:8px 14px;border-radius:999px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);color:rgba(238,243,246,.9)}
+.pill.accent{background:#56BDDC;border-color:#56BDDC;color:#04202A}
+.stage{position:absolute;left:600px;top:0;width:900px;height:640px;perspective:2400px}
+.win{position:absolute;border-radius:14px;
+  box-shadow:0 0 0 1px rgba(255,255,255,.10),0 40px 90px rgba(0,0,0,.55),0 12px 30px rgba(0,0,0,.35)}
+.frost{width:700px;left:170px;top:36px;transform:rotateY(-14deg) rotateX(4deg);opacity:.92;filter:saturate(.95)}
+.dark{width:760px;left:20px;top:150px;transform:rotateY(-14deg) rotateX(4deg)}
+/* floating "connections" card — the core idea: one file, five parts at once */
+.card{position:absolute;left:-50px;top:478px;width:290px;padding:16px 18px 18px;border-radius:14px;
+  background:rgba(20,28,38,.86);border:1px solid rgba(255,255,255,.13);
+  box-shadow:0 24px 60px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.card .t{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:rgba(238,243,246,.7)}
+.card .t b{font-size:22px;color:#EEF3F6;font-weight:700;font-variant-numeric:tabular-nums}
+.bars{display:flex;gap:5px;margin-top:12px}
+.bars i{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
+.bars i::after{content:"";position:absolute;inset:0;width:var(--w);border-radius:4px;background:#56BDDC}
+.card .f{margin-top:10px;font-size:12.5px;color:rgba(238,243,246,.62)}
+</style></head>
+<body>
+<div class="grid"></div>
+<div class="streak" style="left:540px;top:128px;width:120px"></div>
+<div class="streak" style="left:500px;top:548px;width:90px;opacity:.35"></div>
+<div class="streak" style="left:470px;top:590px;width:150px;opacity:.25"></div>
+
+<div class="copy">
+  <div class="brand"><img src="ASSETS/avadm-logo-256.png"><span>AvaDM</span></div>
+  <h1>Download anything.<br><em>Faster.</em></h1>
+  <p class="sub">A free, open-source download manager that splits every file into pieces, pauses and resumes, and works while you sleep.</p>
+  <div class="pills">
+    <span class="pill accent">Free &amp; open source</span>
+    <span class="pill">Windows</span><span class="pill">Linux</span><span class="pill">macOS</span>
+  </div>
+</div>
+
+<div class="stage">
+  <img class="win frost" src="win/Frost.png">
+  <img class="win dark" src="win/Main.png">
+  <div class="card">
+    <div class="t"><span>blender-5.2.2-linux-x64.tar.xz</span></div>
+    <div class="t" style="margin-top:8px"><b>2.8 MB/s</b><span>38%</span></div>
+    <div class="bars"><i style="--w:44%"></i><i style="--w:36%"></i><i style="--w:40%"></i><i style="--w:33%"></i><i style="--w:36%"></i></div>
+    <div class="f">5 connections working at once</div>
+  </div>
+</div>
+</body></html>

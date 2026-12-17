@@ -50,15 +50,15 @@ public static class DemoData
             new TimeOnly(1, 0), null, null, QueueFinishedAction.DoNothing, 2, DateOnly.FromDateTime(tomorrow));
         await repo.InsertQueueAsync(once);
 
-        await Add("https://example.com/udemy.part1.rar", P("Downloads/Courses", "Udemy_Blender_Environment_Artist_Create_Realistic_Worlds_5.1.part1.rar"), DownloadState.Paused, 1200 * Mb, 730 * Mb, 20);
-        await Add("https://example.com/udemy.part2.rar", P("Downloads/Courses", "Udemy_Blender_Environment_Artist_Create_Realistic_Worlds_5.1.part2.rar"), DownloadState.QueuedPaused, 1200 * Mb, 0, 20, queue: night.Id);
-        await Add("https://example.com/udemy.part3.rar", P("Downloads/Courses", "Udemy_Blender_Environment_Artist_Create_Realistic_Worlds_5.1.part3.rar"), DownloadState.Queued, 1200 * Mb, 0, 20, queue: night.Id);
+        await Add("https://example.com/sintel.part1.zip", P("Downloads/Films", "Sintel_4K_Open_Movie_Remastered_Collection_2010.part1.zip"), DownloadState.Paused, 1200 * Mb, 730 * Mb, 20);
+        await Add("https://example.com/sintel.part2.zip", P("Downloads/Films", "Sintel_4K_Open_Movie_Remastered_Collection_2010.part2.zip"), DownloadState.QueuedPaused, 1200 * Mb, 0, 20, queue: night.Id);
+        await Add("https://example.com/sintel.part3.zip", P("Downloads/Films", "Sintel_4K_Open_Movie_Remastered_Collection_2010.part3.zip"), DownloadState.Queued, 1200 * Mb, 0, 20, queue: night.Id);
         await Add("https://example.com/linux.tar.xz", P("Downloads", "linux-6.17.tar.xz"), DownloadState.Queued, 146 * Mb, 0, 20, queue: once.Id);
         await Add("https://example.com/nextcloud.zip", P("Downloads", "nextcloud-33.0.1.zip"), DownloadState.Running, 212 * Mb, 90 * Mb, 30);
         await Add("https://example.com/ubuntu.iso", "/data/vm/ubuntu-26.04-desktop-amd64.iso", DownloadState.Failed, 6100 * Mb, 2000 * Mb, 60);
         await Add("https://example.com/debian.iso", "/data/vm/debian-13.1.0-amd64-netinst.iso", DownloadState.Cancelled, 754 * Mb, 0, 90);
         for (var i = 1; i <= 4; i++)
-            await Add($"https://example.com/req{i}.rar", $"/data/New Volume/Games/requiem/Resident.Evil.Requiem.FitGirl-DLFOX.part0{i}.rar", DownloadState.Completed, 3000 * Mb, 3000 * Mb, 120);
+            await Add($"https://example.com/godot{i}.zip", $"/data/Projects/assets/Godot_v4.6-stable_demo_projects.part0{i}.zip", DownloadState.Completed, 3000 * Mb, 3000 * Mb, 120);
         for (var i = 0; i < Many; i++)
             await Add($"https://example.com/bulk-{i}.bin", P("Downloads/bulk", $"bulk-archive-{i:D5}-part.rar"), DownloadState.Completed, (50 + i % 900) * Mb, (50 + i % 900) * Mb, 200 + i);
         await Add("https://example.com/a-very-long-name.tar.xz",
