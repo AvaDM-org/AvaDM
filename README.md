@@ -25,6 +25,12 @@ No ads, no account, no tracking. Just your downloads.
 
 <br>
 
+<p align="center">
+  <img src="docs/readme/launch.gif" alt="A 20-second tour of AvaDM: one file downloads over five connections at once, a link is added and started, a download is paused and resumed, a night queue is set to shut the computer down when it finishes, and it ends on 'Free and open source for Windows, Linux and macOS'." width="100%">
+</p>
+
+<br>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/main-dark.webp">
   <img src="docs/readme/main-light.webp" alt="The AvaDM window: a list of downloads showing one running at 2.8 MB/s, one paused, one queued and several completed, with details for the selected download below.">
