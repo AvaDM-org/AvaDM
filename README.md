@@ -26,7 +26,7 @@ No ads, no account, no tracking. Just your downloads.
 <br>
 
 <p align="center">
-  <img src="docs/readme/launch.gif" alt="A 20-second tour of AvaDM: one file downloads over five connections at once, a link is added and started, a download is paused and resumed, a night queue is set to shut the computer down when it finishes, and it ends on 'Free and open source for Windows, Linux and macOS'." width="100%">
+  <img src="docs/readme/launch.gif" alt="A 25-second tour of AvaDM: one file downloads over five connections at once, a link is added and started, a download is paused and resumed, and a night queue is set to shut the computer down when it finishes. Then the whole app changes colour as each theme is picked, a new orange theme is made in the theme designer, and it ends on 'Free and open source for Windows, Linux and macOS'." width="100%">
 </p>
 
 <br>
@@ -65,8 +65,8 @@ No ads, no account, no tracking. Just your downloads.
       Set a speed limit so videos, games and calls keep working while files download in the background.
     </td>
     <td valign="top">
-      <h4>🎨 Easy on the eyes</h4>
-      A clean, modern look in light or dark, and the same app on Windows, Linux and macOS.
+      <h4>🎨 Yours to restyle</h4>
+      Pick a light or dark theme, or <a href="#make-it-yours">design your own</a> and have the whole app match it.
     </td>
   </tr>
 </table>
@@ -134,7 +134,23 @@ Tell a queue what to do when everything in it is done: quit AvaDM, put the compu
 
 ### Make it yours
 
-Choose one of four themes (**Dark glass**, **Frost**, **Cherry dark** and **Grape dark**), adjust how see-through the window is, design your own theme with a live preview, or load one someone else made.
+AvaDM comes with four themes: **Dark glass**, **Frost**, **Cherry dark** and **Grape dark**. Pick one in **Settings > Appearance** and the whole app changes straight away.
+
+<img src="docs/readme/themes.webp" alt="The AvaDM window in its four built-in themes: Dark glass with blue accents, the light Frost theme, red Cherry dark and purple Grape dark.">
+
+**Want your own colours?** Click **New theme** to open the theme designer. No design skills needed:
+
+- **Start from one colour.** Choose a ready-made palette and AvaDM works out the rest to match, in dark or light.
+- **Click what you want to change.** Click any part of the live preview, such as a button or a progress bar, and pick a new colour for it.
+- **Experiment freely.** Undo and redo as much as you like. Your app keeps its current look until you save.
+- **Keep it readable.** AvaDM warns you if a colour makes text hard to read.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/theme-designer-dark.webp">
+  <img src="docs/readme/theme-designer-light.webp" alt="The theme designer: ready-made palettes and a list of colours on the left, a live preview of the app in the middle, and a colour picker with a contrast check on the right.">
+</picture>
+
+Themes are small files, so you can export yours to share it, or import one someone else made by dropping it onto the window. You can also set how see-through the window is with the **Glass effect** slider.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/appearance-dark.webp">
