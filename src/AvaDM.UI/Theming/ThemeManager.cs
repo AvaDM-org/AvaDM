@@ -15,7 +15,7 @@ namespace AvaDM.UI.Theming;
 public sealed class ThemeManager
 {
     public const string DefaultThemeId = "dark-glass";
-    private static readonly string[] BuiltInFiles = ["dark-glass.theme.json", "frost.theme.json"];
+    private static readonly string[] BuiltInFiles = ["dark-glass.theme.json", "frost.theme.json", "cherry-dark.theme.json", "grape-dark.theme.json"];
 
     private readonly Application _app;
     private readonly string? _userThemesDirectory;
