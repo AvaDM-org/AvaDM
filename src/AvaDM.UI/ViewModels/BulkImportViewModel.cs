@@ -4,6 +4,7 @@ using AvaDM.Core;
 using AvaDM.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Serilog;
 
 namespace AvaDM.UI.ViewModels;
 
@@ -306,6 +307,11 @@ public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
             }
             else if (failures > 0)
                 ErrorMessage = $"{failures} link{(failures == 1 ? " was" : "s were")} not added. Untick {(failures == 1 ? "it" : "them")} or change the folder and try again.";
+        }
+        catch (Exception ex) when (RecoverableErrors.Matches(ex))
+        {
+            Log.Error(ex, "Importing downloads failed");
+            ErrorMessage = $"Couldn't add the downloads: {ex.GetBaseException().Message}";
         }
         finally
         {

@@ -34,6 +34,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
   supports resume (#115).
 - A low speed limit no longer makes AvaDM think the server stopped sending, which dropped working connections and used
   up retries (#116).
+- A disk or database error, such as a full or unplugged drive, no longer closes AvaDM and stops every download. It is
+  shown as a message, and Add download and Import downloads stay open so you can try again (#117).
 
 ## [0.4.4] - 2026-12-08
 

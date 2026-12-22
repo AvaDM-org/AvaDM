@@ -7,6 +7,7 @@ using AvaDM.UI.Services;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Serilog;
 
 namespace AvaDM.UI.ViewModels;
 
@@ -899,10 +900,12 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
         NotifyEmptyStates();
     }
 
+    private bool _reconcileFailed;
+
     /// <summary>Merges a fresh repository snapshot into <see cref="_allRows"/>: adds rows for records not
     /// yet seen, refreshes handle-less rows from their record, drops rows whose record no longer exists.
     /// Rows already driven by a live handle are left to their own events - the snapshot lags behind those.</summary>
-    private async Task ReconcileAsync()
+    internal async Task ReconcileAsync()
     {
         if (_reconciling)
             return;
@@ -956,6 +959,17 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
                 RaiseDownloadsChanged();
 
             RecomputeTotals();
+            _reconcileFailed = false;
+        }
+        catch (Exception ex) when (RecoverableErrors.Matches(ex))
+        {
+            // This runs every second, so a lasting problem is logged and shown once, not on every tick.
+            if (!_reconcileFailed)
+            {
+                Log.Error(ex, "Refreshing the download list failed; trying again every second");
+                _showToast($"Couldn't refresh the list: {ex.GetBaseException().Message}");
+            }
+            _reconcileFailed = true;
         }
         finally
         {

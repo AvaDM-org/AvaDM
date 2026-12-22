@@ -141,6 +141,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     /// wiring.</summary>
     public void ShowToast(string message) => Toasts.Add(new ToastViewModel(message, RemoveToast));
 
+    /// <summary>Shows a disk or database error, unless the same one is already on screen.</summary>
+    public void ShowErrorToast(string error)
+    {
+        var message = $"Something went wrong: {error}";
+        if (Toasts.All(t => t.Message != message))
+            ShowToast(message);
+    }
+
     /// <summary>Passed into <see cref="SettingsViewModel"/> as the callback for a silent startup
     /// update check that finds a new version - see that class's <c>CheckForUpdatesAsync</c>.
     /// Doesn't auto-dismiss (the user may not be looking at the moment it appears) and its
