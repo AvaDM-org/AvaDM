@@ -9,7 +9,7 @@ Cross-platform (Linux/Windows, macOS later) open-source download manager in C#/.
 
 ## Structure
 
-- `src/AvaDM.Core` — download engine and persistence. `Downloader.cs` is the transfer engine; `DownloadManager.cs` is the UI-agnostic orchestration layer.
+- `src/AvaDM.Core` — download engine and persistence. `Downloader.cs` is the transfer engine; `DownloadManager` is the UI-agnostic orchestration layer, one partial class over several files: `DownloadManager.cs` (add, resume, cancel, remove), `.Admission` (which downloads may run), `.Queues`, `.Scheduling`, `.AutoRetry` and `.Persistence` (opening the database, syncing rows with live handles).
 - `src/AvaDM.Console` — Terminal.Gui console harness for exercising multiple downloads and their controls during development; predates the Avalonia UI and is kept as a lightweight way to drive the engine directly.
 - `src/AvaDM.UI` — Avalonia desktop UI (the primary, user-facing app). Runs on Linux/Windows now; macOS is untested but not expected to need engine-level changes.
 - `test/AvaDM.Core.Tests` — xUnit tests for the core engine (`DownloadManagerTests`, `SpeedTrackerTests`).
