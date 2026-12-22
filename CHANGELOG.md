@@ -41,6 +41,7 @@ fail fast if its version has no section here**. Add the entry before pushing the
   up retries (#116).
 - A disk or database error, such as a full or unplugged drive, no longer closes AvaDM and stops every download. It is
   shown as a message, and Add download and Import downloads stay open so you can try again (#117).
+- Copy link and Copy folder path work again when AvaDM was started minimized, for example at login (#126).
 
 ## [0.4.4] - 2026-12-08
 

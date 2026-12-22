@@ -202,6 +202,12 @@ public partial class App : Application
             {
                 desktop.MainWindow = window;
             }
+            else
+            {
+                // Once it is really shown it can be the MainWindow like after a normal start. The row
+                // commands Copy link and Copy folder path find the clipboard through it (#126).
+                window.Opened += (_, _) => desktop.MainWindow ??= window;
+            }
 
             var trayIcon = TrayIcon.GetIcons(this)![0];
             _trayIconService = new TrayIconService(desktop, window, mainWindowViewModel, trayIcon);
