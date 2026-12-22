@@ -16,6 +16,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - A download whose size the server doesn't give is no longer corrupted when the connection drops and AvaDM retries it.
   The retry used to add the whole file after the part already saved. Progress also no longer counts the dropped part
   twice (#105).
+- A server that says it supports resuming but then sends the whole file to every connection no longer produces a broken
+  file marked Completed: AvaDM starts over with a single connection. An empty answer is retried with the usual delay and
+  limit instead of being requested again endlessly (#106).
 
 ## [0.4.4] - 2026-12-08
 

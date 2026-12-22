@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.Win32.SafeHandles;
 using Polly;
@@ -165,25 +166,8 @@ public class Downloader
 
         if (!supportsRanges)
         {
-            // A whole-file download re-requests the entire body from scratch on every attempt,
-            // so it can never resume - any prior .avadm for this destination is simply replaced.
             handle.Log("Server does not support range requests; falling back to a single sequential download.");
-            var footerSize = DownloadFooter.ComputeSize(uri, 1);
-            var fileHandle = OpenFreshWorkingFile(workingPath, size + footerSize);
-            try
-            {
-                handle.InitializeChunks([(0, size - 1)]);
-                await RunWithFooterCheckpointingAsync(
-                    fileHandle, uri, size, resumable: false, handle,
-                    ct => DownloadWholeFileAsync(fileHandle, uri, size, handle, pipeline, ct),
-                    cancellationToken);
-            }
-            finally
-            {
-                fileHandle.Dispose();
-            }
-
-            await FinalizeAsync(workingPath, destinationPath, size);
+            await DownloadAsSingleStreamAsync(uri, workingPath, destinationPath, size, handle, pipeline, cancellationToken);
             return;
         }
 
@@ -217,23 +201,94 @@ public class Downloader
             handle.InitializeChunks(ranges);
         }
 
+        var rangesIgnored = false;
+        // Lets one chunk stop the others once it finds out that the server ignores Range.
+        using var chunksCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             var chunkTasks = new Task[ranges.Length];
             for (var i = 0; i < ranges.Length; i++)
-                chunkTasks[i] = DownloadChunkAsync(rangedFileHandle, uri, i, ranges[i].Start, ranges[i].End, handle, pipeline, cancellationToken);
+                chunkTasks[i] = RunChunkAsync(i);
 
             await RunWithFooterCheckpointingAsync(
                 rangedFileHandle, uri, size, resumable: true, handle,
                 _ => Task.WhenAll(chunkTasks),
                 cancellationToken);
         }
+        catch (Exception) when (Volatile.Read(ref rangesIgnored))
+        {
+            // Handled below, once the working file is closed; a user's cancel is rethrown there.
+        }
         finally
         {
             rangedFileHandle.Dispose();
         }
 
+        if (rangesIgnored)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            handle.Log("Server ignored the range request and sent the whole file; starting over as a single sequential download.");
+            await DownloadAsSingleStreamAsync(uri, workingPath, destinationPath, size, handle, pipeline, cancellationToken);
+            return;
+        }
+
         await FinalizeAsync(workingPath, destinationPath, size);
+
+        async Task RunChunkAsync(int index)
+        {
+            try
+            {
+                await DownloadChunkAsync(rangedFileHandle, uri, index, ranges[index].Start, ranges[index].End, size, handle, pipeline, chunksCts.Token);
+            }
+            catch (RangeIgnoredException)
+            {
+                Volatile.Write(ref rangesIgnored, true);
+                chunksCts.Cancel();
+                throw;
+            }
+        }
+    }
+
+    /// <summary>Downloads a file of known size with one plain GET. It re-requests the entire body on every
+    /// attempt, so it can never resume - any prior <c>.avadm</c> for this destination is simply replaced.</summary>
+    private async Task DownloadAsSingleStreamAsync(
+        Uri uri, string workingPath, string destinationPath, long size, DownloadHandle handle, ResiliencePipeline pipeline, CancellationToken cancellationToken)
+    {
+        var fileHandle = OpenFreshWorkingFile(workingPath, size + DownloadFooter.ComputeSize(uri, 1));
+        try
+        {
+            handle.InitializeChunks([(0, size - 1)]);
+            await RunWithFooterCheckpointingAsync(
+                fileHandle, uri, size, resumable: false, handle,
+                ct => DownloadWholeFileAsync(fileHandle, uri, size, handle, pipeline, ct),
+                cancellationToken);
+        }
+        finally
+        {
+            fileHandle.Dispose();
+        }
+
+        await FinalizeAsync(workingPath, destinationPath, size);
+    }
+
+    /// <summary>The server answered a Range request with 200 and the whole file, although its HEAD
+    /// advertised range support. Never retried: the download starts over as a single stream.</summary>
+    private sealed class RangeIgnoredException() : Exception("The server ignored the range request.");
+
+    /// <summary>Checks that <paramref name="response"/> really carries the bytes from <paramref name="offset"/>
+    /// on. Writing anything else at that offset would corrupt the file without any error (#106).</summary>
+    private static void EnsureRangeHonored(HttpResponseMessage response, long offset, long totalSize)
+    {
+        if (response.StatusCode != HttpStatusCode.PartialContent)
+            throw new RangeIgnoredException();
+
+        if (response.Content.Headers.ContentRange is not { } range)
+            return;
+
+        if (range.From is { } from && from != offset)
+            throw new InvalidDataException($"The server sent bytes from {from} when asked for bytes from {offset}.");
+        if (range.Length is { } length && length != totalSize)
+            throw new InvalidDataException($"The file on the server is now {length} bytes instead of {totalSize}.");
     }
 
     private static (long Start, long End)[] ComputeRanges(long totalSize, int chunkCount)
@@ -475,6 +530,7 @@ public class Downloader
         int chunkIndex,
         long start,
         long end,
+        long totalSize,
         DownloadHandle handle,
         ResiliencePipeline pipeline,
         CancellationToken cancellationToken)
@@ -516,9 +572,11 @@ public class Downloader
 
                     using var resp = await SendWithStallWatchdogAsync(req, stallCts, stallTimeout, ct);
                     resp.EnsureSuccessStatusCode();
+                    EnsureRangeHonored(resp, currentOffset, totalSize);
 
                     await using var stream = await resp.Content.ReadAsStreamAsync(ct);
 
+                    var attemptStart = currentOffset;
                     var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
                     try
                     {
@@ -526,7 +584,18 @@ public class Downloader
                         {
                             var bytesRead = await ReadWithStallWatchdogAsync(stream, buffer, stallCts, stallTimeout, ct);
                             if (bytesRead == 0)
+                            {
+                                // A server may send less than asked for; the outer loop then requests the
+                                // rest. Sending nothing at all counts as a failed attempt, so it is retried
+                                // with a delay and a limit rather than in an endless tight loop (#106).
+                                if (currentOffset == attemptStart && currentOffset <= end)
+                                    throw new IOException("The server sent an empty response for a range request.");
                                 break;
+                            }
+
+                            // Past the end is the next chunk's data, or the footer.
+                            if (currentOffset + bytesRead > end + 1)
+                                throw new InvalidDataException("The server sent more bytes than the range asked for.");
 
                             await SpeedLimiter.WaitForTokensAsync(handle.SpeedLimiter, GlobalSpeedLimiter, bytesRead, ct);
 

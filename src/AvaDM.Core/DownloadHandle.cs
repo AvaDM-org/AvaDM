@@ -249,7 +249,7 @@ public sealed class DownloadHandle
         Serilog.Log.Information("[{Destination}] {Message}", DestinationPath, message);
 
     /// <summary>Establishes the chunk layout (index, byte range, initial Pending status) before
-    /// any chunk task starts writing. Called once per download - by <see cref="Downloader"/>
+    /// any chunk task starts writing. Called by <see cref="Downloader"/>
     /// with one entry per concurrent Range chunk, or with a single whole-file entry when the
     /// server doesn't support Range requests.</summary>
     internal void InitializeChunks(IReadOnlyList<(long Start, long End)> ranges)
@@ -258,6 +258,8 @@ public sealed class DownloadHandle
         for (var i = 0; i < ranges.Count; i++)
             trackers[i] = new ChunkTracker(ranges[i].Start, ranges[i].End);
         _chunkTrackers = trackers;
+        // Non-zero only when a ranged attempt is abandoned for a single stream (see Downloader).
+        Interlocked.Exchange(ref _bytesDownloaded, 0);
         ReportProgress(force: true);
     }
 
