@@ -21,7 +21,9 @@ public sealed record ProbeResult(bool Ok, int? StatusCode, long? Size, bool Acce
 /// GET for servers that refuse HEAD. Uses the app's shared <see cref="HttpClient"/> (which has an infinite timeout,
 /// so each probe brings its own 10 second limit). Never throws: failures come back as a <see cref="ProbeResult"/>.
 /// </summary>
-public sealed class LinkProbe(HttpClient client)
+/// <param name="client">The app's shared client.</param>
+/// <param name="proxyFor">The proxy a link would go through, or null for none; lets a failure name the proxy.</param>
+public sealed class LinkProbe(HttpClient client, Func<Uri, Uri?>? proxyFor = null)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
@@ -67,8 +69,17 @@ public sealed class LinkProbe(HttpClient client)
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException)
         {
-            return new ProbeResult(false, null, null, false, "Couldn't reach the server");
+            return new ProbeResult(false, null, null, false, ProxyErrors.Describe(ex) ?? await DescribeUnreachableAsync(uri, ex));
         }
+    }
+
+    /// <summary>With a proxy in use the only connection made is the one to the proxy, so that is what failed.</summary>
+    private async Task<string> DescribeUnreachableAsync(Uri uri, Exception ex)
+    {
+        if (proxyFor is not null && ex is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError }
+            && await Task.Run(() => proxyFor(uri)) is { } proxy)
+            return $"Couldn't reach the proxy ({proxy.Authority})";
+        return "Couldn't reach the server";
     }
 
     private static ProbeResult FromHeaders(HttpResponseMessage response, Uri requested)
@@ -119,6 +130,7 @@ public sealed class LinkProbe(HttpClient client)
         var code = (int)status;
         var text = status switch
         {
+            HttpStatusCode.ProxyAuthenticationRequired => ProxyErrors.LoginRefused,
             HttpStatusCode.NotFound or HttpStatusCode.Gone => $"Link expired ({code})",
             _ => $"Server answered {code} ({status})",
         };

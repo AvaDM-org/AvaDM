@@ -274,6 +274,83 @@
           </Border>
         </Border>
       </StackPanel>
+      <StackPanel IsVisible="{Binding IsNetworkPage}" Spacing="{StaticResource Space12}">
+        <TextBlock Classes="pageTitle" Text="Network" />
+        <TextBlock Classes="fg3" Text="How AvaDM connects, for downloads, link checks and updates. Running downloads keep their current connections." TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBlock Classes="sectionHeading" Text="PROXY" Margin="0,8,0,0" />
+        <Border Classes="settingGroup">
+          <StackPanel>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Connection" />
+              <TextBlock Classes="helper" Text="{Binding Proxy.ModeHelp}" TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ListBox Theme="{StaticResource SegmentedListBox}" SelectedIndex="{Binding Proxy.ModeIndex, Mode=TwoWay}" AutomationProperties.Name="Connection">
+                  <ListBoxItem Content="System" />
+                  <ListBoxItem Content="HTTP" />
+                  <ListBoxItem Content="SOCKS5" />
+                  <ListBoxItem Content="No proxy" />
+                </ListBox>
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="sectionHeading" Text="PROXY SERVER" Margin="0,8,0,0" IsVisible="{Binding Proxy.ShowServer}" />
+        <Border Classes="settingGroup" IsVisible="{Binding Proxy.ShowServer}">
+          <StackPanel>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Address" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <StackPanel Spacing="{StaticResource Space4}" Width="320">
+                  <TextBox Text="{Binding Proxy.Host, Mode=TwoWay}" Classes.invalid="{Binding Proxy.HasHostError}" PlaceholderText="127.0.0.1"
+                           AutomationProperties.Name="Proxy address" />
+                  <TextBlock Classes="helper bad" Text="{Binding Proxy.HostError}" IsVisible="{Binding Proxy.HasHostError}" TextWrapping="Wrap" />
+                </StackPanel>
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Port" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ctl:Stepper Value="{Binding Proxy.Port, Mode=TwoWay}" Minimum="1" Maximum="65535" Increment="1" DecimalPlaces="0" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="User name" />
+              <TextBlock Classes="helper" Text="Leave empty if the proxy needs no login." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <TextBox Width="320" Text="{Binding Proxy.UserName, Mode=TwoWay}" AutomationProperties.Name="Proxy user name" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          <Border Classes="settingRow last">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
+              <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
+              <TextBlock Classes="rowName" Text="Password" />
+              <TextBlock Classes="helper" Text="Saved unencrypted in AvaDM's database, in your user folder." TextWrapping="Wrap" MaxWidth="440" />
+              </StackPanel>
+              <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <TextBox Width="320" Text="{Binding Proxy.Password, Mode=TwoWay}" PasswordChar="•" AutomationProperties.Name="Proxy password" />
+              </ContentControl>
+            </Grid>
+          </Border>
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="helper bad" Text="{Binding Proxy.SaveError}" IsVisible="{Binding Proxy.HasSaveError}" TextWrapping="Wrap" />
+      </StackPanel>
       <StackPanel IsVisible="{Binding IsAppearancePage}" Spacing="{StaticResource Space12}">
         <TextBlock Classes="pageTitle" Text="Appearance" />
         <TextBlock Classes="fg3" Text="Choose a theme and how the window looks." Margin="0,0,0,8" />

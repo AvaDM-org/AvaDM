@@ -84,11 +84,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         bool autoResumeDownloadsOnStartup,
         UpdateService updateService,
         LinkProbe linkProbe,
+        ProxyViewModel proxy,
         Action requestAppExit)
     {
         _settingsViewModel = new SettingsViewModel(
             settings, downloadManager, uiPreferences, themes, NavigateToDownloads, closeToTray, doubleClickAction,
-            autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup, updateService, ShowUpdateAvailableToast, requestAppExit);
+            autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup, updateService, proxy, ShowUpdateAvailableToast, requestAppExit);
         _downloadListViewModel = new DownloadListViewModel(
             downloadManager, settings, uiPreferences, linkProbe, NavigateToSettings, () => _settingsViewModel.DoubleClickAction, ShowToast);
         _currentPageViewModel = _downloadListViewModel;

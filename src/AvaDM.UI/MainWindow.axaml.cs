@@ -226,7 +226,7 @@ public partial class MainWindow : Window
         if (themeFile is not null)
         {
             // A theme file dropped anywhere opens Appearance and is imported.
-            vm.SettingsViewModel.PageIndex = 2;
+            vm.SettingsViewModel.ShowAppearance();
             vm.NavigateToSettingsCommand.Execute(null);
             await vm.SettingsViewModel.ImportThemeAsync(themeFile);
             return;
