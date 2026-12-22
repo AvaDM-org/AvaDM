@@ -32,6 +32,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - Downloads from servers that refuse the usual size check (HEAD) can now be resumed and use several connections, when
   the server supports it. They used to run as one connection of unknown size, even when Add download said the link
   supports resume (#115).
+- A low speed limit no longer makes AvaDM think the server stopped sending, which dropped working connections and used
+  up retries (#116).
 
 ## [0.4.4] - 2026-12-08
 

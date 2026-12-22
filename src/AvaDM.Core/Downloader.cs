@@ -497,8 +497,8 @@ public class Downloader
     /// <paramref name="stallTimeout"/> - converted to <see cref="TimeoutRejectedException"/>
     /// (handled by the resilience pipeline's retry policy) rather than a bare cancellation, which
     /// would otherwise be indistinguishable from <paramref name="cancellationToken"/> firing for
-    /// a real pause/cancel and must never be retried. Rearms the watchdog on success, so the
-    /// subsequent body read starts with a fresh inactivity budget.</summary>
+    /// a real pause/cancel and must never be retried. Disarms the watchdog on success; each
+    /// body read arms it again for itself.</summary>
     private async Task<HttpResponseMessage> SendWithStallWatchdogAsync(
         HttpRequestMessage request,
         CancellationTokenSource stallCts,
@@ -515,14 +515,15 @@ public class Downloader
             throw new TimeoutRejectedException($"No response after {stallTimeout.TotalSeconds:0}s of inactivity.");
         }
 
-        stallCts.CancelAfter(stallTimeout);
+        stallCts.CancelAfter(Timeout.InfiniteTimeSpan);
         return response;
     }
 
     /// <summary>Same idea as <see cref="SendWithStallWatchdogAsync"/>, for one body read: only a
-    /// read that returns nothing at all for <paramref name="stallTimeout"/> counts as stalled -
-    /// rearms on any non-zero read, so a transfer that's merely slow-but-steady is never
-    /// penalized for its total duration, only for going silent.</summary>
+    /// read that returns nothing at all for <paramref name="stallTimeout"/> counts as stalled, so a
+    /// transfer that's merely slow-but-steady is never penalized for its total duration. The
+    /// watchdog runs only while the read is waiting for the server: left armed between reads, it
+    /// also counted a connection's wait for its share of a low speed limit as silence (#116).</summary>
     private static async Task<int> ReadWithStallWatchdogAsync(
         Stream stream,
         Memory<byte> buffer,
@@ -531,6 +532,7 @@ public class Downloader
         CancellationToken cancellationToken)
     {
         int bytesRead;
+        stallCts.CancelAfter(stallTimeout);
         try
         {
             bytesRead = await stream.ReadAsync(buffer, stallCts.Token);
@@ -540,9 +542,7 @@ public class Downloader
             throw new TimeoutRejectedException($"No data received for {stallTimeout.TotalSeconds:0}s.");
         }
 
-        if (bytesRead > 0)
-            stallCts.CancelAfter(stallTimeout);
-
+        stallCts.CancelAfter(Timeout.InfiniteTimeSpan);
         return bytesRead;
     }
 
