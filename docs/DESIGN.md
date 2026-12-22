@@ -330,7 +330,7 @@ A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surfac
 | Downloads | Give up after no data for | Stepper with "s", default 30, > 0. Resets on every byte received; it is not a cap on total time |
 | Downloads (Queues) | Countdown before the finished action | Stepper, default 30 s, range 5–600 s, suffix " s". Description: "How long AvaDM waits, with a Cancel, before it quits, sleeps or shuts down when a queue finishes." Stored with the download settings (`DownloadSettings.QueueFinishedCountdownSeconds`), applied to the next countdown |
 | Downloads | Automatically resume failed downloads | Stepper, default 10, range 0–100, 0 turns it off. Description: "Times AvaDM automatically resumes a download that has failed. 0 turns it off." It is a plain count, not per chunk; a manual resume, cancel or remove resets it. The wait before each one starts at 5 s and doubles, up to 5 min. A resumable download continues from its `.avadm` footer, a non-resumable one restarts from byte 0 |
-| Appearance | Theme | Theme cards plus "Import theme…" card |
+| Appearance | Theme | Theme cards. "Import theme…" and the primary "New theme" sit on the section's heading line. Each card has a "…" menu: Edit (a built-in theme: Edit a copy), Duplicate, Export, and Remove for the user's own themes, which asks first |
 | Appearance | Glass effect | Slider, 0–100%, default 100, with the value shown to its right. 0 is the solid look, 100 is the theme's full `Glass`. Applies live |
 | Storage | Repository path | **Read-only** field plus "Open folder". It locates the database itself, so it cannot be saved in it |
 | Storage | Log folder | Read-only field plus "Open folder" |
@@ -380,10 +380,22 @@ New look:
 ## 7. Theme system
 
 - A theme is one JSON file (`dark-glass.theme.json` is the reference): `formatVersion`, `id`, `name`, `variant` (Dark or Light, drives Avalonia's `RequestedThemeVariant`), `solidFallback.Glass`, and every token from section 3.
-- Built-in themes ship inside the app: Dark glass and Frost. User themes are loaded from a `themes` folder in the app data directory (next to the existing database and logs) **(proposed)**.
+- Built-in themes ship inside the app: Dark glass, Frost, Cherry dark (accent `#EF4765`) and Grape dark (accent `#A583F5`). The last two are Dark glass with the window, panels, menus and text tinted in the accent's hue; the status colors stay the same in every dark theme. Only Dark glass and Frost, the default of each variant, also exist as static axaml. User themes are loaded from a `themes` folder in the app data directory (next to the existing database and logs) **(proposed)**.
 - Loading: parse into the same dynamic resources the built-in themes use so switching is instant. A missing or unparsable token falls back to Dark glass for that token. Show a warning in Appearance if `Fg2` or `Fg3` fail 4.5:1 on the theme's own `Glass` or solid fallback.
 - Import: "Import theme…" opens a file picker; dropping a `.json` on the Appearance page also works **(proposed)**. Themes never contain code.
 - Remember: colors in the files are `#AARRGGBB`.
+
+### Theme designer
+
+Opened by "New theme" (a copy of the current theme) or a card's Edit. It covers the whole Settings page, navigation included, because it needs three columns at the 900 px minimum width.
+
+- **It works on a draft.** This is the one place in Settings with a Save button: the app keeps its own theme until "Save theme", so a half-finished theme can't make the window unreadable, and a new theme leaves no file behind if you back out. Back or Esc with unsaved changes swaps the Save buttons for "Discard changes" / "Keep editing". Ctrl+Z, Ctrl+Y and Ctrl+S work; a drag in the picker is one undo step.
+- **Top bar** (`Bar`, 64): back, theme name, Dark / Light, undo, redo, Save theme, window buttons.
+- **Left** (`Panel`, 232): *Quick palette*, eight accents that each rebuild every color (`ThemePalette`), then every token under a plain name with its swatch. Translucent colors show over a checkerboard. A warning icon marks a color that is hard to read.
+- **Middle**: a small AvaDM window made of the real controls in the draft's colors, scaled to fit. Clicking a part selects its color, clicking again goes to the next color that part uses, and the parts using the selected color are outlined. Below it are the readability warnings; clicking one selects the color to fix.
+- **Right** (`Panel`, 264): the selected color. Saturation / brightness square, hue bar, `#RRGGBB` field, opacity slider (not for the solid window), its contrast, "Reset this color", and for the accent "Match other colors to this".
+- **Dark / Light rebuilds the palette** from the accent, made lighter or darker as far as it must be to stay readable. Flipping only the variant would leave light text on a light window.
+- **Readability warnings**: a text color under 4.5:1 on the solid window, or under 3:1 on any tone over it (bars, panels, selected rows, ...), and text on the accent under 4.5:1. All built-in themes and quick palettes pass; tests cover this.
 
 ## 8. Component inventory and Avalonia notes
 
@@ -408,7 +420,9 @@ Style tree **(proposed)**: `Themes/` holds one resource dictionary per theme wit
 | File tile | 34 (rows) or 64 (panel), radius 9 or 16, `Surface`, extension in text |
 | Dialog shell | see section 5 |
 | Setting row and section | see section 6 |
-| Theme card | 236 wide, 8 padding, 128px live preview, radius 16, `Accent` ring when selected |
+| Theme card | 236 wide, 8 padding, 128px live preview, radius 16, `Accent` ring when selected, 28 "…" button bottom right |
+| Color swatch | 20, radius 5, 1px `LineStrong` (list) or 28, round (quick palette) |
+| Color picker | `ColorPlane` (150 high, radius 10) and `HueBar` (16 high, round ends); arrow keys move the handle, Shift for bigger steps |
 | Day chip (scheduler) | 56 x 40, radius 10, selected uses `Accent` fill |
 | Popover | `Menu` fill, radius 14, 320 wide for the speed popover, opens upward from the status bar and from the queue picker |
 | Queue list item (scheduler) | 52 high, radius 12, name plus schedule line, `Sel` when selected, "Default" badge on Main queue |

@@ -359,7 +359,10 @@ not applied. The page has a sidebar with five pages and a footer showing the ver
   - Queues: Countdown before the finished action (5 to 600 s).
 - **Appearance**
   - Theme cards, each with a live preview drawn from that theme's own colours.
-  - Import theme…, or drop a `.json` file.
+  - New theme and Import theme… (or drop a `.json` file). Each card's menu has Edit, Duplicate, Export and, for your own
+    themes, Remove.
+  - A theme designer: quick palettes from one accent, a colour picker, a clickable live preview, undo and redo, and
+    readability warnings. Nothing changes until you save.
   - Glass effect slider from 0 to 100%.
   - A contrast warning for imported themes that fail 4.5:1.
 - **Storage** (read-only, each with Open folder): the Repository path (the database), the Log folder and the Themes folder.
@@ -375,16 +378,16 @@ not applied. The page has a sidebar with five pages and a footer showing the ver
 
 ## 17. Theming and visual design
 
-- **Two built-in themes:** Dark glass (the default) and Frost (light). Switching is instant, with no restart.
+- **Four built-in themes:** Dark glass (the default), Frost (light), Cherry dark (red) and Grape dark (purple). Switching is instant, with no restart.
 - **Themes are JSON** colour tokens in `#AARRGGBB` format: `formatVersion`, `id`, `name`, `variant`, `solidFallback.Glass` and
   about 22 tokens (Glass, Edge, Fg/Fg2/Fg3, Hair, Line, LineStrong, Field, Surface, Sel, Hover, Bar, Panel, Track, Accent,
   OnAccent, Ok, Warn, Bad, Menu, Scrim). Themes can't contain code.
-- **User themes.** Imported themes are copied to `<data>/themes/`. A missing or unreadable token falls back to Dark glass for
+- **User themes.** Themes you design or import are kept in `<data>/themes/`. A missing or unreadable token falls back to Dark glass for
   that token.
 - **Glass effect with automatic solid fallback.** It uses the OS's acrylic or blur where available. When the system reports no
   transparency, or the slider is at 0, the window switches to the theme's opaque fallback colour and square corners. The slider
   blends evenly between solid and the theme's full glass, so text contrast still holds at every setting.
-- **One accent, colour with meaning.** Teal for actions, running and selection; green for completed; amber for paused or
+- **One accent, colour with meaning.** The theme's accent (teal in Dark glass) for actions, running and selection; green for completed; amber for paused or
   warnings; red for failed or destructive.
 - **Typography.** Figtree is embedded (weights 400 to 700, OFL licence). Numbers use tabular figures so columns don't jitter.
   Uppercase section headings use letter spacing.
