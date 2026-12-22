@@ -123,6 +123,20 @@ public sealed class DownloaderRetryTests : IDisposable
         Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task FileNameWithoutExtension_IsSavedAtTheRecordedPath()
+    {
+        var payload = CreatePayload(1000);
+        var handle = await StartAsync("LICENSE", _ => Ranged(HttpStatusCode.OK, payload));
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        var expected = Path.Combine(_tempDirectory, "LICENSE");
+        Assert.Equal(expected, handle.DestinationPath);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(expected, TestContext.Current.CancellationToken));
+        var record = Assert.Single(await new DownloadRepository(Path.Combine(_tempDirectory, "avadm.db")).GetAllAsync());
+        Assert.Equal(expected, record.DestinationPath);
+    }
+
     private static HttpResponseMessage Ranged(HttpStatusCode status, byte[] body)
     {
         var response = new HttpResponseMessage(status) { Content = new ByteArrayContent(body) };

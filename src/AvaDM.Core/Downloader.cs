@@ -67,22 +67,14 @@ public class Downloader
         return destinationPath;
     }
 
-    /// <summary>Decides whether a caller-supplied destination means "put the URL's filename inside
-    /// this directory" rather than "this exact path is the file". True for a path that already
-    /// exists as a directory or ends in a separator (explicit either way), and also for a
-    /// not-yet-existing path with no file extension - e.g. <c>./tests</c> meant as a folder to be
-    /// created, which is the common case a caller runs into before the directory exists. A path
-    /// that already exists as a file (e.g. resuming into a previously finalized destination with
-    /// no extension) or a working <c>.avadm</c> sidecar for it is still treated as a literal file,
-    /// so an in-progress resume doesn't flip interpretation mid-download; an explicit extension
-    /// (as <c>--rename</c> targets typically have) is likewise always treated as a literal file.</summary>
+    /// <summary>Whether a caller-supplied destination means "put the URL's filename inside this
+    /// directory" rather than "this exact path is the file": it already exists as a directory, or ends
+    /// in a separator. Nothing is guessed from a missing extension - <c>LICENSE</c> and <c>Makefile</c>
+    /// are ordinary file names, and guessing saved them as <c>LICENSE/LICENSE</c> (#108).</summary>
     private static bool LooksLikeDirectory(string path) =>
         Directory.Exists(path) ||
         path.EndsWith(Path.DirectorySeparatorChar) ||
-        path.EndsWith(Path.AltDirectorySeparatorChar) ||
-        (string.IsNullOrEmpty(Path.GetExtension(path)) &&
-         !File.Exists(path) &&
-         !File.Exists(path + WorkingFileSuffix));
+        path.EndsWith(Path.AltDirectorySeparatorChar);
 
     private static string FileNameFromUri(Uri uri) => SuggestFileName(uri);
 
