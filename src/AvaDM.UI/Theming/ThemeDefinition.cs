@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -26,11 +28,14 @@ public sealed class ThemeDefinition
     /// <summary>Tokens that were missing or invalid in the file and came from the fallback theme.</summary>
     public IReadOnlyList<string> FallbackTokens { get; init; } = [];
 
+    /// <summary>The file a user theme was loaded from; null for built-in themes and ones not saved yet.</summary>
+    public string? SourcePath { get; init; }
+
     public ThemeVariant Variant => IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
 
     /// <summary>Parses a theme JSON. Throws <see cref="FormatException"/> when the file isn't a theme at
     /// all (bad JSON, no id/name, unknown variant); individual bad tokens fall back to <paramref name="fallback"/>.</summary>
-    public static ThemeDefinition Parse(string json, ThemeDefinition? fallback, bool builtIn = false)
+    public static ThemeDefinition Parse(string json, ThemeDefinition? fallback, bool builtIn = false, string? sourcePath = null)
     {
         JsonDocument doc;
         try { doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }); }
@@ -81,10 +86,39 @@ public sealed class ThemeDefinition
             return new ThemeDefinition
             {
                 Id = id!, Name = name!, IsDark = variant == "Dark", Colors = colors, SolidGlass = solid,
-                IsBuiltIn = builtIn, FallbackTokens = missing,
+                IsBuiltIn = builtIn, FallbackTokens = missing, SourcePath = sourcePath,
             };
         }
     }
+
+    /// <summary>The same theme, not saved yet, under another id (and so another file).</summary>
+    public ThemeDefinition WithId(string id) =>
+        new() { Id = id, Name = Name, IsDark = IsDark, Colors = Colors, SolidGlass = SolidGlass };
+
+    /// <summary>This theme as a theme file: every token in a fixed order, colours as #AARRGGBB.</summary>
+    public string Serialize()
+    {
+        using var stream = new MemoryStream();
+        var options = new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        using (var json = new Utf8JsonWriter(stream, options))
+        {
+            json.WriteStartObject();
+            json.WriteNumber("formatVersion", 1);
+            json.WriteString("id", Id);
+            json.WriteString("name", Name);
+            json.WriteString("variant", IsDark ? "Dark" : "Light");
+            json.WriteStartObject("solidFallback");
+            json.WriteString("Glass", Hex(SolidGlass));
+            json.WriteEndObject();
+            json.WriteStartObject("colors");
+            foreach (var token in TokenNames) json.WriteString(token, Hex(Colors[token]));
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
+    }
+
+    private static string Hex(Color c) => $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
 
     public static Color Composite(Color top, Color bottom)
     {

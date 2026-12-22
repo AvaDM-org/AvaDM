@@ -19,13 +19,16 @@ public sealed class ThemeManager
 
     private readonly Application _app;
     private readonly string? _userThemesDirectory;
+    private readonly Func<string, string> _readBuiltIn;
     private readonly List<ThemeDefinition> _themes = [];
     private double _glassStrength = 1;
     private bool _osTransparency = true;
 
-    public ThemeManager(Application app, string? userThemesDirectory)
+    /// <param name="readBuiltIn">Reads a built-in theme file by name; null = the app's embedded assets (tests pass their own).</param>
+    public ThemeManager(Application app, string? userThemesDirectory, Func<string, string>? readBuiltIn = null)
     {
         _app = app;
+        _readBuiltIn = readBuiltIn ?? ReadAsset;
         _userThemesDirectory = userThemesDirectory;
         Reload();
         Current = Find(DefaultThemeId) ?? _themes[0];
@@ -58,9 +61,7 @@ public sealed class ThemeManager
         ThemeDefinition? dark = null;
         foreach (var file in BuiltInFiles)
         {
-            using var stream = AssetLoader.Open(new Uri($"avares://AvaDM.UI/Assets/Themes/{file}"));
-            using var reader = new StreamReader(stream);
-            var theme = ThemeDefinition.Parse(reader.ReadToEnd(), dark, builtIn: true);
+            var theme = ThemeDefinition.Parse(_readBuiltIn(file), dark, builtIn: true);
             dark ??= theme;
             _themes.Add(theme);
         }
@@ -71,7 +72,7 @@ public sealed class ThemeManager
             {
                 try
                 {
-                    var theme = ThemeDefinition.Parse(File.ReadAllText(path), dark);
+                    var theme = ThemeDefinition.Parse(File.ReadAllText(path), dark, sourcePath: path);
                     if (_themes.All(t => t.Id != theme.Id)) _themes.Add(theme);
                 }
                 catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
@@ -87,13 +88,67 @@ public sealed class ThemeManager
     {
         var json = File.ReadAllText(sourcePath);
         var theme = ThemeDefinition.Parse(json, Find(DefaultThemeId));
-        if (_userThemesDirectory is null) throw new IOException("No themes folder is available.");
         if (_themes.Any(t => t.IsBuiltIn && t.Id == theme.Id)) throw new FormatException("That theme id is used by a built-in theme.");
-        Directory.CreateDirectory(_userThemesDirectory);
-        var safeId = string.Concat(theme.Id.Where(char.IsLetterOrDigit).Concat(theme.Id.Where(c => c is '-' or '_')));
-        File.WriteAllText(Path.Combine(_userThemesDirectory, (safeId.Length > 0 ? safeId : "theme") + ".json"), json);
+        return Write(theme.Id, json) ?? theme;
+    }
+
+    /// <summary>Writes a user theme to its file (a new one gets a file named after its id) and reloads the list.</summary>
+    public ThemeDefinition Save(ThemeDefinition theme)
+    {
+        if (_themes.Any(t => t.IsBuiltIn && t.Id == theme.Id)) throw new FormatException("That theme id is used by a built-in theme.");
+        return Write(theme.Id, theme.Serialize()) ?? theme;
+    }
+
+    /// <summary>Deletes a user theme's file. When it was the current theme, the default one is applied.</summary>
+    public void Remove(ThemeDefinition theme)
+    {
+        if (theme.IsBuiltIn) throw new InvalidOperationException("A built-in theme can't be removed.");
+        if (theme.SourcePath is { } path) File.Delete(path);
         Reload();
-        return Find(theme.Id) ?? theme;
+        if (Current.Id == theme.Id) Apply(Find(DefaultThemeId)!);
+        else Changed?.Invoke();
+    }
+
+    /// <summary>An id made from <paramref name="name"/> that no loaded theme uses ("ocean", "ocean-2", ...).</summary>
+    public string UniqueId(string name)
+    {
+        var slug = string.Join('-', new string(name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : ' ').ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (slug.Length > 60) slug = slug[..60];
+        if (slug.Length == 0) slug = "theme";
+        var id = slug;
+        for (var n = 2; Find(id) is not null; n++) id = $"{slug}-{n}";
+        return id;
+    }
+
+    /// <summary>Writes through a temporary file, so a failed write never leaves half a theme. A theme that is
+    /// already loaded keeps its file; otherwise two files would claim the same id and the older one could win.</summary>
+    private ThemeDefinition? Write(string id, string json)
+    {
+        if (_userThemesDirectory is null) throw new IOException("No themes folder is available.");
+        Directory.CreateDirectory(_userThemesDirectory);
+        var path = Find(id)?.SourcePath ?? FreePath(id);
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, json);
+        File.Move(temp, path, overwrite: true);
+        Reload();
+        return Find(id);
+    }
+
+    private string FreePath(string id)
+    {
+        var name = new string(id.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').Take(60).ToArray());
+        if (name.Length == 0) name = "theme";
+        var path = Path.Combine(_userThemesDirectory!, name + ".json");
+        for (var n = 2; File.Exists(path); n++) path = Path.Combine(_userThemesDirectory!, $"{name}-{n}.json");
+        return path;
+    }
+
+    private static string ReadAsset(string file)
+    {
+        using var stream = AssetLoader.Open(new Uri($"avares://AvaDM.UI/Assets/Themes/{file}"));
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
     }
 
     public void Apply(ThemeDefinition theme)
