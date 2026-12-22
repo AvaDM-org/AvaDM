@@ -64,6 +64,7 @@ Every screen is drawn twice, Dark glass on the left of the canvas and Frost on t
 | Settings, General | SettingsGeneral | SettingsGeneralLight | |
 | Settings, Downloads | SettingsDownloads | SettingsDownloadsLight | |
 | Settings, Appearance | SettingsAppearance | SettingsAppearanceLight | The selected theme card follows the board's theme |
+| Theme designer | ThemeDesigner | ThemeDesignerLight | Opened from Settings, Appearance (section 7). The accent is selected, so the parts using it are outlined |
 | Settings, Storage | SettingsStorage | SettingsStorageLight | Read-only paths with "Open folder" |
 | Settings, About & updates | SettingsAbout | SettingsAboutLight | Update download in progress |
 | Update available notification | UpdateNotice | UpdateNoticeLight | Toast with "Update now" |
@@ -199,7 +200,7 @@ Default columns are Name, Size, Status, Speed, Added. The old design also had Pr
 | Queued | Queued | "Queued" (`Fg2`, 600) | "Waiting for a free slot" |
 | Queued, with a start time | Queued in a run-once or timed queue | clock icon plus "Queued" (`Fg2`, 600) | "Starts Oct 2, 01:00", from the queue's date and start time |
 | Interrupted | Pending, Running, Paused or Queued with no live handle in this process (derived in the UI, not stored) | alert icon plus "Interrupted" (`Warn`, 600) | "Not running in this session" |
-| Failed | Failed | alert icon plus "Failed" (`Bad`, 600) | the reason, e.g. "Connection reset by peer" |
+| Failed | Failed | alert icon plus "Failed" (`Bad`, 600) | the reason, e.g. "Connection reset by peer"; while an automatic retry is waiting, "Retrying in 12 s" |
 | Cancelled | Cancelled | x icon plus "Cancelled" (`Fg3`, 600) | "Progress discarded" (the core deletes the `.avadm` working file on cancel) |
 | Completed | Completed | check icon plus "Completed" (`Ok`, 600) | none |
 
@@ -230,7 +231,7 @@ General layout: 64 x 64 tile (radius 16), then a column with title (16 / 700), a
 
 | Variant | Progress bar | Stats | Actions (top to bottom) |
 |---|---|---|---|
-| Running | one bar per connection, 3px gaps, `Accent` | Downloaded, Speed, Remaining, Connections, Added | Pause, Cancel (danger), Open folder (text) |
+| Running | one bar for the whole file; each connection fills its own part of it from where that part starts, with no gaps or dividers, `Accent` | Downloaded, Speed, Remaining, Connections, Added | Pause, Cancel (danger), Open folder (text) |
 | Completed | full bar in `Ok` | Size, Average speed, Took, Connections, Added | Open file (primary), Open folder, Remove (text) |
 | Multiple selected | full bar in `Ok` when all done | Total size, Status, Location, Added | Open folder, Remove from list, Delete files (danger) |
 
@@ -298,13 +299,13 @@ Header has an **Import list** menu (from clipboard, from file). Fields, in order
    - *Queues*: every named queue (Main queue, which is always on, and each user queue), with its schedule as helper text.
    - *Run once*: presets that create a one-time queue for this download: "In 1 hour", "Tonight" (01:00), "Tomorrow morning" (08:00), each with its date and time on the right, and "Pick date and time…" (a second page of the same flyout, `PickDateTime` board: back arrow, month calendar with previous / next month, hour and minute steppers, a summary line and a primary **Set**; days before today are disabled). A run-once queue is named `Scheduled: <file>` and deletes itself once its run has passed and nothing in it is unfinished.
 5. **Advanced options** (collapsed by default): Connections stepper (default 5) and "Limit this download" switch with a MB/s field.
-6. **Conflict panel** (only when the file already exists): an inline warning block above the footer with Resume / Overwrite / Rename & retry, as today.
+6. **Conflict panel** (only when the destination is taken): an inline warning block above the footer that says what is in the way and which free name Rename will use (`file (2).zip`, unless the user types another). Buttons: Resume (only when the same link is already in the list), Overwrite (not while another download is still saving to that file), Rename & retry. Import downloads never asks: it uses the free name.
 
 Primary button says "Start download", or "Add to queue" when the Start control is on queue. The header **Import list** menu replaces the old import buttons. Probe line, free-space hint and per-link "expired (404)" need helpers that do not exist yet (section 13).
 
 ### Import downloads (640 wide)
 
-Header shows "Found N links in your clipboard" (or file, or drop). A toolbar row shows "X of N selected" with Select all and Select none. The list box (radius 12) shows one row per link: checkbox, derived file name with middle truncation, host, size or error. Unavailable links are unchecked, disabled, and marked in `Bad` (for example "Link expired (404)"). Below: Save to (same field as above). Primary button: "Start N downloads", counting only the checked links.
+Header shows "Found N links in your clipboard" (or file, or drop). A toolbar row shows "X of N selected" with Select all and Select none. The list box (radius 12) shows one row per link: checkbox, derived file name with middle truncation, host, size or error. Unavailable links are unchecked, disabled, and marked in `Bad` (for example "Link expired (404)"). Below: Save to (same field as above), then the same **Start** block as Add download (`StartOptionsView`: Start now / Add to queue, the queue picker with Run once presets and "Pick date and time…", the next-run line, "Manage queues…"), then collapsed **Advanced options** with one **Connections per download** stepper (default from Settings) that applies to every checked link; there is no per-link connection count or speed limit. A named queue gets every checked link; a Run once choice puts them all in **one** one-time queue (`ScheduleDownloadsAsync`, named `Scheduled: <first file> + N more`). Primary button: "Start N downloads", or "Add N to queue" when the Start control is on queue, counting only the checked links.
 
 ## 6. Settings
 
@@ -328,13 +329,15 @@ A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surfac
 | Downloads | Retry attempts | Stepper, default 5, range 0–20. Description: "Per chunk. Connection errors, stalls and HTTP 408, 429 and 5xx." |
 | Downloads | Delay before first retry | Stepper with "s", default 1, decimals allowed, > 0. Later retries back off exponentially with jitter |
 | Downloads | Give up after no data for | Stepper with "s", default 30, > 0. Resets on every byte received; it is not a cap on total time |
-| Downloads | Automatically resume failed downloads | Stepper, default 10, range 0–100, 0 turns it off. Description: "Times AvaDM automatically resumes a download that has failed. 0 turns it off." It is a plain count, not per chunk; a manual resume, cancel or remove resets it. A resumable download continues from its `.avadm` footer, a non-resumable one restarts from byte 0 |
-| Appearance | Theme | Theme cards plus "Import theme…" card |
+| Downloads (Queues) | Countdown before the finished action | Stepper, default 30 s, range 5–600 s, suffix " s". Description: "How long AvaDM waits, with a Cancel, before it quits, sleeps or shuts down when a queue finishes." Stored with the download settings (`DownloadSettings.QueueFinishedCountdownSeconds`), applied to the next countdown |
+| Downloads | Automatically resume failed downloads | Stepper, default 10, range 0–100, 0 turns it off. Description: "Times AvaDM automatically resumes a download that has failed. 0 turns it off." It is a plain count, not per chunk; a manual resume, cancel or remove resets it. The wait before each one starts at 5 s and doubles, up to 5 min. A resumable download continues from its `.avadm` footer, a non-resumable one restarts from byte 0 |
+| Appearance | Theme | Theme cards. "Import theme…" and the primary "New theme" sit on the section's heading line. Each card has a "…" menu: Edit (a built-in theme: Edit a copy), Duplicate, Export, and Remove for the user's own themes, which asks first |
 | Appearance | Glass effect | Slider, 0–100%, default 100, with the value shown to its right. 0 is the solid look, 100 is the theme's full `Glass`. Applies live |
 | Storage | Repository path | **Read-only** field plus "Open folder". It locates the database itself, so it cannot be saved in it |
 | Storage | Log folder | Read-only field plus "Open folder" |
 | About & updates | Update card | See "Update flow" |
 | About & updates | Check for updates on launch | Switch, default on |
+| About & updates | Include pre-release versions | Switch with a helper line, default off. Flipping it re-runs the check; the update card and toast then say "(pre-release)" for a pre-release |
 | About & updates | Check now | Button |
 | Sidebar footer | Version, GitHub, support, website | Pinned to the bottom of the Settings navigation under a `hairTop` rule: "AvaDM x.y.z" (`helper`) on the left, three 28 x 28 `iconSm ghost` buttons (GitHub, heart, globe; no fill, `Fg2` icon, radius 8; hover `Hover`) on the right, each with a tooltip and `AutomationProperties.Name`. None is colored. Heart opens the repo until a donation page exists; globe opens mazdakparnian.com |
 | About & updates | Version | Read-only value |
@@ -378,10 +381,22 @@ New look:
 ## 7. Theme system
 
 - A theme is one JSON file (`dark-glass.theme.json` is the reference): `formatVersion`, `id`, `name`, `variant` (Dark or Light, drives Avalonia's `RequestedThemeVariant`), `solidFallback.Glass`, and every token from section 3.
-- Built-in themes ship inside the app: Dark glass and Frost. User themes are loaded from a `themes` folder in the app data directory (next to the existing database and logs) **(proposed)**.
+- Built-in themes ship inside the app: Dark glass, Frost, Cherry dark (accent `#EF4765`) and Grape dark (accent `#A583F5`). The last two are Dark glass with the window, panels, menus and text tinted in the accent's hue; the status colors stay the same in every dark theme. Only Dark glass and Frost, the default of each variant, also exist as static axaml. User themes are loaded from a `themes` folder in the app data directory (next to the existing database and logs) **(proposed)**.
 - Loading: parse into the same dynamic resources the built-in themes use so switching is instant. A missing or unparsable token falls back to Dark glass for that token. Show a warning in Appearance if `Fg2` or `Fg3` fail 4.5:1 on the theme's own `Glass` or solid fallback.
 - Import: "Import theme…" opens a file picker; dropping a `.json` on the Appearance page also works **(proposed)**. Themes never contain code.
 - Remember: colors in the files are `#AARRGGBB`.
+
+### Theme designer
+
+Opened by "New theme" (a copy of the current theme) or a card's Edit. It covers the whole Settings page, navigation included, because it needs three columns at the 900 px minimum width.
+
+- **It works on a draft.** This is the one place in Settings with a Save button: the app keeps its own theme until "Save theme", so a half-finished theme can't make the window unreadable, and a new theme leaves no file behind if you back out. Back or Esc with unsaved changes swaps the Save buttons for "Discard changes" / "Keep editing". Ctrl+Z, Ctrl+Y and Ctrl+S work; a drag in the picker is one undo step.
+- **Top bar** (`Bar`, 64): back, theme name, Dark / Light, undo, redo, Save theme, window buttons.
+- **Left** (`Panel`, 232): *Quick palette*, eight accents that each rebuild every color (`ThemePalette`), then every token under a plain name with its swatch. Translucent colors show over a checkerboard. A warning icon marks a color that is hard to read.
+- **Middle**: a small AvaDM window made of the real controls in the draft's colors, scaled to fit. Clicking a part selects its color, clicking again goes to the next color that part uses, and the parts using the selected color are outlined. Below it are the readability warnings; clicking one selects the color to fix.
+- **Right** (`Panel`, 264): the selected color. Saturation / brightness square, hue bar, `#RRGGBB` field, opacity slider (not for the solid window), its contrast, "Reset this color", and for the accent "Match other colors to this".
+- **Dark / Light rebuilds the palette** from the accent, made lighter or darker as far as it must be to stay readable. Flipping only the variant would leave light text on a light window.
+- **Readability warnings**: a text color under 4.5:1 on the solid window, or under 3:1 on any tone over it (bars, panels, selected rows, ...), and text on the accent under 4.5:1. All built-in themes and quick palettes pass; tests cover this.
 
 ## 8. Component inventory and Avalonia notes
 
@@ -406,7 +421,9 @@ Style tree **(proposed)**: `Themes/` holds one resource dictionary per theme wit
 | File tile | 34 (rows) or 64 (panel), radius 9 or 16, `Surface`, extension in text |
 | Dialog shell | see section 5 |
 | Setting row and section | see section 6 |
-| Theme card | 236 wide, 8 padding, 128px live preview, radius 16, `Accent` ring when selected |
+| Theme card | 236 wide, 8 padding, 128px live preview, radius 16, `Accent` ring when selected, 28 "…" button bottom right |
+| Color swatch | 20, radius 5, 1px `LineStrong` (list) or 28, round (quick palette) |
+| Color picker | `ColorPlane` (150 high, radius 10) and `HueBar` (16 high, round ends); arrow keys move the handle, Shift for bigger steps |
 | Day chip (scheduler) | 56 x 40, radius 10, selected uses `Accent` fill |
 | Popover | `Menu` fill, radius 14, 320 wide for the speed popover, opens upward from the status bar and from the queue picker |
 | Queue list item (scheduler) | 52 high, radius 12, name plus schedule line, `Sel` when selected, "Default" badge on Main queue |
@@ -451,28 +468,28 @@ Timed starts only happen while the app runs. `StartScheduling()` runs at launch 
 
 ### When-finished countdown
 
-Quit AvaDM, Sleep and Shut down never run instantly. When a queue finishes with one of them selected, AvaDM starts a **30 s countdown** that the user can cancel. "Do nothing" has no countdown. The core only raises `QueueFinished`; the countdown and the OS action live in the host. The old centered toast is dropped: it covered the list and could not be touched.
+Quit AvaDM, Sleep and Shut down never run instantly. When a queue finishes with one of them selected, AvaDM starts a countdown that the user can cancel. It is **30 s** by default and set in Settings, Downloads, Queues ("Countdown before the finished action", stepper, 5–600 s). "Do nothing" has no countdown. The core only raises `QueueFinished`; the countdown and the OS action live in the host. The old centered toast is dropped: it covered the list and could not be touched.
 
 **Countdown window** (`Countdown` and `CountdownTray` boards). A small separate OS window, not part of the main window, so it works while AvaDM is minimized to the tray or on another desktop:
-- 380 wide, `Menu` fill, 1px `Line`, radius 16, `--pop-sm` shadow, padding 14 16 16. Frameless, always on top, no taskbar entry.
+- 380 wide, `Menu` fill, 1px `Line`, radius 16, padding 14 16 16. Frameless, always on top, no taskbar entry. **Built without the shadow**: like `ShadowWindow` it needs a fully transparent window that many Linux compositors ignore. Without OS transparency the window turns opaque (`SolidGlass`, square corners).
 - Position: bottom-right of the work area of the screen the main window is on (the primary screen when AvaDM is in the tray), 16 to 20 px from the edges and clear of the taskbar. It never moves to the middle of the screen.
 - Shown without taking focus (`ShowActivated = false`), so typing in another app is not interrupted. **Esc** cancels when the window has focus.
 - Top line: a 18 px accent app mark and "AvaDM · Queue finished" (12 / 600, `Fg3`).
-- A 48 px ring that drains with a `Warn` stroke (4 px, round cap) over a `Track` ring, with the seconds left inside (15 / 700, tabular figures). Beside it the title "Shutting down in 28 s" (14 / 700) and "Night queue finished · 3 downloads completed" (12.5, `Fg2`).
-- Footer: "Esc to cancel" (12, `Fg3`) on the left. On the right, a secondary button that runs the action at once ("Shut down now", "Sleep now", "Quit now") and the primary **Cancel**, both 32 high. The safe choice is the accent one.
+- A 48 px ring that drains with a `Warn` stroke (4 px, round cap) over a `Track` ring, with the seconds left inside (15 / 700, tabular figures). Beside it the title "Shutting down in 28 s" (14 / 700) and "Night queue finished · 3 downloads completed" (12.5, `Fg2`). The count is the queue's downloads completed since that queue last finished (or since AvaDM started); with none it reads just "Night queue finished".
+- Footer: "Esc to cancel" (12, `Fg3`) on the left. On the right, a secondary button that runs the action at once ("Shut down now", "Sleep now", "Quit now") and the primary **Cancel**, both 32 high (`HeightCountdownButton`). The safe choice is the accent one.
 - There is no close button: closing must not be ambiguous. Only the two buttons and Esc end it.
 - Copy by action: "Shutting down in N s", "Going to sleep in N s", "Quitting AvaDM in N s".
 
-**Status-bar chip.** While the countdown runs and the main window is open, the status bar also shows a `Warn` chip after the speed-limit chip: a clock icon, "Shutting down in 0:28", and a **Cancel** segment separated by a 1px `Warn` divider. It is the same state as the window, so cancelling in either place cancels both.
+**Status-bar chip.** While the countdown runs and the main window is open, the status bar also shows a `Warn` chip after the speed-limit chip: a clock icon, "Shutting down in 0:28" (Quit reads "Quitting in 0:28"), and a **Cancel** segment separated by a 1px `Warn` divider. It is the same state as the window, so cancelling in either place cancels both.
 
-**Tray.** While the countdown runs, the native tray menu shows a first item "Shutting down in 0:28 · Cancel" and the tray tooltip says the same. Also raise one OS notification at the start ("Shutting down in 30 s. Open AvaDM to cancel.") so it is seen when the window is hidden or off-screen.
+**Tray.** While the countdown runs, the native tray menu shows a first item "Shutting down in 0:28 · Cancel" and the tray tooltip says the same. **No separate OS notification** (decided with the owner): the countdown window already appears at the bottom-right of the primary screen when AvaDM is in the tray, and it is the notice. Native notifications would need per-OS code that the app does not have.
 
 **Rules.**
 - Cancelling drops the pending action for this run only. The queue's setting stays as chosen.
-- If any download starts or resumes while the countdown runs (for example another queue opens), cancel the countdown and do nothing **(proposed)**.
+- If any download starts or resumes while the countdown runs (for example another queue opens), cancel the countdown and do nothing. Built as a once-a-second check for a transferring download that was not transferring when the countdown began.
 - If the user quits AvaDM during the countdown, no action runs.
 - Do not use the countdown for "Do nothing".
-- Sleep and Shut down are the OS actions: use the platform call (Windows `SetSuspendState` and `shutdown`, macOS `pmset`/AppleScript, Linux `systemctl suspend` and `poweroff`) and log failures to the log folder. The Settings page and the Scheduler hint text state the countdown exists: "Quit, Sleep and Shut down start with a 30 s countdown you can cancel."
+- Sleep and Shut down are the OS actions: use the platform call (Windows `SetSuspendState` and `shutdown`, macOS `pmset`/AppleScript, Linux `systemctl suspend` and `poweroff`) and log failures to the log folder. Quit and Shut down also exit AvaDM; after Sleep it keeps running. The Settings row and the Scheduler hint text state that the countdown exists: "AvaDM counts down first (set in Settings, Downloads), and you can cancel it."
 
 ## 9a. Scope and staging
 
@@ -548,13 +565,13 @@ Status of the design items that once had no backing in the code (redesign v2, se
 | Status and Type filters with counts, Sort menu | Built in `DownloadListViewModel`; Type is derived from the extension (`DownloadStatusMap.CategoryOf`); status sort uses a custom rank |
 | Probe line in Add download, free-space hint, per-link probe in Import | Built: `LinkProbe` (HEAD, then a one-byte ranged GET) and `DiskSpace` in the UI project; no core change |
 | Queue picker, Run once presets, Scheduler window | Built (`SchedulerWindow`); the status bar has a **Scheduler** chip (now in the mockups) so the window is reachable without opening Add download |
-| When-finished countdown and OS action | The OS action and a 30 s timer exist host-side (`PowerActions`), but the countdown is the centered toast and **must be replaced** by the countdown window, status-bar chip and tray item (section 9, "When-finished countdown"); the OS actions are not tested against a real suspend or power-off |
+| When-finished countdown and OS action | Built host-side: `CountdownViewModel` is the shared state of the countdown window (`CountdownWindow`, placed by `CountdownWindowHost`), the status-bar Warn chip and the tray item/tooltip; `PowerActions` runs the OS call. The OS actions are not tested against a real suspend or power-off, and the window placement is not checked on a real multi-monitor desktop |
 | Detail panel | Built (General, Progress, Connections; Selection for several) |
 | Status bar and total speed limit chip | Built; the limit applies live and is shared with Settings > Downloads |
 | Separate Remove / Delete files actions | Built (`RemoveConfirmationViewModel`) |
 | Theme cards, Glass effect, Import theme | Built (`ThemeManager`, Settings > Appearance); dropping a `.json` anywhere also imports |
 | Drag-and-drop | Built on the window; untested against a real browser drag in the development environment |
-| Ctrl K, Esc, Enter / Ctrl+Enter, paste anywhere | Ctrl K, Esc, Enter / Ctrl+Enter and Ctrl+V anywhere on the Downloads page (outside a text field) are built |
+| Ctrl K, Esc, Enter / Ctrl+Enter, paste anywhere | Ctrl K, Esc, Enter / Ctrl+Enter and Ctrl+V on the Downloads page (outside a text field, no dialog open) are built; Ctrl+V adds the clipboard's links like a drop (`MainWindow.OnKeyDown`) |
 | Gauge icon on limited rows, "N interrupted · Resume all" chip | Built |
 
 Conflicts:

@@ -64,6 +64,7 @@ Every screen is drawn twice, Dark glass on the left of the canvas and Frost on t
 | Settings, General | SettingsGeneral | SettingsGeneralLight | |
 | Settings, Downloads | SettingsDownloads | SettingsDownloadsLight | |
 | Settings, Appearance | SettingsAppearance | SettingsAppearanceLight | The selected theme card follows the board's theme |
+| Theme designer | ThemeDesigner | ThemeDesignerLight | Opened from Settings, Appearance (section 7). The accent is selected, so the parts using it are outlined |
 | Settings, Storage | SettingsStorage | SettingsStorageLight | Read-only paths with "Open folder" |
 | Settings, About & updates | SettingsAbout | SettingsAboutLight | Update download in progress |
 | Update available notification | UpdateNotice | UpdateNoticeLight | Toast with "Update now" |
