@@ -140,7 +140,7 @@ async void Start(string[] parts)
                 dashboard.Log("Error: --rename requires a destination path argument.");
                 return;
             }
-            resolution = new ConflictResolution.RenameDestination(parts[i + 1]);
+            resolution = new ConflictResolution.RenameDestination(AsTypedDestination(parts[i + 1]));
             i++; // Skip the next token since we consumed it as the rename path
         }
         else
@@ -157,7 +157,7 @@ async void Start(string[] parts)
     }
 
     var uri = new Uri(posArray[1]);
-    var destPath = posArray.Length > 2 ? posArray[2] : null;
+    var destPath = posArray.Length > 2 ? AsTypedDestination(posArray[2]) : null;
     int? chunkCount = posArray.Length > 3 && int.TryParse(posArray[3], out var parsed) ? parsed : null;
 
     var result = await manager.AddDownloadAsync(uri, destPath, new DownloadOptions { ChunkCount = chunkCount }, resolution);
@@ -207,6 +207,13 @@ async void Start(string[] parts)
 
     dashboard.Log($"[{id}] started -> {handle.DestinationPath}");
 }
+
+// A typed path with no extension that doesn't exist yet ("./tests") means a folder to create. The core takes
+// paths literally, so say so with a trailing separator.
+static string AsTypedDestination(string path) =>
+    Path.GetExtension(path).Length == 0 && !File.Exists(path) && !File.Exists(path + ".avadm") && !Path.EndsInDirectorySeparator(path)
+        ? path + Path.DirectorySeparatorChar
+        : path;
 
 void SetDefaultPath(string[] parts)
 {

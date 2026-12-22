@@ -19,6 +19,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - A server that says it supports resuming but then sends the whole file to every connection no longer produces a broken
   file marked Completed: AvaDM starts over with a single connection. An empty answer is retried with the usual delay and
   limit instead of being requested again endlessly (#106).
+- Files without an extension, such as `LICENSE`, are saved where you asked instead of inside new folders of the same
+  name, and can be opened from the list again (#108).
 
 ## [0.4.4] - 2026-12-08
 
