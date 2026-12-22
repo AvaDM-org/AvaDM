@@ -27,6 +27,10 @@ public static class PowerActions
         _ => null,
     };
 
+    /// <summary>Whether AvaDM exits as part of <paramref name="action"/>. Not for Sleep: the computer comes back,
+    /// and AvaDM with its schedules has to be there when it does (#127).</summary>
+    public static bool QuitsApp(QueueFinishedAction action) => action is QueueFinishedAction.QuitApp or QueueFinishedAction.Shutdown;
+
     /// <summary>Runs the OS part of <paramref name="action"/> (Quit is the caller's job: it shuts the app down).</summary>
     public static void Run(QueueFinishedAction action)
     {
