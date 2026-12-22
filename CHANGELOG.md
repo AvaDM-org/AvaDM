@@ -46,6 +46,7 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - Linux: when started from another program that is an AppImage, AvaDM no longer takes that program's file for its own,
   which an update would have replaced (#128).
 - Windows portable: updating works when the folder's path has non-English letters or characters such as `$` (#129).
+- An update that can't be checked against the release's checksums is no longer installed (#130).
 
 ## [0.4.4] - 2026-12-08
 
