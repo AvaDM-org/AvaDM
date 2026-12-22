@@ -532,41 +532,33 @@ public sealed class UpdateService(HttpClient httpClient)
         }
     }
 
-    /// <summary>Best-effort: a release published before SHA256SUMS.txt existed (or one missing a
-    /// line for this specific asset) doesn't block the update, it just skips verification.</summary>
-    private async Task VerifyChecksumAsync(UpdateCheckResult update, string downloadedFilePath, CancellationToken ct)
+    /// <summary>Throws unless the downloaded file matches its line in the release's SHA256SUMS.txt. Every release
+    /// has that file with a line per asset (see release.yml), so a missing one stops the update too (#130).</summary>
+    internal async Task VerifyChecksumAsync(UpdateCheckResult update, string downloadedFilePath, CancellationToken ct)
     {
-        if (update.ChecksumsAsset is null || update.Asset is null)
-        {
-            Log.Warning(
-                "No {ChecksumsFileName} published for {LatestVersion} - applying {Asset} unverified",
-                ChecksumsFileName, update.LatestVersion, update.Asset?.Name);
-            return;
-        }
+        if (update.Asset is null)
+            throw new InvalidOperationException("There is no download to verify.");
+        if (update.ChecksumsAsset is null)
+            throw new InvalidOperationException($"This release has no {ChecksumsFileName}, so the download can't be verified. Nothing was installed.");
 
         var checksumsText = await httpClient.GetStringAsync(update.ChecksumsAsset.BrowserDownloadUrl, ct);
-        var expectedLine = checksumsText
-            .Split('\n')
-            .Select(l => l.Trim())
-            .FirstOrDefault(l => l.EndsWith(update.Asset.Name, StringComparison.Ordinal));
-
-        if (expectedLine is null)
-        {
-            Log.Warning(
-                "{ChecksumsFileName} has no line for {Asset} - applying it unverified",
-                ChecksumsFileName, update.Asset.Name);
-            return;
-        }
-
-        var expectedHash = expectedLine.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[0];
+        var expectedHash = FindExpectedHash(checksumsText, update.Asset.Name)
+            ?? throw new InvalidOperationException($"{ChecksumsFileName} doesn't list {update.Asset.Name}, so the download can't be verified. Nothing was installed.");
 
         await using var stream = File.OpenRead(downloadedFilePath);
-        var actualHashBytes = await SHA256.HashDataAsync(stream, ct);
-        var actualHash = Convert.ToHexString(actualHashBytes).ToLowerInvariant();
+        var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(stream, ct));
 
         if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Checksum mismatch for {update.Asset.Name} - the download may be corrupted.");
     }
+
+    /// <summary>The hash on the <c>sha256sum</c> line for exactly <paramref name="assetName"/> ("hash  name", or
+    /// "hash *name" for binary mode), or null.</summary>
+    private static string? FindExpectedHash(string checksumsText, string assetName) =>
+        checksumsText
+            .Split('\n')
+            .Select(line => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .FirstOrDefault(parts => parts.Length == 2 && parts[1].TrimStart('*') == assetName)?[0];
 
     private static GitHubReleaseAsset? FindAssetForChannel(List<GitHubReleaseAsset> assets, UpdateChannel channel)
     {
