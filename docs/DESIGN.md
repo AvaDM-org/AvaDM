@@ -230,7 +230,7 @@ General layout: 64 x 64 tile (radius 16), then a column with title (16 / 700), a
 
 | Variant | Progress bar | Stats | Actions (top to bottom) |
 |---|---|---|---|
-| Running | one bar per connection, 3px gaps, `Accent` | Downloaded, Speed, Remaining, Connections, Added | Pause, Cancel (danger), Open folder (text) |
+| Running | one bar for the whole file; each connection fills its own part of it from where that part starts, with no gaps or dividers, `Accent` | Downloaded, Speed, Remaining, Connections, Added | Pause, Cancel (danger), Open folder (text) |
 | Completed | full bar in `Ok` | Size, Average speed, Took, Connections, Added | Open file (primary), Open folder, Remove (text) |
 | Multiple selected | full bar in `Ok` when all done | Total size, Status, Location, Added | Open folder, Remove from list, Delete files (danger) |
 
