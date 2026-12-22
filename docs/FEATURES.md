@@ -339,7 +339,7 @@ Contents:
 ## 16. Settings
 
 There's no Save button: everything applies at once. Fields are checked individually, and an invalid value is shown inline and
-not applied. The page has a sidebar with five pages and a footer showing the version plus GitHub, support and website links.
+not applied. The page has a sidebar with six pages and a footer showing the version plus GitHub, support and website links.
 
 - **General**
   - Launch when I log in. This reads the OS autostart entry directly and starts AvaDM minimized to the tray.
@@ -357,6 +357,11 @@ not applied. The page has a sidebar with five pages and a footer showing the ver
   - Give up after no data for, in seconds.
   - Automatically resume failed downloads (0 to 100).
   - Queues: Countdown before the finished action (5 to 600 s).
+- **Network**
+  - Connection: System (follow the system's proxy, the default), HTTP, SOCKS5, or No proxy (connect directly and bypass the
+    system's proxy). It covers downloads, link checks and updates, and applies to new connections without a restart.
+  - Proxy server, for HTTP and SOCKS5: address, port, and an optional user name and password.
+  - If the proxy can't be reached, downloads fail instead of connecting directly. A refused login isn't retried.
 - **Appearance**
   - Theme cards, each with a live preview drawn from that theme's own colours.
   - New theme and Import theme… (or drop a `.json` file). Each card's menu has Edit, Duplicate, Export and, for your own

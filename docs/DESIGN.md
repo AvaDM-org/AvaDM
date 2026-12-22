@@ -309,7 +309,7 @@ Header shows "Found N links in your clipboard" (or file, or drop). A toolbar row
 
 ## 6. Settings
 
-Layout: left navigation (232 wide, `Panel` background) with a back button and the title "Settings", items: General, Downloads, Appearance, Storage, About & updates. The selected item uses `Sel`. Content area padding is 30 56 24. A page has a 24 / 700 title, a one-line description in `Fg3`, then sections.
+Layout: left navigation (232 wide, `Panel` background) with a back button and the title "Settings", items: General, Downloads, Network, Appearance, Storage, About & updates. The selected item uses `Sel`. Content area padding is 30 56 24. A page has a 24 / 700 title, a one-line description in `Fg3`, then sections.
 
 A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surface`, 1px `Hair` border) of rows. A row (min height 52, padding 8 18, hairline between rows) has a 13.5 / 600 title and an optional 12 `Fg3` description on the left and its control on the right.
 
@@ -331,6 +331,8 @@ A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surfac
 | Downloads | Give up after no data for | Stepper with "s", default 30, > 0. Resets on every byte received; it is not a cap on total time |
 | Downloads (Queues) | Countdown before the finished action | Stepper, default 30 s, range 5–600 s, suffix " s". Description: "How long AvaDM waits, with a Cancel, before it quits, sleeps or shuts down when a queue finishes." Stored with the download settings (`DownloadSettings.QueueFinishedCountdownSeconds`), applied to the next countdown |
 | Downloads | Automatically resume failed downloads | Stepper, default 10, range 0–100, 0 turns it off. Description: "Times AvaDM automatically resumes a download that has failed. 0 turns it off." It is a plain count, not per chunk; a manual resume, cancel or remove resets it. The wait before each one starts at 5 s and doubles, up to 5 min. A resumable download continues from its `.avadm` footer, a non-resumable one restarts from byte 0 |
+| Network | Connection | Segmented: System / HTTP / SOCKS5 / No proxy. Default System. The description changes with the choice; No proxy says that it bypasses the system's proxy. HTTP and SOCKS5 take effect once the address is valid, until then the previous choice stays in use and the page says so |
+| Network (Proxy server) | Address, Port, User name, Password | Shown for HTTP and SOCKS5 only. Text fields 320 wide, port stepper 1–65535 (default 8080), masked password. Applied after a short pause. The password's description says that it is saved unencrypted |
 | Appearance | Theme | Theme cards. "Import theme…" and the primary "New theme" sit on the section's heading line. Each card has a "…" menu: Edit (a built-in theme: Edit a copy), Duplicate, Export, and Remove for the user's own themes, which asks first |
 | Appearance | Glass effect | Slider, 0–100%, default 100, with the value shown to its right. 0 is the solid look, 100 is the theme's full `Glass`. Applies live |
 | Storage | Repository path | **Read-only** field plus "Open folder". It locates the database itself, so it cannot be saved in it |
