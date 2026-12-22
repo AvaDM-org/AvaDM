@@ -2112,7 +2112,8 @@ public sealed class DownloadManagerTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _requestCount);
-            throw new HttpRequestException("Simulated connection failure.");
+            // Not a transient error, so the engine's own retries stay out of it and one run is one request.
+            throw new InvalidDataException("Simulated permanent failure.");
         }
     }
 
