@@ -1,0 +1,116 @@
+using System.Net;
+using AvaDM.Core;
+using Xunit;
+
+namespace AvaDM.Core.Tests;
+
+/// <summary>What ends up on disk when a request has to be retried or the server answers it wrongly.</summary>
+public sealed class DownloaderRetryTests : IDisposable
+{
+    private readonly string _tempDirectory = Directory.CreateTempSubdirectory("avadm-retry-tests-").FullName;
+
+    [Theory]
+    [InlineData(300_000)]
+    [InlineData(50_000)] // shorter than what the dropped attempt already wrote
+    public async Task UnknownSize_DroppedConnection_RetryStartsTheFileOver(int finalLength)
+    {
+        var payload = CreatePayload(finalLength);
+        var gets = 0;
+        var handle = await StartAsync("unknown.bin", request =>
+        {
+            if (request.Method == HttpMethod.Head)
+                return Streamed(new MemoryStream());
+            return Interlocked.Increment(ref gets) == 1
+                ? Streamed(new DroppingStream(CreatePayload(100_000)))
+                : Streamed(new MemoryStream(payload));
+        });
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, gets);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+        Assert.Equal(finalLength, handle.BytesDownloaded);
+        Assert.Equal(finalLength, handle.TotalBytes);
+    }
+
+    [Fact]
+    public async Task KnownSizeWithoutRanges_DroppedConnection_DoesNotCountTheDroppedBytes()
+    {
+        var payload = CreatePayload(300_000);
+        var gets = 0;
+        var handle = await StartAsync("known.bin", request =>
+        {
+            var body = request.Method != HttpMethod.Head && Interlocked.Increment(ref gets) == 1
+                ? new DroppingStream(payload[..200_000])
+                : new MemoryStream(payload);
+            var response = Streamed(body);
+            response.Content.Headers.ContentLength = payload.Length;
+            return response;
+        });
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, gets);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+        Assert.Equal(payload.Length, handle.BytesDownloaded);
+    }
+
+    private async Task<DownloadHandle> StartAsync(string fileName, Func<HttpRequestMessage, HttpResponseMessage> respond, int chunkCount = 5)
+    {
+        var client = new HttpClient(new StubHandler(respond)) { Timeout = Timeout.InfiniteTimeSpan };
+        var manager = new DownloadManager(client, new DownloadSettings
+        {
+            RepositoryPath = Path.Combine(_tempDirectory, "avadm.db"),
+            DefaultDownloadDirectory = _tempDirectory,
+            DefaultChunkCount = chunkCount,
+            DefaultMaxRetryAttempts = 2,
+            DefaultRetryBaseDelay = TimeSpan.Zero,
+            DefaultInactivityTimeout = TimeSpan.FromSeconds(5),
+            DefaultAutoRetryAttempts = 0,
+        });
+        var added = await manager.AddDownloadAsync(new Uri("http://example.invalid/" + fileName), Path.Combine(_tempDirectory, fileName));
+        Assert.True(added.Success, added.Error);
+        return added.Handle!;
+    }
+
+    private static HttpResponseMessage Streamed(Stream body) => new(HttpStatusCode.OK) { Content = new UnsizedContent(body) };
+
+    private static byte[] CreatePayload(int length)
+    {
+        var payload = new byte[length];
+        for (var i = 0; i < payload.Length; i++)
+            payload[i] = (byte)(i % 251);
+        return payload;
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDirectory, recursive: true); } catch (IOException) { }
+    }
+
+    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
+    }
+
+    /// <summary>A body that reports no Content-Length unless the test sets one.</summary>
+    private sealed class UnsizedContent(Stream body) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => body.CopyToAsync(stream);
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult(body);
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
+    /// <summary>Delivers its bytes, then fails like a dropped connection.</summary>
+    private sealed class DroppingStream(byte[] data) : MemoryStream(data)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await base.ReadAsync(buffer, cancellationToken);
+            return read > 0 ? read : throw new IOException("connection dropped");
+        }
+    }
+}

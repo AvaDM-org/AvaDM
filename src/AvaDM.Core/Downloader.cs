@@ -578,10 +578,13 @@ public class Downloader
             while (!completed)
             {
                 await handle.PauseTokenSource.WaitWhilePausedAsync(cancellationToken);
-                handle.SetChunkBytesDownloaded(chunkIndex, 0);
 
                 await pipeline.ExecuteAsync(async ct =>
                 {
+                    // Inside the retried delegate, so a retry after a dropped connection rolls the
+                    // progress back too, not only a restart after a pause (#105).
+                    handle.SetChunkBytesDownloaded(chunkIndex, 0);
+
                     using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     stallCts.CancelAfter(stallTimeout);
 
@@ -673,11 +676,16 @@ public class Downloader
             while (!completed)
             {
                 await handle.PauseTokenSource.WaitWhilePausedAsync(cancellationToken);
-                offset = 0;
-                handle.SetChunkBytesDownloaded(chunkIndex, 0);
 
                 await pipeline.ExecuteAsync(async ct =>
                 {
+                    // Every attempt gets the body from byte 0, so every attempt has to start writing
+                    // there: left outside this delegate, a retry appended the whole file after the
+                    // dropped attempt's bytes (#105). Emptying the file covers a shorter second body.
+                    offset = 0;
+                    RandomAccess.SetLength(fileHandle, 0);
+                    handle.SetChunkBytesDownloaded(chunkIndex, 0);
+
                     using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     stallCts.CancelAfter(stallTimeout);
 
