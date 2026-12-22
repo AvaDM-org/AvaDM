@@ -214,10 +214,13 @@ public sealed partial class DownloadColumnsViewModel : ViewModelBase
         }
     }
 
-    partial void OnSortColumnIdChanged(DownloadColumnId value)
+    partial void OnSortColumnIdChanged(DownloadColumnId value) => OnSortEdited();
+
+    partial void OnSortAscendingChanged(bool value) => OnSortEdited();
+
+    private void OnSortEdited()
     {
-        _ = value;
-        if (_loading)
+        if (_loading || _settingSort)
             return;
 
         RefreshSortGlyphs();
@@ -225,15 +228,19 @@ public sealed partial class DownloadColumnsViewModel : ViewModelBase
         SortChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    partial void OnSortAscendingChanged(bool value)
+    private bool _settingSort;
+
+    /// <summary>Changes column and direction as one change, so the list is sorted and the layout saved once.</summary>
+    public void SetSort(DownloadColumnId column, bool ascending)
     {
-        _ = value;
-        if (_loading)
+        if (SortColumnId == column && SortAscending == ascending)
             return;
 
-        RefreshSortGlyphs();
-        Persist();
-        SortChanged?.Invoke(this, EventArgs.Empty);
+        _settingSort = true;
+        SortColumnId = column;
+        SortAscending = ascending;
+        _settingSort = false;
+        OnSortEdited();
     }
 
     /// <summary>Toggles a column's visibility (no-op for Name). Kept for tests / programmatic
@@ -308,8 +315,7 @@ public sealed partial class DownloadColumnsViewModel : ViewModelBase
             return;
         }
 
-        SortColumnId = column.Id;
-        SortAscending = column.Id is DownloadColumnId.Name or DownloadColumnId.Type;
+        SetSort(column.Id, ascending: column.Id is DownloadColumnId.Name or DownloadColumnId.Type);
     }
 
     private void Persist()

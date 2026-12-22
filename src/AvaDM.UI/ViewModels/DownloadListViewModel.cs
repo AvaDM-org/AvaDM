@@ -109,14 +109,26 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
     /// <summary>Debounces <see cref="SearchText"/> so <see cref="ApplyFilter"/> - an O(n) scan
     /// plus O(n) list-diff per call - runs once typing pauses rather than on every keystroke.</summary>
     private readonly DispatcherTimer _searchDebounceTimer;
-    private bool _reconciling;
+    private Task _refresh = Task.CompletedTask;
 
     /// <summary>Full row set, independent of the current filter/search.</summary>
     private readonly List<DownloadRowViewModel> _allRows = [];
 
+    /// <summary>The same rows as <see cref="_allRows"/>, by download id.</summary>
+    private readonly Dictionary<Guid, DownloadRowViewModel> _rowsById = [];
+
+    /// <summary>Counts changes made to the list outside a refresh, so a refresh can tell that the snapshot it
+    /// read in the background is already out of date.</summary>
+    private int _changesOutsideRefresh;
+
+    private bool _batching;
+    private bool _downloadsChangedInBatch;
+    private bool _selectionChangedInBatch;
+    private bool _filterChangedInBatch;
+
     private Dictionary<Guid, QueueRecord> _queues = [];
 
-    public ObservableCollection<DownloadRowViewModel> FilteredDownloads { get; } = new();
+    public SelectionCollection<DownloadRowViewModel> FilteredDownloads { get; } = new();
 
     /// <summary>Rows the user has ticked/selected. Two-way bound to the list's <c>SelectedItems</c>, so it
     /// tracks click / Ctrl+click / Shift+click / row checkbox / select-all alike.</summary>
@@ -144,8 +156,49 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
     /// Used by <see cref="TrayIconService"/> to rebuild the tray menu's structure at meaningful transitions.</summary>
     public event EventHandler? DownloadsChanged;
 
+    /// <summary>Runs <paramref name="changes"/> to many rows with the work that covers the whole list (counts, filter
+    /// and order, selection summary, tray menu) done once at the end instead of once per row (#138).</summary>
+    private void Batch(Action changes)
+    {
+        _batching = true;
+        try
+        {
+            changes();
+        }
+        finally
+        {
+            _batching = false;
+            var (filter, selection, downloads) = (_filterChangedInBatch, _selectionChangedInBatch, _downloadsChangedInBatch);
+            _filterChangedInBatch = _selectionChangedInBatch = _downloadsChangedInBatch = false;
+            if (filter)
+                ApplyFilter();
+            if (selection)
+                RecomputeSelectionSummary();
+            if (downloads)
+                RaiseDownloadsChanged();
+        }
+    }
+
+    private void RecomputeSelectionSummary()
+    {
+        if (_batching)
+        {
+            _selectionChangedInBatch = true;
+            return;
+        }
+
+        RecomputeSelectionActions();
+        RecomputeMulti();
+    }
+
     private void RaiseDownloadsChanged()
     {
+        if (_batching)
+        {
+            _downloadsChangedInBatch = true;
+            return;
+        }
+
         RecomputeCounts();
         DownloadsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -156,9 +209,10 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
     {
         if (e.PropertyName == nameof(DownloadRowViewModel.DisplayStatus))
         {
+            if (!_batching)
+                _changesOutsideRefresh++;
             RaiseDownloadsChanged();
-            RecomputeSelectionActions();
-            RecomputeMulti();
+            RecomputeSelectionSummary();
             // Status filter/sort depend on the status: re-evaluate membership and order.
             if (StatusFilter != StatusGroup.All || Columns.SortColumnId == DownloadColumnId.Status)
                 ApplyFilter();
@@ -242,11 +296,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
             o.IsSelected = ReferenceEquals(o, option);
     }
 
-    private void SelectSort(SortOptionViewModel option)
-    {
-        Columns.SortAscending = option.Ascending;
-        Columns.SortColumnId = option.Column;
-    }
+    private void SelectSort(SortOptionViewModel option) => Columns.SetSort(option.Column, option.Ascending);
 
     private void SyncSortOptions()
     {
@@ -664,8 +714,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
 
     private void OnRemoveOutcome(RemoveOutcome outcome)
     {
-        foreach (var id in outcome.RemovedIds)
-            RemoveRow(id);
+        RemoveRows(outcome.RemovedIds);
 
         // Fully successful: close. Partial failure: leave it open so its error text is visible.
         if (outcome.FailureCount == 0)
@@ -827,8 +876,8 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
     /// refreshes an existing row in place if one with the same id is already present.</summary>
     public DownloadRowViewModel AddOrUpdateRow(DownloadRecord record, DownloadHandle? handle)
     {
-        var existing = _allRows.FirstOrDefault(r => r.Id == record.Id);
-        if (existing is not null)
+        _changesOutsideRefresh++;
+        if (_rowsById.TryGetValue(record.Id, out var existing))
         {
             if (handle is not null)
             {
@@ -847,21 +896,22 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
             return existing;
         }
 
-        var row = NewRow(record, handle);
-        _allRows.Add(row);
-        TrackRow(row);
+        var row = AddRow(record, handle);
         ApplyFilter();
         RaiseDownloadsChanged();
         return row;
     }
 
-    private DownloadRowViewModel NewRow(DownloadRecord record, DownloadHandle? handle)
+    private DownloadRowViewModel AddRow(DownloadRecord record, DownloadHandle? handle)
     {
         var row = new DownloadRowViewModel(_downloadManager, Columns, record, handle, this)
         {
             GlobalLimitBytesPerSecond = _downloadManager.GlobalSpeedLimitBytesPerSecond,
         };
         row.ApplyQueue(_queues.GetValueOrDefault(record.QueueId));
+        _allRows.Add(row);
+        _rowsById.Add(row.Id, row);
+        TrackRow(row);
         return row;
     }
 
@@ -883,81 +933,55 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
 
     public bool HasCountdown => Countdown is not null;
 
-    /// <summary>Drops a row from the list and unhooks its handle events.</summary>
-    public void RemoveRow(Guid id)
+    /// <summary>Drops rows from the list and unhooks their handle events.</summary>
+    private void RemoveRows(IReadOnlyCollection<Guid> ids)
     {
-        var row = _allRows.FirstOrDefault(r => r.Id == id);
-        if (row is null)
+        _changesOutsideRefresh++;
+        var gone = new HashSet<DownloadRowViewModel>();
+        foreach (var id in ids)
+        {
+            if (!_rowsById.Remove(id, out var row))
+                continue;
+
+            row.PropertyChanged -= OnRowPropertyChanged;
+            row.Detach();
+            row.Release();
+            gone.Add(row);
+        }
+
+        if (gone.Count == 0)
             return;
 
-        row.PropertyChanged -= OnRowPropertyChanged;
-        row.Detach();
-        row.Release();
-        _allRows.Remove(row);
-        FilteredDownloads.Remove(row);
-        SelectedDownloads.Remove(row);
+        _allRows.RemoveAll(gone.Contains);
+        ApplyFilter(); // takes them out of the visible rows and the selection
         RaiseDownloadsChanged();
-        NotifyEmptyStates();
     }
 
     private bool _reconcileFailed;
 
     /// <summary>Merges a fresh repository snapshot into <see cref="_allRows"/>: adds rows for records not
     /// yet seen, refreshes handle-less rows from their record, drops rows whose record no longer exists.
-    /// Rows already driven by a live handle are left to their own events - the snapshot lags behind those.</summary>
-    internal async Task ReconcileAsync()
-    {
-        if (_reconciling)
-            return;
+    /// Rows already driven by a live handle are left to their own events - the snapshot lags behind those.
+    /// The snapshot is read in the background, because SQLite has no real async reads.</summary>
+    /// <returns>The refresh that is already running, if there is one.</returns>
+    internal Task ReconcileAsync() => _refresh.IsCompleted ? _refresh = RefreshAsync() : _refresh;
 
-        _reconciling = true;
+    private async Task RefreshAsync()
+    {
         try
         {
-            var records = await _downloadManager.GetAllDownloadsAsync();
-            _queues = (await _downloadManager.GetQueuesAsync()).ToDictionary(q => q.Id);
-            var recordIds = records.Select(r => r.Id).ToHashSet();
+            var changesBefore = _changesOutsideRefresh;
+            var liveBefore = _allRows.Where(r => _downloadManager.GetActiveHandle(r.Id) is not null).Select(r => r.Id).ToHashSet();
+            var (records, queues) = await Task.Run(async () =>
+                (await _downloadManager.GetAllDownloadsAsync(), await _downloadManager.GetQueuesAsync()));
 
-            var removed = _allRows.Where(r => !recordIds.Contains(r.Id)).ToList();
-            foreach (var row in removed)
-                RemoveRow(row.Id);
+            // Something was added, removed or changed status while the snapshot was being read: merging it could
+            // undo that until the next refresh, so leave it to the next one.
+            if (_disposed || changesBefore != _changesOutsideRefresh)
+                return;
 
-            var changed = false;
-            foreach (var record in records)
-            {
-                var existing = _allRows.FirstOrDefault(r => r.Id == record.Id);
-                if (existing is null)
-                {
-                    var newRow = NewRow(record, _downloadManager.GetActiveHandle(record.Id));
-                    _allRows.Add(newRow);
-                    TrackRow(newRow);
-                    changed = true;
-                }
-                else
-                {
-                    existing.ApplyQueue(_queues.GetValueOrDefault(record.QueueId));
-                    existing.ApplyAutoRetry(_downloadManager.GetTimeUntilAutoRetry(record.Id));
-                    if (!existing.HasActiveHandle)
-                    {
-                        var handle = _downloadManager.GetActiveHandle(record.Id);
-                        if (handle is not null)
-                            existing.AttachHandle(handle);
-                        else
-                            existing.UpdateFromRecord(record);
-                    }
-                    else
-                    {
-                        existing.UpdateFromRecord(record);
-                    }
-                }
-            }
-
-            if (changed || removed.Count > 0)
-                ApplyFilter();
-
-            // removed.Count > 0 already raised once per row via RemoveRow above.
-            if (changed)
-                RaiseDownloadsChanged();
-
+            _queues = queues.ToDictionary(q => q.Id);
+            Batch(() => MergeSnapshot(records, liveBefore));
             RecomputeTotals();
             _reconcileFailed = false;
         }
@@ -971,9 +995,32 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
             }
             _reconcileFailed = true;
         }
-        finally
+    }
+
+    private void MergeSnapshot(IReadOnlyList<DownloadRecord> records, HashSet<Guid> liveBefore)
+    {
+        var recordIds = records.Select(r => r.Id).ToHashSet();
+        var removed = _allRows.Where(r => !recordIds.Contains(r.Id)).Select(r => r.Id).ToList();
+        if (removed.Count > 0)
+            RemoveRows(removed);
+
+        foreach (var record in records)
         {
-            _reconciling = false;
+            var handle = _downloadManager.GetActiveHandle(record.Id);
+            if (!_rowsById.TryGetValue(record.Id, out var existing))
+            {
+                AddRow(record, handle);
+                _filterChangedInBatch = _downloadsChangedInBatch = true;
+                continue;
+            }
+
+            existing.ApplyQueue(_queues.GetValueOrDefault(record.QueueId));
+            existing.ApplyAutoRetry(_downloadManager.GetTimeUntilAutoRetry(record.Id));
+            if (!existing.HasActiveHandle && handle is not null)
+                existing.AttachHandle(handle);
+            else if (existing.HasActiveHandle || !liveBefore.Contains(record.Id))
+                existing.UpdateFromRecord(record);
+            // else: the transfer ended while the snapshot was being read, so the record may still say Running.
         }
     }
 
@@ -981,42 +1028,100 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
 
     private void ApplyFilter()
     {
+        if (_batching)
+        {
+            _filterChangedInBatch = true;
+            return;
+        }
+
         var search = SearchText.Trim();
         var matches = _allRows.Where(r => MatchesFilters(r, search)).ToList();
         SortMatches(matches);
 
-        for (var i = FilteredDownloads.Count - 1; i >= 0; i--)
-        {
-            if (!matches.Contains(FilteredDownloads[i]))
-                FilteredDownloads.RemoveAt(i);
-        }
-
-        for (var i = 0; i < matches.Count; i++)
-        {
-            if (i >= FilteredDownloads.Count || FilteredDownloads[i] != matches[i])
-            {
-                if (FilteredDownloads.Contains(matches[i]))
-                    FilteredDownloads.Move(FilteredDownloads.IndexOf(matches[i]), i);
-                else
-                    FilteredDownloads.Insert(i, matches[i]);
-            }
-        }
-
         // Selection only ever covers what's on screen - a row filtered out drops out of the selection too,
-        // so Delete and the bulk actions never act on hidden rows.
-        if (SelectedDownloads.Count > 0)
-        {
-            var visible = new HashSet<DownloadRowViewModel>(FilteredDownloads);
-            for (var i = SelectedDownloads.Count - 1; i >= 0; i--)
-            {
-                if (!visible.Contains(SelectedDownloads[i]))
-                    SelectedDownloads.RemoveAt(i);
-            }
-        }
+        // so Delete and the bulk actions never act on hidden rows. Done before the rows go and in one change:
+        // otherwise the list control deselects them one by one, each time re-running the selection summary.
+        var visible = new HashSet<DownloadRowViewModel>(matches);
+        if (SelectedDownloads.Any(r => !visible.Contains(r)))
+            SelectedDownloads.ReplaceAll(SelectedDownloads.Where(visible.Contains).ToList());
+
+        var staying = FilteredDownloads.Where(visible.Contains).ToList();
+        if (FilteredDownloads.Count - staying.Count + CountRowChanges(staying, matches) > MaxRowChanges)
+            ReplaceVisibleRows(matches);
+        else
+            UpdateVisibleRows(matches, visible);
 
         FilterNote = IsFiltering ? $"Showing {FilteredDownloads.Count} of {_allRows.Count}" : string.Empty;
         RecomputeSelectAllState();
         NotifyEmptyStates();
+    }
+
+    /// <summary>Above this many removals, inserts and moves (a new sort order, a search, the first load), one Reset is much cheaper than
+    /// a change event for each: with rows selected the list control goes through the whole list per event, and
+    /// sorting 3,000 rows froze the window for more than half a minute (#138).</summary>
+    private const int MaxRowChanges = 20;
+
+    /// <summary>How many inserts and moves <see cref="UpdateVisibleRows"/> would make to turn <paramref name="shown"/>
+    /// into <paramref name="wanted"/>. Every shown row is also a wanted one.</summary>
+    internal static int CountRowChanges<T>(IReadOnlyList<T> shown, IReadOnlyList<T> wanted) where T : class
+    {
+        var placed = new HashSet<T>();
+        var changes = 0;
+        var next = 0;
+        foreach (var row in wanted)
+        {
+            while (next < shown.Count && placed.Contains(shown[next]))
+                next++;
+
+            if (next < shown.Count && shown[next] == row)
+            {
+                next++;
+            }
+            else
+            {
+                changes++;
+                placed.Add(row);
+            }
+        }
+
+        return changes;
+    }
+
+    private void UpdateVisibleRows(List<DownloadRowViewModel> matches, HashSet<DownloadRowViewModel> visible)
+    {
+        for (var i = FilteredDownloads.Count - 1; i >= 0; i--)
+        {
+            if (!visible.Contains(FilteredDownloads[i]))
+                FilteredDownloads.RemoveAt(i);
+        }
+
+        var shown = new HashSet<DownloadRowViewModel>(FilteredDownloads);
+        for (var i = 0; i < matches.Count; i++)
+        {
+            if (i < FilteredDownloads.Count && FilteredDownloads[i] == matches[i])
+                continue;
+
+            if (shown.Contains(matches[i]))
+                FilteredDownloads.Move(FilteredDownloads.IndexOf(matches[i]), i);
+            else
+                FilteredDownloads.Insert(i, matches[i]);
+        }
+    }
+
+    /// <summary>The list control drops its selection on a Reset, so it is put back afterwards.</summary>
+    private void ReplaceVisibleRows(List<DownloadRowViewModel> matches)
+    {
+        var selected = SelectedDownloads.ToList();
+        var detailDismissed = _detailDismissed;
+
+        FilteredDownloads.ReplaceAll(matches);
+
+        if (selected.Count > 0 && SelectedDownloads.Count != selected.Count)
+        {
+            SelectedDownloads.ReplaceAll(selected);
+            _detailDismissed = detailDismissed;
+            OnPropertyChanged(nameof(IsDetailOpen));
+        }
     }
 
     private void NotifyEmptyStates()
@@ -1110,8 +1215,11 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
         || row.FileName.Contains(search, StringComparison.OrdinalIgnoreCase)
         || row.SourceUrl.Contains(search, StringComparison.OrdinalIgnoreCase);
 
+    private bool _disposed;
+
     public void Dispose()
     {
+        _disposed = true;
         _reconcileTimer.Stop();
         _searchDebounceTimer.Stop();
         _downloadManager.GlobalSpeedLimitChanged -= OnGlobalSpeedLimitChanged;
