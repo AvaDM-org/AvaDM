@@ -158,13 +158,43 @@ public sealed class DownloadManager : IDisposable
     }
 
     /// <summary>Resolves the destination path the same way <see cref="AddDownloadAsync"/> would,
-    /// and reports whether an index row already exists for it - without starting anything. Useful
+    /// and reports whether an index row already exists for it, or the path is taken by another
+    /// download or a file on disk - without starting anything. Useful
     /// for a caller that wants to ask the user before committing to a resolution.</summary>
     public async Task<ConflictCheckResult> CheckConflictAsync(Uri uri, string? destinationPath)
     {
         await EnsureInitializedAsync();
         var resolvedPath = ResolvePath(uri, destinationPath);
-        return await _repository.CheckConflictAsync(uri.AbsoluteUri, resolvedPath);
+        return await FindConflictAsync(uri, resolvedPath);
+    }
+
+    /// <summary>The first free variant of <paramref name="destinationPath"/> for <paramref name="uri"/>:
+    /// the path itself, or the same name with <c>" (2)"</c>, <c>" (3)"</c>... before the extension.</summary>
+    public async Task<string> FindFreeDestinationAsync(Uri uri, string destinationPath)
+    {
+        await EnsureInitializedAsync();
+        var path = ResolvePath(uri, destinationPath);
+        var stem = Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, Path.GetFileNameWithoutExtension(path));
+        var extension = Path.GetExtension(path);
+        var candidate = path;
+        for (var n = 2; (await FindConflictAsync(uri, candidate)).HasConflict; n++)
+            candidate = $"{stem} ({n}){extension}";
+        return candidate;
+    }
+
+    private async Task<ConflictCheckResult> FindConflictAsync(Uri uri, string resolvedPath)
+    {
+        var own = await _repository.CheckConflictAsync(uri.AbsoluteUri, resolvedPath);
+        if (own.HasConflict)
+            return own;
+
+        var others = await _repository.GetByDestinationAsync(resolvedPath);
+        if (others.FirstOrDefault(r => r.IsUnfinished) is { } holder)
+            return new ConflictCheckResult(true, holder, DestinationTaken: true);
+
+        return File.Exists(resolvedPath)
+            ? new ConflictCheckResult(true, others.FirstOrDefault(r => r.State == DownloadState.Completed), DestinationTaken: true)
+            : own;
     }
 
     /// <summary>Starts a download, first checking the index for a conflicting (Uri, DestinationPath)
@@ -356,14 +386,31 @@ public sealed class DownloadManager : IDisposable
         ResolveConflictAsync(Uri uri, string? destinationPath, ConflictResolution? resolution)
     {
         var resolvedPath = ResolvePath(uri, destinationPath);
-        var conflict = await _repository.CheckConflictAsync(uri.AbsoluteUri, resolvedPath);
+        var conflict = await FindConflictAsync(uri, resolvedPath);
 
         if (conflict.HasConflict)
         {
             if (resolution is null)
                 return (false, default, resolvedPath, conflict, null);
 
-            if (resolution is ConflictResolution.Resume)
+            // Restarting a row whose path another download has since taken over would put two
+            // downloads on one working file, just like adding a second one (#107).
+            if (!conflict.DestinationTaken && resolution is ConflictResolution.Resume or ConflictResolution.Overwrite
+                && (await _repository.GetByDestinationAsync(resolvedPath)).Any(r => r.Id != conflict.ExistingRecord!.Id && r.IsUnfinished))
+                return (false, default, resolvedPath, null, "Another download in the list is saving to the same file. Remove or finish it first.");
+
+            if (conflict.DestinationTaken && resolution is ConflictResolution.Resume or ConflictResolution.Overwrite)
+            {
+                if (resolution is ConflictResolution.Resume)
+                    return (false, default, resolvedPath, null, "The file belongs to something else, so this download can't resume it. Overwrite it or use another name.");
+                if (!conflict.CanOverwrite)
+                    return (false, default, resolvedPath, null, "Another download is saving to this file. Use another name.");
+
+                // The caller agreed to replace the file. There is no row to restart, so from here on this
+                // is an ordinary new download; the finished file takes the old one's place.
+                conflict = new ConflictCheckResult(false, null);
+            }
+            else if (resolution is ConflictResolution.Resume)
             {
                 if (conflict.ExistingRecord!.State == DownloadState.Completed)
                     return (false, default, resolvedPath, conflict, "Download already completed.");
@@ -378,7 +425,7 @@ public sealed class DownloadManager : IDisposable
             else if (resolution is ConflictResolution.RenameDestination rename)
             {
                 var renamedPath = ResolvePath(uri, rename.NewPath);
-                var renameConflict = await _repository.CheckConflictAsync(uri.AbsoluteUri, renamedPath);
+                var renameConflict = await FindConflictAsync(uri, renamedPath);
                 if (renameConflict.HasConflict)
                     return (false, default, resolvedPath, renameConflict, null);
                 resolvedPath = renamedPath;

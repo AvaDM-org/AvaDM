@@ -142,6 +142,9 @@ public static class DebugHarness
                     add.Url = Arg(args, "--url") ?? SampleLinks()[0];
                     ApplyStartFlags(add.StartOptions);
                     if (args.Contains("--advanced")) add.IsAdvancedExpanded = true;
+                    // Presses Add, e.g. to show the conflict panel for a --url whose file name is taken.
+                    if (args.Contains("--submit"))
+                        DispatcherTimer.RunOnce(() => add.SubmitCommand.Execute(null), TimeSpan.FromMilliseconds(500));
                 }
                 else if (list.ActiveBulkImport is { } bulk)
                 {

@@ -21,6 +21,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
   limit instead of being requested again endlessly (#106).
 - Files without an extension, such as `LICENSE`, are saved where you asked instead of inside new folders of the same
   name, and can be opened from the list again (#108).
+- Two links with the same file name no longer write to the same file, and a file already in the folder is no longer
+  replaced without asking. Add download asks what to do and offers a free name; Import downloads uses the free name,
+  such as `file (2).zip`, by itself (#107).
 
 ## [0.4.4] - 2026-12-08
 
