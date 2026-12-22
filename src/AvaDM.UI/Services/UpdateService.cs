@@ -6,6 +6,7 @@ using System.Net.Http.Json;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 using AvaDM.Core;
 using Serilog;
@@ -400,13 +401,9 @@ public sealed class UpdateService(HttpClient httpClient)
     {
         var pid = Environment.ProcessId;
         var scriptPath = Path.Combine(Path.GetTempPath(), $"avadm-update-{Guid.NewGuid():N}.ps1");
-        File.WriteAllText(scriptPath, $"""
-            Wait-Process -Id {pid} -ErrorAction SilentlyContinue
-            Start-Sleep -Milliseconds 500
-            robocopy "{stagingDir}" "{installDir}" /E /IS /IT /NFL /NDL /NJH /NJS
-            Remove-Item -Recurse -Force "{stagingDir}"
-            Start-Process -FilePath "{exePath}"
-            """);
+        // With a BOM: Windows PowerShell 5.1 reads a script without one in the system code page, which
+        // garbles any path with letters outside it (#129).
+        File.WriteAllText(scriptPath, BuildWindowsSwapScript(pid, stagingDir, installDir, exePath), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
         Process.Start(new ProcessStartInfo("powershell.exe")
         {
@@ -414,6 +411,28 @@ public sealed class UpdateService(HttpClient httpClient)
             UseShellExecute = true,
             WindowStyle = ProcessWindowStyle.Hidden,
         });
+    }
+
+    internal static string BuildWindowsSwapScript(int pid, string stagingDir, string installDir, string exePath) => $"""
+        Wait-Process -Id {pid} -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+        robocopy {PowerShellLiteral(stagingDir)} {PowerShellLiteral(installDir)} /E /IS /IT /NFL /NDL /NJH /NJS
+        Remove-Item -Recurse -Force -LiteralPath {PowerShellLiteral(stagingDir)}
+        Start-Process -FilePath {PowerShellLiteral(exePath)}
+        """;
+
+    /// <summary>A single-quoted PowerShell string, in which nothing is expanded (<c>$</c> and backticks are
+    /// valid in folder names). Only quotes need doubling, and PowerShell also accepts the curly ones as quotes.</summary>
+    internal static string PowerShellLiteral(string value)
+    {
+        var escaped = new StringBuilder("'");
+        foreach (var c in value)
+        {
+            if (c is '\'' or '\u2018' or '\u2019' or '\u201A' or '\u201B')
+                escaped.Append(c);
+            escaped.Append(c);
+        }
+        return escaped.Append('\'').ToString();
     }
 
     /// <summary>Starts the freshly-installed build, but only once this process has actually exited.

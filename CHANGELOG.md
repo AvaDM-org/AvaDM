@@ -45,6 +45,7 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - A queue set to Sleep when finished no longer also quits AvaDM: it is still running when the computer wakes up (#127).
 - Linux: when started from another program that is an AppImage, AvaDM no longer takes that program's file for its own,
   which an update would have replaced (#128).
+- Windows portable: updating works when the folder's path has non-English letters or characters such as `$` (#129).
 
 ## [0.4.4] - 2026-12-08
 
