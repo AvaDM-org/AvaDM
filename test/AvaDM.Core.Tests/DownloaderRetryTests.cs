@@ -189,6 +189,45 @@ public sealed class DownloaderRetryTests : IDisposable
         Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task WaitingForTheSpeedLimit_IsNotAStall()
+    {
+        var payload = CreatePayload(320_000);
+        var gets = 0;
+        // Four connections share 100 KB/s, so each waits far longer than the timeout for its turn.
+        var handle = await StartAsync("limited.bin", (request, _) =>
+        {
+            if (request.Method == HttpMethod.Head)
+                return Task.FromResult(Ranged(HttpStatusCode.OK, payload));
+            Interlocked.Increment(ref gets);
+            return Task.FromResult(Partial(request, payload));
+        }, chunkCount: 4, inactivityTimeout: TimeSpan.FromMilliseconds(300), speedLimit: 100_000);
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(4, gets);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task BodyThatGoesSilent_IsStillAStall()
+    {
+        var payload = CreatePayload(300_000);
+        var gets = 0;
+        var handle = await StartAsync("silent-body.bin", request =>
+        {
+            var body = request.Method != HttpMethod.Head && Interlocked.Increment(ref gets) == 1
+                ? new SilentStream(payload[..100_000])
+                : new MemoryStream(payload);
+            var response = Streamed(body);
+            response.Content.Headers.ContentLength = payload.Length;
+            return response;
+        }, inactivityTimeout: TimeSpan.FromMilliseconds(300));
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, gets);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+    }
+
     /// <summary>A correct 206 for the request's range.</summary>
     private static HttpResponseMessage Partial(HttpRequestMessage request, byte[] payload)
     {
@@ -262,12 +301,13 @@ public sealed class DownloaderRetryTests : IDisposable
         return response;
     }
 
-    private Task<DownloadHandle> StartAsync(string fileName, Func<HttpRequestMessage, HttpResponseMessage> respond, int chunkCount = 5) =>
-        StartAsync(fileName, (request, _) => Task.FromResult(respond(request)), chunkCount);
+    private Task<DownloadHandle> StartAsync(string fileName, Func<HttpRequestMessage, HttpResponseMessage> respond, int chunkCount = 5,
+        TimeSpan? inactivityTimeout = null) =>
+        StartAsync(fileName, (request, _) => Task.FromResult(respond(request)), chunkCount, inactivityTimeout);
 
     private async Task<DownloadHandle> StartAsync(
         string fileName, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond, int chunkCount = 5,
-        TimeSpan? inactivityTimeout = null)
+        TimeSpan? inactivityTimeout = null, long? speedLimit = null)
     {
         var client = new HttpClient(new StubHandler(respond)) { Timeout = Timeout.InfiniteTimeSpan };
         var manager = new DownloadManager(client, new DownloadSettings
@@ -280,7 +320,8 @@ public sealed class DownloaderRetryTests : IDisposable
             DefaultInactivityTimeout = inactivityTimeout ?? TimeSpan.FromSeconds(5),
             DefaultAutoRetryAttempts = 0,
         });
-        var added = await manager.AddDownloadAsync(new Uri("http://example.invalid/" + fileName), Path.Combine(_tempDirectory, fileName));
+        var added = await manager.AddDownloadAsync(new Uri("http://example.invalid/" + fileName), Path.Combine(_tempDirectory, fileName),
+            new DownloadOptions { InitialSpeedLimitBytesPerSecond = speedLimit });
         Assert.True(added.Success, added.Error);
         return added.Handle!;
     }
@@ -315,6 +356,18 @@ public sealed class DownloaderRetryTests : IDisposable
         {
             length = 0;
             return false;
+        }
+    }
+
+    /// <summary>Delivers its bytes, then never answers again.</summary>
+    private sealed class SilentStream(byte[] data) : MemoryStream(data)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await base.ReadAsync(buffer, cancellationToken);
+            if (read == 0)
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            return read;
         }
     }
 
