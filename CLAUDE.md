@@ -21,7 +21,7 @@ The core targets `net10.0` and exposes a live `DownloadHandle` for each transfer
 
 ### HTTP transfer mechanism
 
-1. Send `HEAD` and require `Content-Length`; inspect `Accept-Ranges: bytes`.
+1. Send `HEAD` for `Content-Length` and `Accept-Ranges: bytes`; if it is refused, ask with a one-byte ranged GET (`ReadSizeAsync`, inside the retry pipeline). With no size at all the file is downloaded as one non-resumable stream.
 2. For range-capable servers, split the file into concurrent ranges (five by default, configurable through `DownloadSettings` or `DownloadOptions`).
 3. Pre-allocate `<destination>.avadm`, open one shared handle with `File.OpenHandle`, and write each response with `RandomAccess.WriteAsync` at explicit offsets. This avoids a shared `FileStream` cursor and permits non-overlapping chunk tasks to write safely.
 4. Send each range request with `HttpCompletionOption.ResponseHeadersRead` and stream response bytes directly to disk.

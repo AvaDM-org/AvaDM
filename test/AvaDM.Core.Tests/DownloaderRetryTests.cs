@@ -138,6 +138,68 @@ public sealed class DownloaderRetryTests : IDisposable
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.MethodNotAllowed)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task HeadRefused_StillUsesRanges(HttpStatusCode refusal)
+    {
+        var payload = CreatePayload(300_000);
+        var handle = await StartAsync("refused.bin", request =>
+        {
+            if (request.Method == HttpMethod.Head)
+                return Ranged(refusal, new byte[14]);
+            return Partial(request, payload);
+        });
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(5, handle.Chunks.Count);
+        Assert.Equal(payload.Length, handle.TotalBytes);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task HeadAndRangesRefused_FallsBackToAPlainGet()
+    {
+        var payload = CreatePayload(1000);
+        var handle = await StartAsync("plain.bin", request =>
+            request.Method == HttpMethod.Head || request.Headers.Range is not null
+                ? Ranged(HttpStatusCode.Forbidden, new byte[14])
+                : Streamed(new MemoryStream(payload)));
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task HeadRefusedAndServerBusy_IsRetried()
+    {
+        var payload = CreatePayload(300_000);
+        var gets = 0;
+        var handle = await StartAsync("busy.bin", request =>
+        {
+            if (request.Method == HttpMethod.Head)
+                return Ranged(HttpStatusCode.MethodNotAllowed, []);
+            return Interlocked.Increment(ref gets) == 1
+                ? Ranged(HttpStatusCode.ServiceUnavailable, [])
+                : Partial(request, payload);
+        });
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(5, handle.Chunks.Count);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>A correct 206 for the request's range.</summary>
+    private static HttpResponseMessage Partial(HttpRequestMessage request, byte[] payload)
+    {
+        var range = request.Headers.Range!.Ranges.Single();
+        var (from, to) = ((int)range.From!.Value, (int)range.To!.Value);
+        var response = Ranged(HttpStatusCode.PartialContent, payload[from..(to + 1)]);
+        response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, payload.Length);
+        return response;
+    }
+
+    [Theory]
     [InlineData(true)] // never answered
     [InlineData(false)] // connection dropped
     public async Task SizeCheckThatFails_IsRetried(bool hangs)

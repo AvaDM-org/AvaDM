@@ -29,6 +29,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
   (#113).
 - A server that accepts the connection but never answers no longer leaves a download at Running forever. The first
   request now has the same timeout and retries as the rest of the download (#114).
+- Downloads from servers that refuse the usual size check (HEAD) can now be resumed and use several connections, when
+  the server supports it. They used to run as one connection of unknown size, even when Add download said the link
+  supports resume (#115).
 
 ## [0.4.4] - 2026-12-08
 
