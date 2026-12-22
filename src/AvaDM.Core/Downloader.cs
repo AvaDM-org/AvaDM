@@ -237,16 +237,37 @@ public class Downloader
         using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stallCts.CancelAfter(stallTimeout);
 
-        using var request = new HttpRequestMessage(HttpMethod.Head, uri);
-        using var response = await SendWithStallWatchdogAsync(request, stallCts, stallTimeout, cancellationToken);
-        if (response.IsSuccessStatusCode)
-            return (response.Content.Headers.ContentLength, response.Headers.AcceptRanges.Contains("bytes"));
+        using (var head = new HttpRequestMessage(HttpMethod.Head, uri))
+        using (var response = await SendWithStallWatchdogAsync(head, stallCts, stallTimeout, cancellationToken))
+        {
+            if (response.IsSuccessStatusCode)
+                return (response.Content.Headers.ContentLength, response.Headers.AcceptRanges.Contains("bytes"));
 
-        // A server that refuses HEAD (404/403/405...) still answers it with a body - its error
-        // page - and that page's Content-Length says nothing about the file. Trusting it once
-        // made a multi-GB download "complete" as a 14-byte file (#94). Treat the size and Range
-        // support as unknown; the GET that follows has its own status check.
-        handle.Log($"Server answered the size check with HTTP {(int)response.StatusCode}; downloading without a known size.");
+            // A server that refuses HEAD (404/403/405...) still answers it with a body - its error
+            // page - and that page's Content-Length says nothing about the file. Trusting it once
+            // made a multi-GB download "complete" as a 14-byte file (#94). Ask with a GET instead.
+            handle.Log($"Server answered the size check with HTTP {(int)response.StatusCode}; asking with a range request instead.");
+        }
+
+        // One byte is enough: a server with Range support answers 206 and gives the full size in
+        // Content-Range. The Add download dialog's LinkProbe asks the same way (#115).
+        using var get = new HttpRequestMessage(HttpMethod.Get, uri);
+        get.Headers.Range = new RangeHeaderValue(0, 0);
+        using var ranged = await SendWithStallWatchdogAsync(get, stallCts, stallTimeout, cancellationToken);
+        switch (ranged.StatusCode)
+        {
+            case HttpStatusCode.PartialContent:
+                return ranged.Content.Headers.ContentRange is { From: 0, Length: { } total } ? (total, true) : (null, false);
+            case HttpStatusCode.OK:
+                // The whole file, Range ignored: the size is real, but it can't be split or resumed.
+                return (ranged.Content.Headers.ContentLength, false);
+            case HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError:
+                ranged.EnsureSuccessStatusCode(); // throws; the retry pipeline decides
+                break;
+        }
+
+        // Refused as well, perhaps only because of the Range header: the plain GET that follows has
+        // its own status check.
         return (null, false);
     }
 
