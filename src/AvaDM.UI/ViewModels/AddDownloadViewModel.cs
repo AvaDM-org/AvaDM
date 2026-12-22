@@ -6,6 +6,7 @@ using AvaDM.UI.Services;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Serilog;
 
 namespace AvaDM.UI.ViewModels;
 
@@ -337,9 +338,6 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
         }
 
         var chunkCount = (int)Connections;
-        IsBusy = true;
-        var conflict = await _downloadManager.CheckConflictAsync(uri, destination);
-
         _pendingUri = uri;
         _pendingDestination = destination;
         _pendingOptions = new DownloadOptions
@@ -348,21 +346,21 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
             InitialSpeedLimitBytesPerSecond = limit,
         };
 
-        if (conflict.HasConflict)
+        await RunGuardedAsync(async () =>
         {
-            await ShowConflictAsync(conflict, destination);
-            IsBusy = false;
-            return;
-        }
-
-        await CompleteAddAsync(resolution: null);
+            var conflict = await _downloadManager.CheckConflictAsync(uri, destination);
+            if (conflict.HasConflict)
+                await ShowConflictAsync(conflict, destination);
+            else
+                await CompleteAddAsync(resolution: null);
+        });
     }
 
     [RelayCommand(CanExecute = nameof(CanResolveConflict))]
-    private async Task ResolveResume() => await CompleteAddAsync(new ConflictResolution.Resume());
+    private async Task ResolveResume() => await RunGuardedAsync(() => CompleteAddAsync(new ConflictResolution.Resume()));
 
     [RelayCommand(CanExecute = nameof(CanResolveConflict))]
-    private async Task ResolveOverwrite() => await CompleteAddAsync(new ConflictResolution.Overwrite());
+    private async Task ResolveOverwrite() => await RunGuardedAsync(() => CompleteAddAsync(new ConflictResolution.Overwrite()));
 
     [RelayCommand(CanExecute = nameof(CanResolveConflict))]
     private async Task ResolveRename()
@@ -382,7 +380,7 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
         }
 
         _pendingDestination = destination;
-        await CompleteAddAsync(new ConflictResolution.RenameDestination(destination));
+        await RunGuardedAsync(() => CompleteAddAsync(new ConflictResolution.RenameDestination(destination)));
     }
 
     private string? _freeDestination;
@@ -448,9 +446,28 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
         return Path.Combine(directory, name);
     }
 
-    private async Task CompleteAddAsync(ConflictResolution? resolution)
+    /// <summary>Keeps the dialog busy while <paramref name="action"/> runs. A disk or database error is shown in the
+    /// dialog, which stays open and usable, instead of ending the app.</summary>
+    private async Task RunGuardedAsync(Func<Task> action)
     {
         IsBusy = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (RecoverableErrors.Matches(ex))
+        {
+            Log.Error(ex, "Adding a download failed");
+            ErrorMessage = $"Couldn't add the download: {ex.GetBaseException().Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task CompleteAddAsync(ConflictResolution? resolution)
+    {
         HasConflict = false;
         AddDownloadResult result;
         if (StartOptions.RunOnceStartLocal is { } start)
@@ -464,8 +481,6 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
             var queueId = StartOptions.QueueId;
             result = await _downloadManager.AddDownloadAsync(_pendingUri!, _pendingDestination, _pendingOptions, resolution, queueId);
         }
-
-        IsBusy = false;
 
         if (!result.Success)
         {

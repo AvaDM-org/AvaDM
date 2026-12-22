@@ -37,6 +37,8 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
     }
 
+    private MainWindowViewModel? _mainWindowViewModel;
+
     public override void OnFrameworkInitializationCompleted()
     {
         // Registered before anything else runs, per Avalonia's documented strategy - covers
@@ -45,6 +47,7 @@ public partial class App : Application
         // e.Handled is deliberately left false: this is a download manager mid-transfer, and
         // Avalonia's own docs warn that continuing after an unknown UI exception can leave the
         // app in an inconsistent state - safer to log, offer to report, and let it terminate.
+        // The exception is a disk or database error: its cause is known and outside the app.
         Dispatcher.UIThread.UnhandledException += (_, e) =>
         {
             // A cancellation is never a crash. Known source: Avalonia's Linux tray icon cancels its
@@ -53,6 +56,16 @@ public partial class App : Application
             if (AppLogging.IsCancellation(e.Exception))
             {
                 Log.Information(e.Exception, "Ignored a task cancellation on the UI thread");
+                e.Handled = true;
+                return;
+            }
+
+            // Closing would also stop every running download. Before the main view model exists there
+            // is nowhere to show it and no app worth keeping, so a startup failure still ends here.
+            if (RecoverableErrors.Matches(e.Exception) && _mainWindowViewModel is { } main)
+            {
+                Log.Error(e.Exception, "Disk or database error on the UI thread");
+                main.ShowErrorToast(e.Exception.GetBaseException().Message);
                 e.Handled = true;
                 return;
             }
@@ -124,6 +137,7 @@ public partial class App : Application
                     Log.Information("Quitting: requested by the app itself (a queue's when-finished Quit, or a restart to apply an update)");
                     desktop.Shutdown();
                 });
+            _mainWindowViewModel = mainWindowViewModel;
             var window = new MainWindow { DataContext = mainWindowViewModel };
 #if DEBUG
             if (AvaDM.UI.Debug.DebugHarness.IsHarnessRun(desktop.Args ?? []))
