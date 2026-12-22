@@ -116,9 +116,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void RunQueueFinishedAction(QueueFinishedAction action)
     {
-        if (action != QueueFinishedAction.QuitApp)
-            PowerActions.Run(action);
-        _requestAppExit();
+        PowerActions.Run(action);
+        if (PowerActions.QuitsApp(action))
+            _requestAppExit();
     }
 
     /// <summary>Exposed so <see cref="Services.TrayIconService"/> can reach the live downloads

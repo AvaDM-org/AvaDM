@@ -40,6 +40,14 @@ public class PowerActionsTests
         Assert.Null(PowerActions.CommandFor(QueueFinishedAction.QuitApp, platform));
     }
 
+    [Theory]
+    [InlineData(QueueFinishedAction.QuitApp, true)]
+    [InlineData(QueueFinishedAction.Shutdown, true)]
+    [InlineData(QueueFinishedAction.Sleep, false)]
+    [InlineData(QueueFinishedAction.DoNothing, false)]
+    public void OnlyQuitAndShutdownEndTheApp(QueueFinishedAction action, bool quits) =>
+        Assert.Equal(quits, PowerActions.QuitsApp(action));
+
     [Fact]
     public void RunningQuitOrDoNothing_StartsNoProcessAndDoesNotThrow()
     {

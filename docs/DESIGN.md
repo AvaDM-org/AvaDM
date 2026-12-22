@@ -474,7 +474,7 @@ Quit AvaDM, Sleep and Shut down never run instantly. When a queue finishes with 
 - If any download starts or resumes while the countdown runs (for example another queue opens), cancel the countdown and do nothing. Built as a once-a-second check for a transferring download that was not transferring when the countdown began.
 - If the user quits AvaDM during the countdown, no action runs.
 - Do not use the countdown for "Do nothing".
-- Sleep and Shut down are the OS actions: use the platform call (Windows `SetSuspendState` and `shutdown`, macOS `pmset`/AppleScript, Linux `systemctl suspend` and `poweroff`) and log failures to the log folder. The Settings row and the Scheduler hint text state that the countdown exists: "AvaDM counts down first (set in Settings, Downloads), and you can cancel it."
+- Sleep and Shut down are the OS actions: use the platform call (Windows `SetSuspendState` and `shutdown`, macOS `pmset`/AppleScript, Linux `systemctl suspend` and `poweroff`) and log failures to the log folder. Quit and Shut down also exit AvaDM; after Sleep it keeps running. The Settings row and the Scheduler hint text state that the countdown exists: "AvaDM counts down first (set in Settings, Downloads), and you can cancel it."
 
 ## 9a. Scope and staging
 
