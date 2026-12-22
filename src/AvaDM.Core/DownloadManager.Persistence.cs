@@ -65,7 +65,7 @@ public sealed partial class DownloadManager
             // handler then logs as an alarming "Unobserved task exception" even though the
             // failure is already handled cleanly below via handle.State.
             if (t.Exception is not null)
-                handle.Log($"Download failed: {t.Exception.GetBaseException().Message}");
+                handle.Log($"Download failed: {ProxyErrors.Describe(t.Exception.InnerException) ?? t.Exception.GetBaseException().Message}");
 
             // FinalizeDownloadAsync catches and logs its own exceptions - it won't fault this.
             await FinalizeDownloadAsync(id, handle);

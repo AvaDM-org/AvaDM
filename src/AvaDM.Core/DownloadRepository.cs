@@ -119,6 +119,14 @@ public sealed class DownloadRepository(string dbPath)
         await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @table", new { table }, cancellationToken: ct)) > 0;
 
+    /// <summary>Makes a file readable by this user only: the database can hold the proxy password. On Windows the
+    /// per-user data directory already does that.</summary>
+    public static void RestrictToOwner(string path)
+    {
+        if (!OperatingSystem.IsWindows() && File.Exists(path))
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+
     /// <summary>Writes a consistent copy of the database next to it (<c>&lt;db&gt;.bak-v&lt;old&gt;</c>)
     /// before the first migration past <paramref name="fromVersion"/>, so a bad migration can't cost
     /// a user their download history. <c>VACUUM INTO</c> is used rather than a file copy because the
@@ -129,6 +137,7 @@ public sealed class DownloadRepository(string dbPath)
         if (File.Exists(backupPath))
             return;
         await connection.ExecuteAsync(new CommandDefinition("VACUUM INTO @path", new { path = backupPath }, cancellationToken: ct));
+        RestrictToOwner(backupPath);
     }
 
     /// <summary>Schema version 1: the <c>Queues</c> table, the well-known Main queue, and

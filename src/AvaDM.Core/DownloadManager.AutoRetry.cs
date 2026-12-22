@@ -31,6 +31,10 @@ public sealed partial class DownloadManager
         if (limit <= 0)
             return null;
 
+        // The same login would be refused every time, and repeated tries can lock an account.
+        if (ProxyErrors.IsLoginRefused(handle.Completion.Exception?.InnerException))
+            return null;
+
         var attempt = _autoRetryAttempts.AddOrUpdate(id, 1, (_, count) => count + 1);
         if (attempt > limit)
             return null;

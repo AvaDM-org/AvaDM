@@ -9,6 +9,20 @@ Each released version below has a matching `vX.Y.Z` git tag. `.github/workflows/
 the section for the tag it is building and uses it as the GitHub Release notes, so **a release will
 fail fast if its version has no section here**. Add the entry before pushing the tag.
 
+## [0.4.6] - Unreleased
+
+### Added
+
+- Proxy settings, in Settings > Network. AvaDM can follow your system's proxy, use an HTTP or SOCKS5 proxy you enter
+  (with a login if it needs one), or connect directly. The choice covers downloads, link checks and updates, and applies
+  without a restart (#151).
+
+### Changed
+
+- On Linux, AvaDM now follows the proxy set in your desktop's network settings. It used to look only at the proxy
+  environment variables. Choose **No proxy** in Settings > Network to keep connecting directly (#151).
+- On Linux and macOS, AvaDM's database can only be read by your own user account (#151).
+
 ## [0.4.5] - 2026-12-22
 
 ### Added

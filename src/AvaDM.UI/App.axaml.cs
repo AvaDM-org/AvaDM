@@ -16,7 +16,8 @@ namespace AvaDM.UI;
 
 public partial class App : Application
 {
-    /// <summary>Shared for the process lifetime, exactly like AvaDM.Console/Program.cs's single
+    /// <summary>Made by <see cref="AppProxy.CreateClient"/>, so everything it sends follows Settings > Network.
+    /// Shared for the process lifetime, exactly like AvaDM.Console/Program.cs's single
     /// <c>HttpClient</c> - one client backs every concurrent chunk task across every download.
     /// No explicit Dispose: this lives as long as the app process does, and disposing an
     /// `HttpClient` mid-shutdown buys nothing a desktop app needs.</summary>
@@ -124,7 +125,10 @@ public partial class App : Application
                 AvaDM.UI.Debug.DemoData.SeedAsync(settings).GetAwaiter().GetResult();
             }
 #endif
-            _httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            var proxyStore = new ProxySettingsStore(uiPreferences, new SecretsRepository(settings.GetResolvedRepositoryPath()));
+            var proxy = new AppProxy(SystemProxy.Create()) { Settings = proxyStore.LoadAsync().GetAwaiter().GetResult() };
+            Log.Information("Proxy setting: {Proxy}", proxy.Settings.ToString());
+            _httpClient = proxy.CreateClient();
             var downloadManager = new DownloadManager(_httpClient, settings);
             // Queue schedules only act while this runs, so it starts with the app, not on first use.
             downloadManager.StartScheduling();
@@ -132,7 +136,8 @@ public partial class App : Application
 
             var mainWindowViewModel = new MainWindowViewModel(
                 downloadManager, settings, uiPreferences, ThemeManager, closeToTray, doubleClickAction,
-                autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup, updateService, new LinkProbe(_httpClient), () =>
+                autoUpdateEnabled, includePrereleases, autoResumeDownloadsOnStartup, updateService, new LinkProbe(_httpClient, proxy.GetProxy),
+                new ProxyViewModel(proxy, proxyStore), () =>
                 {
                     Log.Information("Quitting: requested by the app itself (a queue's when-finished Quit, or a restart to apply an update)");
                     desktop.Shutdown();

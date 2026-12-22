@@ -59,7 +59,7 @@ public sealed class ThemeCardViewModel(ThemeDefinition theme, bool isSelected)
 }
 
 /// <summary>
-/// Settings (docs/DESIGN.md section 6): General, Downloads, Appearance, Storage and About &amp; updates. <b>Settings apply
+/// Settings (docs/DESIGN.md section 6): General, Downloads, Network, Appearance, Storage and About &amp; updates. <b>Settings apply
 /// immediately</b>; there is no Save button. The Downloads fields are validated per field: an invalid value is shown inline
 /// and not applied, and a change to the concurrency limit re-admits queued downloads
 /// (<c>EnforceConcurrencyLimitAsync</c> / <c>AdmitQueuedDownloadsAsync</c>). UI preferences persist through
@@ -97,6 +97,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         bool includePrereleases,
         bool autoResumeDownloadsOnStartup,
         UpdateService updateService,
+        ProxyViewModel proxy,
         Action<UpdateCheckResult> onUpdateAvailable,
         Action requestAppExit)
     {
@@ -106,6 +107,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _themes = themes;
         _navigateToDownloads = navigateToDownloads;
         _updateService = updateService;
+        Proxy = proxy;
         _onUpdateAvailable = onUpdateAvailable;
         _requestAppExit = requestAppExit;
 
@@ -143,11 +145,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     // ===== navigation =====
 
-    public IReadOnlyList<string> PageNames { get; } = ["General", "Downloads", "Appearance", "Storage", "About & updates"];
+    public IReadOnlyList<string> PageNames { get; } = ["General", "Downloads", "Network", "Appearance", "Storage", "About & updates"];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneralPage))]
     [NotifyPropertyChangedFor(nameof(IsDownloadsPage))]
+    [NotifyPropertyChangedFor(nameof(IsNetworkPage))]
     [NotifyPropertyChangedFor(nameof(IsAppearancePage))]
     [NotifyPropertyChangedFor(nameof(IsStoragePage))]
     [NotifyPropertyChangedFor(nameof(IsAboutPage))]
@@ -155,15 +158,22 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public bool IsGeneralPage => PageIndex == 0;
     public bool IsDownloadsPage => PageIndex == 1;
-    public bool IsAppearancePage => PageIndex == 2;
-    public bool IsStoragePage => PageIndex == 3;
-    public bool IsAboutPage => PageIndex == 4;
+    public bool IsNetworkPage => PageIndex == 2;
+    public bool IsAppearancePage => PageIndex == 3;
+    public bool IsStoragePage => PageIndex == 4;
+    public bool IsAboutPage => PageIndex == 5;
 
     [RelayCommand]
     private void ShowPage(string index) => PageIndex = int.TryParse(index, out var i) ? i : 0;
 
     /// <summary>Opens Settings > About &amp; updates (the update notice's "Update now" lands here).</summary>
-    public void ShowAbout() => PageIndex = 4;
+    public void ShowAbout() => PageIndex = 5;
+
+    /// <summary>Opens Settings > Appearance (a dropped theme file lands here).</summary>
+    public void ShowAppearance() => PageIndex = 3;
+
+    /// <summary>The Network page.</summary>
+    public ProxyViewModel Proxy { get; }
 
     [RelayCommand]
     private void CloseSettings() => _navigateToDownloads();

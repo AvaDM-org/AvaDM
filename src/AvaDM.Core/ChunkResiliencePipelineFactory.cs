@@ -53,6 +53,9 @@ public static class ChunkResiliencePipelineFactory
     // and 408/429/5xx. Other 4xx (404, 403, ...) are permanent - retrying just wastes time.
     private static bool IsTransientHttpError(HttpRequestException ex)
     {
+        if (ProxyErrors.IsLoginRefused(ex))
+            return false;
+
         if (ex.StatusCode is null)
             return true;
 
