@@ -7,7 +7,7 @@ namespace AvaDM.UI.Tests;
 
 public sealed class LinkProbeTests : IDisposable
 {
-    private readonly HttpListener _listener = new();
+    private readonly HttpListener _listener;
     private readonly Uri _baseUri;
     private readonly HttpClient _client = new() { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -17,16 +17,15 @@ public sealed class LinkProbeTests : IDisposable
         while (true)
         {
             port = Random.Shared.Next(41000, 49000);
+            // A new one for each attempt: a Start() that fails because the port is taken also disposes the listener.
+            _listener = new HttpListener();
             try
             {
                 _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
                 _listener.Start();
                 break;
             }
-            catch (HttpListenerException)
-            {
-                _listener.Prefixes.Clear();
-            }
+            catch (HttpListenerException) { }
         }
 
         _baseUri = new Uri($"http://127.0.0.1:{port}/");
