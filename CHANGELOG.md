@@ -11,6 +11,13 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ## [0.4.5] - Unreleased
 
+### Added
+
+- Two new built-in themes: **Cherry dark** (red) and **Grape dark** (purple) (#144).
+- A theme designer in Settings > Appearance. Start from a ready-made palette or any theme, click a part of the live preview
+  to change its colour, undo freely, and get a warning when text would be hard to read. Your themes can also be
+  duplicated, exported and removed from their card's menu (#144).
+
 ### Changed
 
 - The details of a running download show one progress bar for the whole file, with each connection filling its own part,

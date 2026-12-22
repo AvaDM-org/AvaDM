@@ -22,9 +22,13 @@ public sealed class ThemeTests
         { "frost.theme.json", "Frost.axaml" },
     };
 
+    /// <summary>Every shipped theme file; only the default of each variant also has a static axaml copy (BuiltIns).</summary>
+    public static TheoryData<string> ThemeFiles => new(Directory
+        .EnumerateFiles(Path.Combine(UiProjectDirectory(), "Assets", "Themes"), "*.theme.json").Select(f => Path.GetFileName(f)).Order());
+
     [Theory]
-    [MemberData(nameof(BuiltIns))]
-    public void BuiltInTheme_ParsesEveryToken(string json, string _)
+    [MemberData(nameof(ThemeFiles))]
+    public void BuiltInTheme_ParsesEveryToken(string json)
     {
         var theme = ThemeDefinition.Parse(ThemeJson(json), fallback: null, builtIn: true);
 
@@ -89,8 +93,8 @@ public sealed class ThemeTests
     }
 
     [Theory]
-    [MemberData(nameof(BuiltIns))]
-    public void BuiltInThemes_SecondaryTextReaches4_5OnTheSolidWindow(string json, string _)
+    [MemberData(nameof(ThemeFiles))]
+    public void BuiltInThemes_SecondaryTextReaches4_5OnTheSolidWindow(string json)
     {
         var theme = ThemeDefinition.Parse(ThemeJson(json), null, builtIn: true);
 

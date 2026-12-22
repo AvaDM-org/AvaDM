@@ -134,11 +134,11 @@ Tell a queue what to do when everything in it is done: quit AvaDM, put the compu
 
 ### Make it yours
 
-Choose between the dark **Dark glass** theme and the light **Frost** theme, adjust how see-through the window is, or load a theme someone else made.
+Choose one of four themes (**Dark glass**, **Frost**, **Cherry dark** and **Grape dark**), adjust how see-through the window is, design your own theme with a live preview, or load one someone else made.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/appearance-dark.webp">
-  <img src="docs/readme/appearance-light.webp" alt="The Appearance settings, with Dark glass and Frost theme cards and a Glass effect slider.">
+  <img src="docs/readme/appearance-light.webp" alt="The Appearance settings, with cards for the four built-in themes, a New theme button and a Glass effect slider.">
 </picture>
 
 ### And the little things

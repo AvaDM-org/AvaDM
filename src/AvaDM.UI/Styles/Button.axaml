@@ -208,9 +208,22 @@
     <Setter Property="Background" Value="{DynamicResource Hover}" />
   </Style>
 
+  <!-- A colour in the theme designer's list; .wrap lets a readability warning take two lines. -->
+  <Style Selector="Button.menuRow.token.current">
+    <Setter Property="Background" Value="{DynamicResource Sel}" />
+  </Style>
+  <Style Selector="Button.menuRow.wrap">
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="MinHeight" Value="{StaticResource HeightMenuItem}" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+
   <!-- Icons and text inside a button follow the button's own Foreground (hover/disabled/variants). -->
   <Style Selector="Button ctl|Icon">
     <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" />
+  </Style>
+  <Style Selector="Button ctl|Icon.problem">
+    <Setter Property="Foreground" Value="{DynamicResource Warn}" />
   </Style>
   <Style Selector="Button.dropdown TextBlock.label">
     <Setter Property="Foreground" Value="{DynamicResource Fg3}" />

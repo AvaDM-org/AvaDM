@@ -1,0 +1,34 @@
+{
+  "formatVersion": 1,
+  "id": "grape-dark",
+  "name": "Grape dark",
+  "variant": "Dark",
+  "colorOrder": "AARRGGBB (Avalonia order: alpha first, unlike CSS #RRGGBBAA)",
+  "solidFallback": {
+    "Glass": "#FF140F1E"
+  },
+  "colors": {
+    "Glass": "#9E140E1F",
+    "Edge": "#1AFFFFFF",
+    "Fg": "#FFF2EFF8",
+    "Fg2": "#CCF2EFF8",
+    "Fg3": "#99F2EFF8",
+    "Hair": "#12FFFFFF",
+    "Line": "#21FFFFFF",
+    "LineStrong": "#57FFFFFF",
+    "Field": "#0FFFFFFF",
+    "Surface": "#12FFFFFF",
+    "Sel": "#29A583F5",
+    "Hover": "#0DFFFFFF",
+    "Bar": "#09FFFFFF",
+    "Panel": "#52090512",
+    "Track": "#21FFFFFF",
+    "Accent": "#FFA583F5",
+    "OnAccent": "#FF17082E",
+    "Ok": "#FF5FD8A0",
+    "Warn": "#FFF0B45A",
+    "Bad": "#FFFF8A8A",
+    "Menu": "#EB1F182D",
+    "Scrim": "#730A0612"
+  }
+}

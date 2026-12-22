@@ -17,7 +17,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
-                <!-- Static copies of the two built-in themes (same keys ThemeManager writes at runtime from
+                <!-- Static copies of the default theme of each variant (same keys ThemeManager writes at runtime from
                      the theme JSON); Dark glass is the default, Frost is the Light variant. -->
                 <ResourceInclude Source="/Themes/DarkGlass.axaml" x:Key="Dark" />
                 <ResourceInclude Source="/Themes/Frost.axaml" x:Key="Light" />

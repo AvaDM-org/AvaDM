@@ -36,7 +36,11 @@ public sealed class ThemeCardViewModel(ThemeDefinition theme, bool isSelected)
 {
     public ThemeDefinition Theme { get; } = theme;
     public string Name => Theme.Name;
-    public string Kind => Theme.IsBuiltIn ? (Theme.IsDark ? "Dark" : "Light") : "Imported";
+    public string Kind => Theme.IsBuiltIn ? (Theme.IsDark ? "Dark" : "Light") : "Your theme";
+    public bool IsUserTheme => !Theme.IsBuiltIn;
+    /// <summary>Built-in themes never change: editing one edits a copy.</summary>
+    public string EditText => Theme.IsBuiltIn ? "Edit a copy…" : "Edit…";
+    public string MenuName => $"{Name}: edit, duplicate, export";
     public bool IsSelected { get; set; } = isSelected;
 
     private IBrush B(string token) => new SolidColorBrush(Theme.Colors[token]);
@@ -432,11 +436,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task SelectTheme(ThemeCardViewModel card)
+    private Task SelectTheme(ThemeCardViewModel card) => UseThemeAsync(card.Theme);
+
+    private async Task UseThemeAsync(ThemeDefinition theme)
     {
-        _themes.Apply(card.Theme);
-        await SavePreferenceAsync(UiPreferencesRepository.ThemeIdKey, card.Theme.Id);
-        await SavePreferenceAsync(UiPreferencesRepository.ThemeVariantKey, card.Theme.IsDark ? "Dark" : "Light");
+        _themes.Apply(theme);
+        await SavePreferenceAsync(UiPreferencesRepository.ThemeIdKey, theme.Id);
+        await SavePreferenceAsync(UiPreferencesRepository.ThemeVariantKey, theme.IsDark ? "Dark" : "Light");
     }
 
     /// <summary>Imports a theme file (from the file picker, or dropped on the page): validated, copied into the themes folder and applied.</summary>
@@ -446,9 +452,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         try
         {
             var theme = _themes.Import(path);
-            _themes.Apply(theme);
-            await SavePreferenceAsync(UiPreferencesRepository.ThemeIdKey, theme.Id);
-            await SavePreferenceAsync(UiPreferencesRepository.ThemeVariantKey, theme.IsDark ? "Dark" : "Light");
+            await UseThemeAsync(theme);
         }
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
         {
