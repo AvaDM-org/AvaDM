@@ -932,6 +932,7 @@ public sealed partial class DownloadListViewModel : ViewModelBase, IDownloadRowH
                 else
                 {
                     existing.ApplyQueue(_queues.GetValueOrDefault(record.QueueId));
+                    existing.ApplyAutoRetry(_downloadManager.GetTimeUntilAutoRetry(record.Id));
                     if (!existing.HasActiveHandle)
                     {
                         var handle = _downloadManager.GetActiveHandle(record.Id);

@@ -24,6 +24,9 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - Two links with the same file name no longer write to the same file, and a file already in the folder is no longer
   replaced without asking. Add download asks what to do and offers a free name; Import downloads uses the free name,
   such as `file (2).zip`, by itself (#107).
+- Automatic retries of a failed download now wait before each attempt, from 5 seconds up to 5 minutes, instead of all
+  being used up at once. A short network outage no longer ends a download, and its row shows when the next try is
+  (#113).
 
 ## [0.4.4] - 2026-12-08
 

@@ -339,6 +339,7 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
         DownloadDisplayStatus.OnHold => "On hold in " + (_queue?.Name ?? "Main queue"),
         DownloadDisplayStatus.Queued => HasStartTime ? "Starts " + FormatStart() : "Waiting for a free slot",
         DownloadDisplayStatus.Interrupted => "Not running in this session",
+        DownloadDisplayStatus.Failed when _retryText is not null => _retryText,
         DownloadDisplayStatus.Failed => string.IsNullOrEmpty(LastError) ? "Download failed" : LastError!,
         DownloadDisplayStatus.Cancelled => "Progress discarded",
         _ => string.Empty,
@@ -371,6 +372,26 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
     }
 
     public string QueueName => _queue?.Name ?? "Main queue";
+
+    private string? _retryText;
+
+    /// <summary>Called by the list's once-a-second refresh: while a failed download waits for its automatic retry,
+    /// the row counts down to it.</summary>
+    public void ApplyAutoRetry(TimeSpan? timeLeft)
+    {
+        var text = timeLeft is { } left ? FormatRetry(left) : null;
+        if (text == _retryText)
+            return;
+
+        _retryText = text;
+        NotifyStatusChanged();
+    }
+
+    internal static string FormatRetry(TimeSpan left)
+    {
+        var seconds = Math.Max(1, (int)Math.Ceiling(left.TotalSeconds));
+        return seconds < 60 ? $"Retrying in {seconds} s" : $"Retrying in {seconds / 60} min {seconds % 60} s";
+    }
 
     // ----- actions (section 4 table) -----
 
