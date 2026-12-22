@@ -7,8 +7,9 @@
              x:DataType="vm:SettingsViewModel">
 
   <!-- Settings (docs/DESIGN.md section 6): navigation on a Panel background, one page at a time. Everything applies
-       immediately; there is no Save button. -->
-  <Grid>
+       immediately; there is no Save button. The theme designer covers the whole page while it is open. -->
+  <Panel>
+  <Grid IsVisible="{Binding !IsDesigning}" Classes.blurred="{Binding IsRemovingTheme}">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="{StaticResource GridWidthSettingsNav}" />
       <ColumnDefinition Width="*" />
@@ -276,13 +277,25 @@
       <StackPanel IsVisible="{Binding IsAppearancePage}" Spacing="{StaticResource Space12}">
         <TextBlock Classes="pageTitle" Text="Appearance" />
         <TextBlock Classes="fg3" Text="Choose a theme and how the window looks." Margin="0,0,0,8" />
-        <TextBlock Classes="sectionHeading" Text="THEME" Margin="0,8,0,0" />
+        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+          <TextBlock Classes="sectionHeading" Text="THEME" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space8}">
+            <Button Content="Import theme…" Click="OnImportThemeClick" ToolTip.Tip="Or drop a .json theme file on the window" />
+            <Button Classes="primary" Command="{Binding NewThemeCommand}" AutomationProperties.Name="New theme" ToolTip.Tip="Design a theme, starting from the current one">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <ctl:Icon Data="{StaticResource IconPlus}" Size="14" />
+                <TextBlock Text="New theme" FontWeight="Bold" Foreground="{Binding $parent[Button].Foreground}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
         <ItemsControl ItemsSource="{Binding ThemeCards}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate><WrapPanel ItemSpacing="16" LineSpacing="16" /></ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ThemeCardViewModel">
+              <Panel>
               <Button Classes="ghost" Padding="0" CornerRadius="16" HorizontalContentAlignment="Stretch"
                       Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).SelectThemeCommand}" CommandParameter="{Binding}"
                       AutomationProperties.Name="{Binding Name}">
@@ -312,22 +325,23 @@
                   </StackPanel>
                 </Border>
               </Button>
+              <Button Classes="iconSm ghost" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,16"
+                      AutomationProperties.Name="{Binding MenuName}" ToolTip.Tip="More">
+                <ctl:Icon Data="{StaticResource IconMore}" Size="16" />
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem Header="{Binding EditText}" Click="OnEditThemeClick" />
+                    <MenuItem Header="Duplicate" Click="OnDuplicateThemeClick" />
+                    <MenuItem Header="Export…" Click="OnExportThemeClick" />
+                    <Separator IsVisible="{Binding IsUserTheme}" />
+                    <MenuItem Header="Remove…" Click="OnRemoveThemeClick" IsVisible="{Binding IsUserTheme}" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+              </Panel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Button Classes="ghost" Padding="0" CornerRadius="16" HorizontalAlignment="Left" Click="OnImportThemeClick" AutomationProperties.Name="Import theme">
-          <Border Classes="themeCard">
-            <StackPanel Spacing="{StaticResource Space10}">
-              <Border Height="128" CornerRadius="{StaticResource Radius12}" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1">
-                <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space8}">
-                  <ctl:Icon Data="{StaticResource IconPlus}" Size="22" Classes="fg2" HorizontalAlignment="Center" />
-                  <TextBlock Classes="helper" Text="Drop a .json theme file here" HorizontalAlignment="Center" />
-                </StackPanel>
-              </Border>
-              <TextBlock Classes="rowName" Text="Import theme…" Margin="4,0,4,4" />
-            </StackPanel>
-          </Border>
-        </Button>
         <TextBlock Classes="secondary bad" Text="{Binding ThemeError}" IsVisible="{Binding HasThemeError}" TextWrapping="Wrap" />
         <Border Classes="card warn" IsVisible="{Binding HasThemeNotice}" Padding="14">
           <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space10}">
@@ -393,7 +407,7 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space20}">
               <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space4}">
               <TextBlock Classes="rowName" Text="Themes folder" />
-              <TextBlock Classes="helper" Text="Imported themes are copied here." TextWrapping="Wrap" MaxWidth="440" />
+              <TextBlock Classes="helper" Text="Your own and imported themes are kept here." TextWrapping="Wrap" MaxWidth="440" />
               </StackPanel>
               <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
@@ -504,4 +518,32 @@
       </ScrollViewer>
     </Grid>
   </Grid>
+
+  <ContentControl Content="{Binding Designer}" IsVisible="{Binding IsDesigning}">
+    <ContentControl.ContentTemplate>
+      <DataTemplate x:DataType="vm:ThemeDesignerViewModel"><views:ThemeDesignerView /></DataTemplate>
+    </ContentControl.ContentTemplate>
+  </ContentControl>
+
+  <Panel IsVisible="{Binding IsRemovingTheme}">
+    <Border Classes="scrim" />
+    <ContentControl Content="{Binding RemovingTheme}" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <ContentControl.ContentTemplate>
+        <DataTemplate x:DataType="vm:ThemeCardViewModel">
+          <ctl:DialogShell Title="Remove theme" Width="{StaticResource WidthDialogSmall}"
+                           CloseCommand="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).CancelRemoveThemeCommand}"
+                           ConfirmCommand="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ConfirmRemoveThemeCommand}">
+            <ctl:DialogShell.Footer>
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <Button Content="Cancel" Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).CancelRemoveThemeCommand}" />
+                <Button Classes="danger" Content="Remove theme" Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ConfirmRemoveThemeCommand}" />
+              </StackPanel>
+            </ctl:DialogShell.Footer>
+            <TextBlock Classes="fg2" TextWrapping="Wrap" Text="{Binding Name, StringFormat='&quot;{0}&quot; is deleted from the themes folder. Export it first to keep a copy.'}" />
+          </ctl:DialogShell>
+        </DataTemplate>
+      </ContentControl.ContentTemplate>
+    </ContentControl>
+  </Panel>
+  </Panel>
 </UserControl>

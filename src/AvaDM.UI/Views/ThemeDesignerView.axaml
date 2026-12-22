@@ -1,0 +1,178 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaDM.UI.ViewModels"
+             xmlns:ctl="using:AvaDM.UI.Controls"
+             xmlns:views="using:AvaDM.UI.Views"
+             x:Class="AvaDM.UI.Views.ThemeDesignerView"
+             x:DataType="vm:ThemeDesignerViewModel">
+
+  <!-- Theme designer (docs/DESIGN.md section 7): covers Settings. Colours on the left, a clickable preview in the
+       middle, the picker for the selected colour on the right. Works on a draft until Save. -->
+  <Grid RowDefinitions="Auto,*">
+    <Border Classes="bar hairBottom" Height="{StaticResource HeightTopBar}" WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Space12}" Margin="12,0,20,0">
+        <Button Classes="iconSm" Command="{Binding BackCommand}" VerticalAlignment="Center" AutomationProperties.Name="Back to Appearance" ToolTip.Tip="Back to Appearance">
+          <ctl:Icon Data="{StaticResource IconChevronLeft}" Size="14" />
+        </Button>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space12}" VerticalAlignment="Center">
+          <TextBox x:Name="NameBox" Width="200" MaxLength="60" Text="{Binding Name, Mode=TwoWay}" Classes.invalid="{Binding !HasName}" PlaceholderText="Theme name"
+                   AutomationProperties.Name="Theme name" />
+          <ListBox Theme="{StaticResource SegmentedListBox}" SelectedIndex="{Binding VariantIndex, Mode=TwoWay}" AutomationProperties.Name="Dark or light"
+                   ToolTip.Tip="Rebuilds the colours from the accent">
+            <ListBoxItem Content="Dark" />
+            <ListBoxItem Content="Light" />
+          </ListBox>
+        </StackPanel>
+        <Panel Grid.Column="2" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}" IsVisible="{Binding !IsConfirmingDiscard}">
+            <Button Classes="icon ghost" Command="{Binding UndoCommand}" AutomationProperties.Name="Undo" ToolTip.Tip="Undo (Ctrl+Z)">
+              <ctl:Icon Data="{StaticResource IconUndo}" Size="16" />
+            </Button>
+            <Button Classes="icon ghost" Command="{Binding RedoCommand}" AutomationProperties.Name="Redo" ToolTip.Tip="Redo (Ctrl+Y)">
+              <ctl:Icon Data="{StaticResource IconRedo}" Size="16" />
+            </Button>
+            <Button Classes="primary" Content="Save theme" Command="{Binding SaveCommand}" ToolTip.Tip="Save and use this theme (Ctrl+S)" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}" IsVisible="{Binding IsConfirmingDiscard}">
+            <Button Classes="danger" Content="Discard changes" Command="{Binding DiscardCommand}" />
+            <Button Classes="primary" Content="Keep editing" Command="{Binding KeepEditingCommand}" />
+          </StackPanel>
+        </Panel>
+        <views:WindowControls Grid.Column="3" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="{StaticResource GridWidthSettingsNav}" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="{StaticResource GridWidthDesignerInspector}" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Colours -->
+      <Border Classes="panel hairRight">
+        <ScrollViewer x:Name="TokenScroller">
+          <StackPanel Margin="12,16" Spacing="{StaticResource Space16}">
+            <StackPanel Spacing="{StaticResource Space8}">
+              <TextBlock Classes="sectionHeading" Text="QUICK PALETTE" Margin="10,0" />
+              <ItemsControl ItemsSource="{Binding Swatches}" Margin="6,0">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ThemeSwatchViewModel">
+                    <Button Classes="ghost" Padding="4" HorizontalAlignment="Center" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}"
+                            Command="{Binding $parent[UserControl].((vm:ThemeDesignerViewModel)DataContext).UseSwatchCommand}" CommandParameter="{Binding}">
+                      <Border Classes="swatch large" Background="{Binding Brush}" />
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="helper" Text="Rebuilds every colour from one accent." TextWrapping="Wrap" Margin="10,0" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Groups}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="{StaticResource Space16}" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ThemeTokenGroupViewModel">
+                  <StackPanel>
+                    <TextBlock Classes="sectionHeading" Text="{Binding Title}" Margin="10,0,10,6" />
+                    <ItemsControl ItemsSource="{Binding Tokens}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ThemeTokenViewModel">
+                          <Button Classes="menuRow token" Classes.current="{Binding IsSelected}" ToolTip.Tip="{Binding Info.Where}" AutomationProperties.Name="{Binding Name}"
+                                  Command="{Binding $parent[UserControl].((vm:ThemeDesignerViewModel)DataContext).SelectCommand}" CommandParameter="{Binding Token}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space10}">
+                              <Panel VerticalAlignment="Center">
+                                <ctl:Checkerboard CornerRadius="5" />
+                                <Border Classes="swatch" Background="{Binding Brush}" />
+                              </Panel>
+                              <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                              <ctl:Icon Grid.Column="2" Glyph="Alert" Size="14" Classes="problem" VerticalAlignment="Center" IsVisible="{Binding HasProblem}" />
+                            </Grid>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <!-- Preview -->
+      <ScrollViewer Grid.Column="1">
+        <StackPanel Margin="20" Spacing="{StaticResource Space12}">
+          <views:ThemePreviewView EditedTheme="{Binding Draft}" GlassStrength="{Binding GlassStrength, Mode=OneTime}" SelectedToken="{Binding SelectedToken, Mode=TwoWay}" />
+          <TextBlock Classes="helper" Text="Click any part of the preview to edit its colour. Click again for the next colour it uses." TextWrapping="Wrap" />
+          <Border Classes="card bad" Padding="14" IsVisible="{Binding HasError}">
+            <TextBlock Classes="secondary bad" Text="{Binding Error}" TextWrapping="Wrap" />
+          </Border>
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}" IsVisible="{Binding !HasProblems}">
+            <ctl:Icon Glyph="CheckCircle" Size="16" Classes="ok" />
+            <TextBlock Classes="secondary fg2" Text="All text is easy to read" />
+          </StackPanel>
+          <Border Classes="card warn" Padding="8" IsVisible="{Binding HasProblems}">
+            <ItemsControl ItemsSource="{Binding Problems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ThemeProblemViewModel">
+                  <Button Classes="menuRow token wrap" Command="{Binding $parent[UserControl].((vm:ThemeDesignerViewModel)DataContext).SelectCommand}" CommandParameter="{Binding Token}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space10}">
+                      <ctl:Icon Glyph="Alert" Size="14" Classes="problem" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Selected colour -->
+      <Border Grid.Column="2" Classes="panel hairLeft">
+        <ScrollViewer>
+          <StackPanel Margin="20,16" Spacing="{StaticResource Space14}">
+            <StackPanel Spacing="{StaticResource Space4}">
+              <TextBlock Classes="panelTitle" Text="{Binding Selected.Name}" />
+              <TextBlock Classes="helper" Text="{Binding Selected.Where}" TextWrapping="Wrap" MinHeight="32" />
+            </StackPanel>
+            <ctl:ColorPlane Height="150" Hue="{Binding Hue, Mode=OneWay}" Saturation="{Binding Saturation, Mode=TwoWay}" Value="{Binding Value, Mode=TwoWay}"
+                            FocusBrush="{DynamicResource Accent}" BorderBrush="{DynamicResource Line}" AutomationProperties.Name="Saturation and brightness" />
+            <ctl:HueBar Height="16" Hue="{Binding Hue, Mode=TwoWay}" FocusBrush="{DynamicResource Accent}" BorderBrush="{DynamicResource Line}"
+                        AutomationProperties.Name="Hue" />
+            <StackPanel Spacing="{StaticResource Space6}">
+              <TextBlock Classes="label" Text="Colour" />
+              <TextBox x:Name="HexBox" Text="{Binding Hex, Mode=TwoWay}" Classes.invalid="{Binding IsHexInvalid}" MaxLength="9" AutomationProperties.Name="Colour value" />
+              <TextBlock Classes="helper bad" Text="Use six digits, like #A583F5." IsVisible="{Binding IsHexInvalid}" />
+            </StackPanel>
+            <StackPanel Spacing="{StaticResource Space6}" IsVisible="{Binding HasOpacity}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="label" Text="Opacity" />
+                <TextBlock Grid.Column="1" Classes="secondary fg2" Text="{Binding Opacity, StringFormat={}{0:0}%}" />
+              </Grid>
+              <Slider Minimum="0" Maximum="100" SmallChange="1" LargeChange="10" Value="{Binding Opacity, Mode=TwoWay}" AutomationProperties.Name="Opacity" />
+            </StackPanel>
+            <StackPanel Spacing="{StaticResource Space6}" IsVisible="{Binding ContrastText, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Classes="label" Text="Contrast" />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <ctl:Icon Glyph="CheckCircle" Size="14" Classes="ok" IsVisible="{Binding !IsContrastLow}" />
+                <ctl:Icon Glyph="Alert" Size="14" Classes="warn" IsVisible="{Binding IsContrastLow}" />
+                <TextBlock Classes="secondary" Text="{Binding ContrastText}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="{StaticResource Space8}">
+              <Button Classes="small" Content="Match other colours to this" Command="{Binding MatchAccentCommand}" HorizontalAlignment="Stretch"
+                      IsVisible="{Binding SelectedToken, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Accent}"
+                      ToolTip.Tip="Rebuilds the window, text and controls to go with this accent" />
+              <Button Classes="small" Content="Reset this colour" Command="{Binding ResetColorCommand}" IsEnabled="{Binding CanResetColor}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

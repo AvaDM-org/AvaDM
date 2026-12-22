@@ -97,6 +97,18 @@ public static class DebugHarness
             {
                 vm.NavigateToSettingsCommand.Execute(null);
                 if (int.TryParse(Arg(args, "--spage"), out var sp)) vm.SettingsViewModel.PageIndex = sp;
+                // --designer <theme id> [--token Sel] [--swatch N]: the theme designer on a copy of that theme.
+                if (Arg(args, "--designer") is { } designed && vm.SettingsViewModel.ThemeCards.FirstOrDefault(c => c.Theme.Id == designed) is { } card)
+                {
+                    vm.SettingsViewModel.EditTheme(card);
+                    var designer = vm.SettingsViewModel.Designer!;
+                    if (Arg(args, "--token") is { } token) designer.SelectedToken = token;
+                    if (args.Contains("--light")) designer.VariantIndex = 1;
+                    if (int.TryParse(Arg(args, "--swatch"), out var swatch)) designer.UseSwatchCommand.Execute(designer.Swatches[swatch]);
+                    if (Arg(args, "--hex") is { } hex) designer.Hex = hex;
+                    if (args.Contains("--leave")) designer.BackCommand.Execute(null);
+                }
+                if (args.Contains("--remove-theme")) vm.SettingsViewModel.RemovingTheme = vm.SettingsViewModel.ThemeCards[^1];
                 if (int.TryParse(Arg(args, "--update"), out var us))
                 {
                     var settingsVm = vm.SettingsViewModel;

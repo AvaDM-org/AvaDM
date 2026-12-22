@@ -90,5 +90,6 @@
   <x:Double x:Key="WidthSearch">250</x:Double>
   <x:Double x:Key="WidthSettingsNav">232</x:Double>
   <GridLength x:Key="GridWidthSettingsNav">232</GridLength>
+  <GridLength x:Key="GridWidthDesignerInspector">264</GridLength>
 
 </ResourceDictionary>

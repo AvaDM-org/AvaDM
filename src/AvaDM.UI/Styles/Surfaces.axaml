@@ -25,6 +25,10 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Hair}" />
     <Setter Property="BorderThickness" Value="0,0,1,0" />
   </Style>
+  <Style Selector="Border.hairLeft">
+    <Setter Property="BorderBrush" Value="{DynamicResource Hair}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+  </Style>
   <Style Selector="Rectangle.divider">
     <Setter Property="Fill" Value="{DynamicResource Hair}" />
     <Setter Property="Height" Value="1" />
@@ -234,6 +238,20 @@
   </Style>
   <Style Selector="ToggleButton.dayChip:checked:pointerover">
     <Setter Property="Background" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <!-- Theme designer: a colour in the list (20, radius 5) or a quick palette dot (28, round). -->
+  <Style Selector="Border.swatch">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius5}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.swatch.large">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius14}" />
   </Style>
 
   <!-- Theme card: 236 wide, 8 padding, radius 16, Accent ring when selected. -->

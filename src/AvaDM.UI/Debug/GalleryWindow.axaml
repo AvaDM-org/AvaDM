@@ -74,6 +74,8 @@
       <TextBlock Classes="sectionHeading h" Text="TEXT FIELDS" />
       <WrapPanel Classes="row" ItemSpacing="12" LineSpacing="12">
         <TextBox Width="260" PlaceholderText="Paste a link" />
+        <ctl:ColorPlane Width="220" Height="120" Hue="260" Saturation="0.46" Value="0.96" FocusBrush="{DynamicResource Accent}" BorderBrush="{DynamicResource Line}" />
+        <ctl:HueBar Width="220" Height="16" Hue="260" FocusBrush="{DynamicResource Accent}" BorderBrush="{DynamicResource Line}" />
         <TextBox Width="260" Text="https://example.com/file.iso" />
         <TextBox Width="260" Text="Disabled" IsEnabled="False" />
         <TextBox Width="260" Text="Invalid" Classes="invalid" />
