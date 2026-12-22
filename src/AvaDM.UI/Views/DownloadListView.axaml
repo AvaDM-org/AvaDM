@@ -286,7 +286,7 @@
       <Panel Grid.Row="1">
         <ListBox x:Name="Rows" Classes="downloads" Classes.multi="{Binding IsMultiDetail}" Padding="12,0" ItemsSource="{Binding FilteredDownloads}"
                  SelectedItems="{Binding SelectedDownloads}" SelectionMode="Multiple"
-                 DoubleTapped="OnRowDoubleTapped">
+                 ItemContainerTheme="{StaticResource ReusedRowItem}" DoubleTapped="OnRowDoubleTapped">
           <ListBox.KeyBindings>
             <KeyBinding Gesture="Delete" Command="{Binding RemoveSelectionCommand}" />
           </ListBox.KeyBindings>
@@ -333,11 +333,8 @@
                 </Grid>
 
                 <!-- Trailing cells, one per visible column -->
-                <ItemsControl Grid.Column="2" ItemsSource="{Binding Cells}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
+                <ctl:CellsPanel Grid.Column="2" Orientation="Horizontal" ItemsSource="{Binding Cells}">
+                  <ctl:CellsPanel.ItemTemplate>
                     <DataTemplate x:DataType="vm:DownloadCellViewModel">
                       <Panel Width="{Binding Column.Width}">
                         <!-- Status: bar + percentage, then the coloured word and detail -->
@@ -379,8 +376,8 @@
                         </StackPanel>
                       </Panel>
                     </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                  </ctl:CellsPanel.ItemTemplate>
+                </ctl:CellsPanel>
 
                 <!-- Row actions (28 x 28) on hover or selection -->
                 <StackPanel Grid.Column="3" Classes="rowActions" Orientation="Horizontal" Spacing="{StaticResource Space4}"

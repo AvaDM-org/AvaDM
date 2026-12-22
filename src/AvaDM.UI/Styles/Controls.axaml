@@ -98,6 +98,27 @@
       </Style>
     </ControlTheme>
 
+    <!-- A row of a long list with a heavy template (the download list): same look, but it keeps its controls when the
+         list reuses it for another item. Use as the ItemContainerTheme. -->
+    <ControlTheme x:Key="ReusedRowItem" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Name="PART_Focus" CornerRadius="{TemplateBinding CornerRadius}" BorderThickness="2"
+                    BorderBrush="{DynamicResource Accent}" IsVisible="False" IsHitTestVisible="False" />
+            <ctl:RowPresenter Name="PART_ContentPresenter"
+                              Background="{TemplateBinding Background}"
+                              CornerRadius="{TemplateBinding CornerRadius}"
+                              Row="{TemplateBinding Content}"
+                              RowTemplate="{TemplateBinding ContentTemplate}"
+                              Padding="{TemplateBinding Padding}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
     <ControlTheme x:Key="{x:Type ListBox}" TargetType="ListBox">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />

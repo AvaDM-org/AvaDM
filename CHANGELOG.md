@@ -47,6 +47,10 @@ fail fast if its version has no section here**. Add the entry before pushing the
   which an update would have replaced (#128).
 - Windows portable: updating works when the folder's path has non-English letters or characters such as `$` (#129).
 - An update that can't be checked against the release's checksums is no longer installed (#130).
+- AvaDM stays smooth with thousands of downloads. With 3,000 in the list the window used to stall every second, and
+  sorting with a row selected or removing many rows at once could freeze it for over half a minute. Rows are now
+  reused instead of drawn from scratch on every sort (#138).
+- The arrow in the column header shows only on the column the list is sorted by (#138).
 
 ## [0.4.4] - 2026-12-08
 

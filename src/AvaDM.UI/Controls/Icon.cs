@@ -44,7 +44,11 @@ public class Icon : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == GlyphProperty)
+        if (change.Property != GlyphProperty)
+            return;
+        if (Glyph is null)
+            ClearValue(DataProperty); // it had one: don't keep drawing it
+        else
             ResolveGlyph();
     }
 
