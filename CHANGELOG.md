@@ -11,6 +11,11 @@ fail fast if its version has no section here**. Add the entry before pushing the
 
 ## [0.4.5] - Unreleased
 
+### Changed
+
+- The details of a running download show one progress bar for the whole file, with each connection filling its own part,
+  instead of a row of separate small bars (#124).
+
 ### Fixed
 
 - A download whose size the server doesn't give is no longer corrupted when the connection drops and AvaDM retries it.

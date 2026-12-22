@@ -115,7 +115,7 @@
               <StackPanel Classes="stat"><TextBlock Text="Remaining" /><TextBlock Text="{Binding RemainingText}" /></StackPanel>
               <StackPanel Classes="stat"><TextBlock Text="Status" /><TextBlock Text="{Binding StatusWord}" ctl:StyleClass.Value="{Binding StatusWordClass}" /></StackPanel>
             </StackPanel>
-            <TextBlock Classes="helper" Text="Each bar is one connection, sized to its share of the file." />
+            <TextBlock Classes="helper" Text="The bar is the whole file. Each connection fills its own part." />
           </StackPanel>
         </Panel>
 

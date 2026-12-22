@@ -3,10 +3,13 @@
              xmlns:ctl="using:AvaDM.UI.Controls"
              x:Class="AvaDM.UI.Controls.SegmentedProgressBar">
 
-    <!-- One bar per connection, each sized to its share of the file, 3px apart (docs/DESIGN.md section 4,
-         detail panel). The bars are added in code-behind. Add the "ok" or "paused" class to the control to
-         recolour them. -->
-    <Grid x:Name="Segments" ColumnSpacing="3" />
+    <!-- One rounded track for the whole file, in which each connection fills its own part (docs/DESIGN.md
+         section 4, detail panel). The parts are added in code-behind, edge to edge, so finished neighbours
+         join up. Add the "ok" or "paused" class to the control to recolour them. -->
+    <Border Background="{DynamicResource Track}" ClipToBounds="True" Height="{StaticResource HeightProgressPanel}"
+            CornerRadius="{Binding $self.Bounds.Height, Converter={x:Static ctl:HalfHeightRadiusConverter.Instance}}">
+        <Grid x:Name="Segments" />
+    </Border>
 
     <UserControl.Styles>
         <Style Selector="ctl|SegmentedProgressBar.ok ProgressBar.segment">

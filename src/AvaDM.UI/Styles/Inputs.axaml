@@ -304,6 +304,17 @@
       <Style Selector="^.paused">
         <Setter Property="Foreground" Value="{DynamicResource Fg3}" />
       </Style>
+      <!-- A part of SegmentedProgressBar, which draws the track and rounds the outer ends itself: square, so
+           finished neighbours join up. -->
+      <Style Selector="^.part">
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Name="PART_Track" ClipToBounds="True">
+              <Border Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+      </Style>
       <Style Selector="^.chunk">
         <Setter Property="Height" Value="3" />
       </Style>
