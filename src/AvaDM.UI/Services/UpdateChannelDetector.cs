@@ -13,8 +13,9 @@ namespace AvaDM.UI.Services;
 ///  - Windows: the Inno Setup installer registers itself under this fixed AppId in the per-user
 ///    uninstall registry key (see packaging/windows/setup.iss's [Setup] AppId) - its presence
 ///    means "installed", its absence means the portable zip.
-///  - Linux AppImage: the AppImage runtime always sets the APPIMAGE env var to the mounted
-///    image's own path before running the contained app.
+///  - Linux AppImage: the AppImage runtime sets the APPIMAGE env var to the image's own
+///    path before running the contained app; <see cref="AppPaths.AppImagePath"/> rules out a value
+///    inherited from another program's AppImage.
 ///  - Linux .deb: dpkg records every installed package's file list under
 ///    /var/lib/dpkg/info/&lt;package&gt;.list - its presence means the .deb installed us.
 ///  - Linux portable: none of the above - the plain tar.gz, extracted wherever the user put it.
@@ -34,7 +35,7 @@ public static class UpdateChannelDetector
 
             if (OperatingSystem.IsLinux())
             {
-                if (Environment.GetEnvironmentVariable("APPIMAGE") is not null)
+                if (AppPaths.AppImagePath is not null)
                     return UpdateChannel.LinuxAppImage;
 
                 if (File.Exists("/var/lib/dpkg/info/avadm.list"))
