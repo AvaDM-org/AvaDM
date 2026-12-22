@@ -43,6 +43,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
   shown as a message, and Add download and Import downloads stay open so you can try again (#117).
 - Copy link and Copy folder path work again when AvaDM was started minimized, for example at login (#126).
 - A queue set to Sleep when finished no longer also quits AvaDM: it is still running when the computer wakes up (#127).
+- Linux: when started from another program that is an AppImage, AvaDM no longer takes that program's file for its own,
+  which an update would have replaced (#128).
 
 ## [0.4.4] - 2026-12-08
 

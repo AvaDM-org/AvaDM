@@ -28,14 +28,29 @@ public static class AppPaths
     public static string? LaunchExecutablePath => AppImagePath ?? Environment.ProcessPath;
 
     /// <summary>The <c>.AppImage</c> file this process was launched from, or null when not running
-    /// as an AppImage. The existence check guards the (unlikely, but cheap to rule out) case of a
-    /// stale <c>APPIMAGE</c> inherited from some other AppImage's environment.</summary>
+    /// as an AppImage. The variable alone proves nothing: every program started from another app's
+    /// AppImage (a terminal, an IDE) inherits it, and trusting it made that app's file the one a
+    /// self-update would replace (#128).</summary>
     public static string? AppImagePath =>
         OperatingSystem.IsLinux()
         && Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } path
         && File.Exists(path)
+        && RunsFromAppDir(Environment.GetEnvironmentVariable("APPDIR"), Environment.ProcessPath)
             ? path
             : null;
+
+    /// <summary>Whether <paramref name="processPath"/> is the program inside <paramref name="appDir"/>,
+    /// the folder the AppImage runtime mounted (it sets APPDIR next to APPIMAGE). The second test is for
+    /// a temp folder reached through a symlink, where the two paths are spelled differently: our program
+    /// sits at usr/bin in our own AppImage (see release.yml), and not in anybody else's.</summary>
+    internal static bool RunsFromAppDir(string? appDir, string? processPath)
+    {
+        if (string.IsNullOrEmpty(appDir) || string.IsNullOrEmpty(processPath))
+            return false;
+
+        return processPath.StartsWith(appDir.TrimEnd('/') + "/", StringComparison.Ordinal)
+            || File.Exists(Path.Combine(appDir, "usr", "bin", Path.GetFileName(processPath)));
+    }
 
     /// <summary>Copies the bundled PNG logo to the per-user hicolor icon theme and returns that
     /// path, for the freedesktop entries to reference. The copy matters for the same reason
