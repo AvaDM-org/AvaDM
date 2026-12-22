@@ -81,6 +81,13 @@ public sealed class DownloadSettings
     public int DefaultAutoRetryAttempts { get; set; } = 10;
 
     /// <summary>
+    /// Wait before the first automatic retry of a failed download. It doubles with every further
+    /// attempt, up to five minutes, so the default budget outlasts a dropped connection of about
+    /// 25 minutes instead of being used up at once.
+    /// </summary>
+    public TimeSpan DefaultAutoRetryBaseDelay { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// Maximum number of downloads <see cref="DownloadManager"/> runs at once. A download added
     /// (or resumed) beyond this limit is persisted as <see cref="DownloadState.Queued"/> instead
     /// of starting immediately, and starts automatically once a slot frees - see

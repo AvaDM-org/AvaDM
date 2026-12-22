@@ -199,7 +199,7 @@ Default columns are Name, Size, Status, Speed, Added. The old design also had Pr
 | Queued | Queued | "Queued" (`Fg2`, 600) | "Waiting for a free slot" |
 | Queued, with a start time | Queued in a run-once or timed queue | clock icon plus "Queued" (`Fg2`, 600) | "Starts Oct 2, 01:00", from the queue's date and start time |
 | Interrupted | Pending, Running, Paused or Queued with no live handle in this process (derived in the UI, not stored) | alert icon plus "Interrupted" (`Warn`, 600) | "Not running in this session" |
-| Failed | Failed | alert icon plus "Failed" (`Bad`, 600) | the reason, e.g. "Connection reset by peer" |
+| Failed | Failed | alert icon plus "Failed" (`Bad`, 600) | the reason, e.g. "Connection reset by peer"; while an automatic retry is waiting, "Retrying in 12 s" |
 | Cancelled | Cancelled | x icon plus "Cancelled" (`Fg3`, 600) | "Progress discarded" (the core deletes the `.avadm` working file on cancel) |
 | Completed | Completed | check icon plus "Completed" (`Ok`, 600) | none |
 
@@ -329,7 +329,7 @@ A section is an uppercase 12 / 700 `Fg3` heading and a group (radius 14, `Surfac
 | Downloads | Delay before first retry | Stepper with "s", default 1, decimals allowed, > 0. Later retries back off exponentially with jitter |
 | Downloads | Give up after no data for | Stepper with "s", default 30, > 0. Resets on every byte received; it is not a cap on total time |
 | Downloads (Queues) | Countdown before the finished action | Stepper, default 30 s, range 5–600 s, suffix " s". Description: "How long AvaDM waits, with a Cancel, before it quits, sleeps or shuts down when a queue finishes." Stored with the download settings (`DownloadSettings.QueueFinishedCountdownSeconds`), applied to the next countdown |
-| Downloads | Automatically resume failed downloads | Stepper, default 10, range 0–100, 0 turns it off. Description: "Times AvaDM automatically resumes a download that has failed. 0 turns it off." It is a plain count, not per chunk; a manual resume, cancel or remove resets it. A resumable download continues from its `.avadm` footer, a non-resumable one restarts from byte 0 |
+| Downloads | Automatically resume failed downloads | Stepper, default 10, range 0–100, 0 turns it off. Description: "Times AvaDM automatically resumes a download that has failed. 0 turns it off." It is a plain count, not per chunk; a manual resume, cancel or remove resets it. The wait before each one starts at 5 s and doubles, up to 5 min. A resumable download continues from its `.avadm` footer, a non-resumable one restarts from byte 0 |
 | Appearance | Theme | Theme cards plus "Import theme…" card |
 | Appearance | Glass effect | Slider, 0–100%, default 100, with the value shown to its right. 0 is the solid look, 100 is the theme's full `Glass`. Applies live |
 | Storage | Repository path | **Read-only** field plus "Open folder". It locates the database itself, so it cannot be saved in it |

@@ -487,6 +487,7 @@ public sealed class DownloadManagerTests : IDisposable
             DefaultDownloadDirectory = _tempDirectory,
             DefaultMaxRetryAttempts = 1,
             DefaultAutoRetryAttempts = 3,
+            DefaultAutoRetryBaseDelay = TimeSpan.Zero,
         });
 
         var destination = Path.Combine(_tempDirectory, "always-fails.bin");
@@ -519,6 +520,7 @@ public sealed class DownloadManagerTests : IDisposable
             DefaultDownloadDirectory = _tempDirectory,
             DefaultMaxRetryAttempts = 1,
             DefaultAutoRetryAttempts = 1,
+            DefaultAutoRetryBaseDelay = TimeSpan.Zero,
         });
 
         var destination = Path.Combine(_tempDirectory, "always-fails-2.bin");
@@ -1637,6 +1639,7 @@ public sealed class DownloadManagerTests : IDisposable
             DefaultDownloadDirectory = _tempDirectory,
             DefaultMaxRetryAttempts = 1,
             DefaultAutoRetryAttempts = 2,
+            DefaultAutoRetryBaseDelay = TimeSpan.Zero,
         });
         var raised = 0;
         manager.QueueFinished += (_, _) => Interlocked.Increment(ref raised);
@@ -2055,6 +2058,7 @@ public sealed class DownloadManagerTests : IDisposable
                 DefaultDownloadDirectory = _tempDirectory,
                 DefaultMaxRetryAttempts = 1,
                 DefaultRetryBaseDelay = TimeSpan.Zero,
+                DefaultAutoRetryBaseDelay = TimeSpan.Zero,
                 DefaultInactivityTimeout = TimeSpan.FromSeconds(5),
                 DefaultMaxConcurrentDownloads = maxConcurrentDownloads ?? new DownloadSettings().DefaultMaxConcurrentDownloads,
                 AutoResumeDownloadsOnStartup = autoResumeDownloadsOnStartup,

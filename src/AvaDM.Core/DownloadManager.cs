@@ -48,6 +48,15 @@ public sealed class DownloadManager : IDisposable
     private readonly ConcurrentDictionary<Guid, DownloadHandle> _activeHandles = new();
     private readonly ConcurrentDictionary<Guid, int> _autoRetryAttempts = new();
 
+    /// <summary>Failed downloads waiting for their next automatic retry. Such a download is still
+    /// unfinished work: its queue isn't finished and a schedule window must not close under it. An
+    /// entry stays until the retry has really started (or been given up), so there is no gap.</summary>
+    private readonly ConcurrentDictionary<Guid, PendingAutoRetry> _pendingAutoRetries = new();
+
+    private sealed record PendingAutoRetry(DateTimeOffset DueAt, CancellationTokenSource Cancellation);
+
+    private static readonly TimeSpan MaxAutoRetryDelay = TimeSpan.FromMinutes(5);
+
     /// <summary>Options a still-<see cref="DownloadState.Queued"/> row was originally added/resumed
     /// with, kept only in memory until <see cref="AdmitQueuedDownloadsAsync"/> starts it - not
     /// persisted, so a row still queued across an app restart falls back to default options when
@@ -439,7 +448,7 @@ public sealed class DownloadManager : IDisposable
         // Resume/Overwrite restart the *same* (Uri, DestinationPath) row that CheckConflictAsync
         // already found - e.g. paused, app closed, reopened, resumed. If a handle from an earlier
         // run of that same row is still active here (most notably: the UI never learns about the
-        // replacement handle TryAutoRetryAsync starts after a failure, so a user who sees a
+        // replacement handle an automatic retry starts after a failure, so a user who sees a
         // seemingly-stuck row and clicks Resume could otherwise race a second handle against it),
         // it must be fully stopped before a new one opens the same .avadm file - otherwise two
         // handles end up writing/checkpointing/finalizing the same file concurrently.
@@ -581,6 +590,7 @@ public sealed class DownloadManager : IDisposable
 
             await persistAsync(DownloadState.Running);
             await _repository.MarkStartedAsync(id);
+            CancelPendingAutoRetry(id); // started some other way (e.g. Resume in the Add dialog)
             if (startNow)
                 _startNowRequested[id] = 0;
             var handle = _downloader.StartDownload(uri, resolvedPath, options);
@@ -815,9 +825,11 @@ public sealed class DownloadManager : IDisposable
         }
 
         await _repository.DeleteAsync(id);
-        _autoRetryAttempts.TryRemove(id, out _);
+        var wasWaitingForRetry = ResetAutoRetry(id);
         _queuedOptions.TryRemove(id, out _);
         _startNowRequested.TryRemove(id, out _);
+        if (wasWaitingForRetry)
+            await RaiseQueueFinishedIfDoneAsync(record.QueueId);
 
         if (deleteFile)
         {
@@ -872,9 +884,11 @@ public sealed class DownloadManager : IDisposable
             await _repository.UpdateStateAsync(id, DownloadState.Cancelled);
         }
 
-        _autoRetryAttempts.TryRemove(id, out _);
+        var wasWaitingForRetry = ResetAutoRetry(id);
         _queuedOptions.TryRemove(id, out _);
         _startNowRequested.TryRemove(id, out _);
+        if (wasWaitingForRetry)
+            await RaiseQueueFinishedIfDoneAsync(record.QueueId);
 
         try
         {
@@ -895,11 +909,11 @@ public sealed class DownloadManager : IDisposable
     /// re-adds it with <see cref="ConflictResolution.Resume"/>, which falls through to
     /// <see cref="Downloader"/>'s existing <c>.avadm</c>-footer resume logic - no separate
     /// "rehydration" code path needed. A manual call always resets the automatic-retry counter
-    /// (see <see cref="TryAutoRetryAsync"/>), so a user who resumes by hand never runs out of
+    /// (see <see cref="TryScheduleAutoRetry"/>) and drops a retry that is still waiting, so a user who resumes by hand never runs out of
     /// retries even if the automatic budget was already exhausted.</summary>
     public async Task<AddDownloadResult> ResumeDownloadAsync(Guid id)
     {
-        _autoRetryAttempts.TryRemove(id, out _);
+        ResetAutoRetry(id);
         return await ResumeDownloadCoreAsync(id);
     }
 
@@ -1120,6 +1134,9 @@ public sealed class DownloadManager : IDisposable
 
     public void Dispose()
     {
+        foreach (var id in _pendingAutoRetries.Keys)
+            CancelPendingAutoRetry(id);
+
         lock (_scheduleLoopLock)
         {
             _scheduleCts?.Cancel();
@@ -1203,7 +1220,7 @@ public sealed class DownloadManager : IDisposable
                 _openLatch[queue.Id] = 0;
             _lastScheduleEvaluation[queue.Id] = now;
 
-            var hasWork = records.Any(r => r.QueueId == queue.Id && r.State == DownloadState.Queued)
+            var hasWork = records.Any(r => r.QueueId == queue.Id && (r.State == DownloadState.Queued || _pendingAutoRetries.ContainsKey(r.Id)))
                 || _handleQueues.Values.Any(q => q == queue.Id);
             if (!hasWork)
                 _openLatch.TryRemove(queue.Id, out _);
@@ -1257,8 +1274,8 @@ public sealed class DownloadManager : IDisposable
         foreach (var queue in passed)
         {
             var unfinished = records.Any(r => r.QueueId == queue.Id
-                && r.State is DownloadState.Pending or DownloadState.Running or DownloadState.Queued
-                    or DownloadState.QueuedPaused or DownloadState.Paused);
+                && (r.State is DownloadState.Pending or DownloadState.Running or DownloadState.Queued
+                    or DownloadState.QueuedPaused or DownloadState.Paused || _pendingAutoRetries.ContainsKey(r.Id)));
             if (unfinished || _handleQueues.Values.Contains(queue.Id))
                 continue;
 
@@ -1403,26 +1420,15 @@ public sealed class DownloadManager : IDisposable
             }
         }
 
-        // A terminal handle (Completed/Failed/Cancelled) always frees its slot. TryAutoRetryAsync
-        // runs first, not AdmitQueuedDownloadsAsync - it goes through AddDownloadAsync just like a
-        // manual resume, which is itself concurrency-aware, so a retry that finds the slot already
-        // taken by something else still queues correctly either way. Running it first instead of
-        // firing AdmitQueuedDownloadsAsync beforehand avoids the two contending for _admissionLock
-        // on every single attempt of a fast retry loop (AdmitQueuedDownloadsAsync's own repository
-        // round trip would otherwise still be holding the lock when the retry's AddDownloadAsync
-        // tries to acquire it) - measurable added latency per attempt that made
-        // FailedDownload_AutoRetries_UpToConfiguredLimitThenStops and
-        // ResumeDownloadAsync_ManualCall_ResetsAutoRetryCounter's fixed timing budgets flaky. The
-        // trade-off: a retry can now win a just-freed slot ahead of something else already queued,
-        // rather than always queuing behind it - a minor fairness question, not a correctness one.
-        var retried = handle.State == DownloadState.Failed && await TryAutoRetryAsync(id, handle);
+        var retrying = handle.State == DownloadState.Failed && TryScheduleAutoRetry(id, handle);
 
-        // A finalization that started a retry is not the end of anything: the retry's own finalization does
+        // A finalization that leads to a retry is not the end of anything: the retry's own finalization does
         // the check. Checking here as well could run after the retry has already ended and been followed by
         // another one, and raise the event in the gap between two attempts.
-        if (queueId is { } finishedQueue && !retried && !_requeuing.ContainsKey(id))
+        if (queueId is { } finishedQueue && !retrying && !_requeuing.ContainsKey(id))
             await RaiseQueueFinishedIfDoneAsync(finishedQueue);
 
+        // A terminal handle always frees its slot, also while its own retry is waiting.
         _ = AdmitQueuedDownloadsAsync();
     }
 
@@ -1450,7 +1456,7 @@ public sealed class DownloadManager : IDisposable
             // read Running (progress writes are throttled). A handle that is still registered but already
             // Completed/Failed/Cancelled is one whose finalization is in flight (it leaves the map after its
             // final state is written), and that finalization does its own check, so it counts as pending too.
-            // Only a download waiting in an open queue is read from its row.
+            // Only a download waiting in an open queue, or for its automatic retry, is read from its row.
             bool pending;
             await _admissionLock.WaitAsync();
             try
@@ -1458,7 +1464,8 @@ public sealed class DownloadManager : IDisposable
                 var open = IsQueueOpen(queue);
                 pending = _activeHandles.Any(kv => kv.Value.State != DownloadState.Paused
                         && _handleQueues.TryGetValue(kv.Key, out var q) && q == queueId)
-                    || (open && (await _repository.GetAllAsync()).Any(r => r.QueueId == queueId && r.State == DownloadState.Queued));
+                    || (await _repository.GetAllAsync()).Any(r => r.QueueId == queueId
+                        && ((open && r.State == DownloadState.Queued) || _pendingAutoRetries.ContainsKey(r.Id)));
             }
             finally
             {
@@ -1478,14 +1485,14 @@ public sealed class DownloadManager : IDisposable
         }
     }
 
-    /// <summary>Automatically resumes a download that ended in <see cref="DownloadState.Failed"/>,
+    /// <summary>Schedules an automatic resume of a download that ended in <see cref="DownloadState.Failed"/>,
     /// up to <see cref="DownloadSettings.DefaultAutoRetryAttempts"/> consecutive automatic attempts
     /// for this download id - each one continues from the <c>.avadm</c> footer, so no progress is
-    /// lost between attempts. Never counts against, or is reset by, a manual
-    /// <see cref="ResumeDownloadAsync"/> call except to clear the counter (see there); an explicit
-    /// user cancel or removal also clears it, so a re-added download always starts with a full
-    /// budget. Returns whether a retry was started.</summary>
-    private async Task<bool> TryAutoRetryAsync(Guid id, DownloadHandle handle)
+    /// lost between attempts. The wait before each one grows (see <see cref="AutoRetryDelay"/>):
+    /// without it a network drop used up the whole budget in a fraction of a second. A manual
+    /// <see cref="ResumeDownloadAsync"/>, a cancel or a removal clears the counter and drops the
+    /// waiting retry. Returns whether a retry was scheduled.</summary>
+    private bool TryScheduleAutoRetry(Guid id, DownloadHandle handle)
     {
         var limit = _settings.DefaultAutoRetryAttempts;
         if (limit <= 0)
@@ -1495,12 +1502,96 @@ public sealed class DownloadManager : IDisposable
         if (attempt > limit)
             return false;
 
-        handle.Log($"Retrying automatically (attempt {attempt} of {limit})...");
+        var delay = AutoRetryDelay(attempt, _settings.DefaultAutoRetryBaseDelay);
+        var pending = new PendingAutoRetry(_timeProvider.GetUtcNow() + delay, new CancellationTokenSource());
+        _pendingAutoRetries[id] = pending;
+        handle.Log($"Retrying automatically in {delay.TotalSeconds:0} s (attempt {attempt} of {limit}).");
+        _ = RunAutoRetryAsync(id, handle, pending, delay);
+        return true;
+    }
 
-        var result = await ResumeDownloadCoreAsync(id);
-        if (!result.Success)
-            handle.Log($"Automatic retry could not be started: {result.Error}");
-        return result.Success;
+    /// <summary>The wait before automatic retry number <paramref name="attempt"/> (from 1): the base
+    /// delay, doubled for each further attempt, at most five minutes.</summary>
+    internal static TimeSpan AutoRetryDelay(int attempt, TimeSpan baseDelay)
+    {
+        var seconds = baseDelay.TotalSeconds * Math.Pow(2, Math.Min(attempt - 1, 30));
+        return TimeSpan.FromSeconds(Math.Min(seconds, MaxAutoRetryDelay.TotalSeconds));
+    }
+
+    private async Task RunAutoRetryAsync(Guid id, DownloadHandle handle, PendingAutoRetry pending, TimeSpan delay)
+    {
+        var started = false;
+        try
+        {
+            if (delay > TimeSpan.Zero)
+                await Task.Delay(delay, _timeProvider, pending.Cancellation.Token);
+
+            // The row is read again: it may have been removed, or restarted by hand, in the meantime.
+            if (pending.Cancellation.IsCancellationRequested
+                || (await _repository.GetByIdAsync(id))?.State != DownloadState.Failed)
+                return;
+
+            var result = await ResumeDownloadCoreAsync(id);
+            started = result.Success;
+            if (!started)
+                handle.Log($"Automatic retry could not be started: {result.Error}");
+        }
+        catch (OperationCanceledException)
+        {
+            // Dropped by the user; whoever cancelled it also does the queue-finished check.
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"Automatic retry failed to start: {ex}");
+        }
+        finally
+        {
+            ((ICollection<KeyValuePair<Guid, PendingAutoRetry>>)_pendingAutoRetries).Remove(new(id, pending));
+        }
+
+        // Nothing else will end this download's run if the retry never started.
+        if (!started && !pending.Cancellation.IsCancellationRequested
+            && await TryGetQueueIdAsync(id) is { } queueId)
+            await RaiseQueueFinishedIfDoneAsync(queueId);
+    }
+
+    private async Task<Guid?> TryGetQueueIdAsync(Guid id)
+    {
+        try
+        {
+            return (await _repository.GetByIdAsync(id))?.QueueId;
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"Could not read a download's queue: {ex}");
+            return null;
+        }
+    }
+
+    /// <summary>How long until a failed download is retried automatically, or <c>null</c> if no
+    /// retry is waiting.</summary>
+    public TimeSpan? GetTimeUntilAutoRetry(Guid id)
+    {
+        if (!_pendingAutoRetries.TryGetValue(id, out var pending))
+            return null;
+        var left = pending.DueAt - _timeProvider.GetUtcNow();
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
+
+    /// <summary>Gives a download its full retry budget back and drops a waiting retry. Returns
+    /// whether one was waiting.</summary>
+    private bool ResetAutoRetry(Guid id)
+    {
+        _autoRetryAttempts.TryRemove(id, out _);
+        return CancelPendingAutoRetry(id);
+    }
+
+    private bool CancelPendingAutoRetry(Guid id)
+    {
+        if (!_pendingAutoRetries.TryRemove(id, out var pending))
+            return false;
+        pending.Cancellation.Cancel();
+        return true;
     }
 
     /// <summary>Runs the real initialization exactly once per <see cref="DownloadManager"/>
