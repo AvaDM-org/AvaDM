@@ -127,7 +127,8 @@ public class Downloader
             try
             {
                 handle.InitializeChunks([(0, -1)]);
-                finalBytes = await DownloadWholeFileUnknownSizeAsync(fileHandle, uri, handle, pipeline, cancellationToken);
+                finalBytes = await TransferAsync(
+                    fileHandle, uri, new Transfer(0, 0, End: null, TotalSize: null, Ranged: false), handle, pipeline, cancellationToken);
             }
             finally
             {
@@ -217,7 +218,8 @@ public class Downloader
         {
             try
             {
-                await DownloadChunkAsync(rangedFileHandle, uri, index, ranges[index].Start, ranges[index].End, size, handle, pipeline, chunksCts.Token);
+                await TransferAsync(
+                    rangedFileHandle, uri, new Transfer(index, ranges[index].Start, ranges[index].End, size, Ranged: true), handle, pipeline, chunksCts.Token);
             }
             catch (RangeIgnoredException)
             {
@@ -282,7 +284,7 @@ public class Downloader
             handle.InitializeChunks([(0, size - 1)]);
             await RunWithFooterCheckpointingAsync(
                 fileHandle, uri, size, resumable: false, handle,
-                ct => DownloadWholeFileAsync(fileHandle, uri, size, handle, pipeline, ct),
+                ct => TransferAsync(fileHandle, uri, new Transfer(0, 0, size - 1, size, Ranged: false), handle, pipeline, ct),
                 cancellationToken);
         }
         finally
@@ -290,6 +292,7 @@ public class Downloader
             fileHandle.Dispose();
         }
 
+        handle.Log($"Download complete ({size} bytes).");
         await FinalizeAsync(workingPath, destinationPath, size);
     }
 
@@ -546,28 +549,34 @@ public class Downloader
         return bytesRead;
     }
 
-    private async Task DownloadChunkAsync(
+    /// <summary>What one <see cref="TransferAsync"/> call fetches: the bytes from <paramref name="Start"/> to
+    /// <paramref name="End"/> (inclusive; null when the server gave no size) for one chunk. <paramref name="Ranged"/>
+    /// asks for them with a Range request, so an attempt continues where the last one stopped; without it every attempt
+    /// gets the whole file from byte 0. <paramref name="TotalSize"/> is the size of the whole file.</summary>
+    private readonly record struct Transfer(int ChunkIndex, long Start, long? End, long? TotalSize, bool Ranged);
+
+    /// <summary>Downloads one transfer into <paramref name="fileHandle"/>, through retries and pauses, and returns the
+    /// offset after its last byte. The one request/read/write loop for every kind of download.</summary>
+    private async Task<long> TransferAsync(
         SafeFileHandle fileHandle,
         Uri uri,
-        int chunkIndex,
-        long start,
-        long end,
-        long totalSize,
+        Transfer transfer,
         DownloadHandle handle,
         ResiliencePipeline pipeline,
         CancellationToken cancellationToken)
     {
-        var chunkSize = end - start + 1;
-        var alreadyDownloaded = handle.Chunks[chunkIndex].BytesDownloaded;
-        if (alreadyDownloaded >= chunkSize)
+        var (chunkIndex, start, end, _, ranged) = transfer;
+        var offset = start;
+        if (ranged)
         {
-            // Fully downloaded in a previous run - no HTTP request needed at all.
-            handle.SetChunkStatus(chunkIndex, ChunkStatus.Completed);
-            return;
+            offset += handle.Chunks[chunkIndex].BytesDownloaded;
+            if (offset > end)
+            {
+                // Fully downloaded in a previous run - no HTTP request needed at all.
+                handle.SetChunkStatus(chunkIndex, ChunkStatus.Completed);
+                return offset;
+            }
         }
-
-        long currentOffset = start + alreadyDownloaded;
-        var stallTimeout = _settings.DefaultInactivityTimeout;
 
         handle.SetChunkStatus(chunkIndex, ChunkStatus.Downloading);
         try
@@ -578,160 +587,17 @@ public class Downloader
             // those firing mid-pause would trip TimeoutRejectedException, get retried, and
             // immediately hit the still-paused wait again - a fast retry loop that burns every
             // attempt while paused. Instead, a pause request ends the current attempt cleanly
-            // (IsPaused check below, no exception raised) and the next attempt's Range request
-            // just continues from wherever currentOffset landed, once resumed.
-            while (currentOffset <= end)
-            {
-                await handle.PauseTokenSource.WaitWhilePausedAsync(cancellationToken);
-
-                await pipeline.ExecuteAsync(async ct =>
-                {
-                    using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    stallCts.CancelAfter(stallTimeout);
-
-                    var req = new HttpRequestMessage(HttpMethod.Get, uri);
-                    req.Headers.Range = new RangeHeaderValue(currentOffset, end);
-
-                    using var resp = await SendWithStallWatchdogAsync(req, stallCts, stallTimeout, ct);
-                    resp.EnsureSuccessStatusCode();
-                    EnsureRangeHonored(resp, currentOffset, totalSize);
-
-                    await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-
-                    var attemptStart = currentOffset;
-                    var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
-                    try
-                    {
-                        while (!handle.PauseTokenSource.IsPaused)
-                        {
-                            var bytesRead = await ReadWithStallWatchdogAsync(stream, buffer, stallCts, stallTimeout, ct);
-                            if (bytesRead == 0)
-                            {
-                                // A server may send less than asked for; the outer loop then requests the
-                                // rest. Sending nothing at all counts as a failed attempt, so it is retried
-                                // with a delay and a limit rather than in an endless tight loop (#106).
-                                if (currentOffset == attemptStart && currentOffset <= end)
-                                    throw new IOException("The server sent an empty response for a range request.");
-                                break;
-                            }
-
-                            // Past the end is the next chunk's data, or the footer.
-                            if (currentOffset + bytesRead > end + 1)
-                                throw new InvalidDataException("The server sent more bytes than the range asked for.");
-
-                            await SpeedLimiter.WaitForTokensAsync(handle.SpeedLimiter, GlobalSpeedLimiter, bytesRead, ct);
-
-                            await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, bytesRead), currentOffset, ct);
-                            currentOffset += bytesRead;
-                            handle.AddChunkBytesDownloaded(chunkIndex, bytesRead);
-                        }
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(buffer);
-                    }
-                }, cancellationToken);
-            }
-
-            handle.SetChunkStatus(chunkIndex, ChunkStatus.Completed);
-        }
-        catch
-        {
-            handle.SetChunkStatus(chunkIndex, ChunkStatus.Failed);
-            throw;
-        }
-    }
-
-    private async Task DownloadWholeFileAsync(
-        SafeFileHandle fileHandle,
-        Uri uri,
-        long totalSize,
-        DownloadHandle handle,
-        ResiliencePipeline pipeline,
-        CancellationToken cancellationToken)
-    {
-        const int chunkIndex = 0;
-        var stallTimeout = _settings.DefaultInactivityTimeout;
-
-        handle.SetChunkStatus(chunkIndex, ChunkStatus.Downloading);
-        try
-        {
-            // See the matching comment in DownloadChunkAsync: the pause wait must sit outside
-            // pipeline.ExecuteAsync, on the download's own cancellationToken, never on the
-            // per-attempt `ct` or the stall watchdog's own linked token, or a pause outlasting
-            // the inactivity timeout trips TimeoutRejectedException, gets retried, and
-            // immediately re-hits the still-paused wait - a fast retry loop that burns every
-            // attempt while paused. This path has no Range support, so unlike a chunk, an attempt
-            // restarted after a pause always re-requests the whole body from byte 0;
-            // SetChunkBytesDownloaded rolls back whatever the abandoned attempt had credited so
-            // progress doesn't run ahead of the file.
+            // (IsPaused check in ReceiveAsync, no exception raised) and the next attempt carries on
+            // once resumed: a ranged one from wherever offset landed, any other from byte 0.
             var completed = false;
             while (!completed)
             {
                 await handle.PauseTokenSource.WaitWhilePausedAsync(cancellationToken);
-
-                await pipeline.ExecuteAsync(async ct =>
-                {
-                    // Inside the retried delegate, so a retry after a dropped connection rolls the
-                    // progress back too, not only a restart after a pause (#105).
-                    handle.SetChunkBytesDownloaded(chunkIndex, 0);
-
-                    using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    stallCts.CancelAfter(stallTimeout);
-
-                    var req = new HttpRequestMessage(HttpMethod.Get, uri);
-
-                    using var resp = await SendWithStallWatchdogAsync(req, stallCts, stallTimeout, ct);
-                    resp.EnsureSuccessStatusCode();
-
-                    // The size came from HEAD; the GET is what actually gets written. If the two
-                    // disagree, the file on disk can't be trusted to match totalSize, so fail
-                    // rather than truncate or overrun into the footer region (#94).
-                    if (resp.Content.Headers.ContentLength is long getLength && getLength != totalSize)
-                        throw new InvalidDataException(
-                            $"The server reported {totalSize} bytes for this file but is sending {getLength}.");
-
-                    await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-
-                    long offset = 0;
-                    var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
-                    try
-                    {
-                        while (!handle.PauseTokenSource.IsPaused)
-                        {
-                            var bytesRead = await ReadWithStallWatchdogAsync(stream, buffer, stallCts, stallTimeout, ct);
-                            if (bytesRead == 0)
-                            {
-                                // A body that ends early is a dropped connection: IOException
-                                // lets the retry pipeline restart it.
-                                if (offset != totalSize)
-                                    throw new IOException(
-                                        $"The server ended the download after {offset} of {totalSize} bytes.");
-                                completed = true;
-                                break;
-                            }
-
-                            // Never write past totalSize: the footer lives there, and the file is
-                            // cut to totalSize at the end (#94).
-                            if (offset + bytesRead > totalSize)
-                                throw new InvalidDataException(
-                                    $"The server sent more than the {totalSize} bytes it reported for this file.");
-
-                            await SpeedLimiter.WaitForTokensAsync(handle.SpeedLimiter, GlobalSpeedLimiter, bytesRead, ct);
-
-                            await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, bytesRead), offset, ct);
-                            offset += bytesRead;
-                            handle.AddChunkBytesDownloaded(chunkIndex, bytesRead);
-                        }
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(buffer);
-                    }
-                }, cancellationToken);
+                await pipeline.ExecuteAsync(async ct => completed = await AttemptAsync(ct), cancellationToken);
             }
 
             handle.SetChunkStatus(chunkIndex, ChunkStatus.Completed);
+            return offset;
         }
         catch
         {
@@ -739,88 +605,104 @@ public class Downloader
             throw;
         }
 
-        handle.Log($"Download complete ({totalSize} bytes).");
-    }
-
-    /// <summary>Same shape as <see cref="DownloadWholeFileAsync"/> (single sequential stream,
-    /// no Range support assumed, a pause always restarts the whole body from byte 0 on resume),
-    /// but for the case where the server never reported a size at all: there's no
-    /// <paramref name="fileHandle"/> preallocation and nothing to compare progress against while
-    /// running, so it just streams until the response ends and returns however many bytes that
-    /// turned out to be, for the caller to backfill into the handle via
-    /// <see cref="DownloadHandle.FinalizeUnknownSizeDownload"/>.</summary>
-    private async Task<long> DownloadWholeFileUnknownSizeAsync(
-        SafeFileHandle fileHandle,
-        Uri uri,
-        DownloadHandle handle,
-        ResiliencePipeline pipeline,
-        CancellationToken cancellationToken)
-    {
-        const int chunkIndex = 0;
-        long offset = 0;
-        var stallTimeout = _settings.DefaultInactivityTimeout;
-
-        handle.SetChunkStatus(chunkIndex, ChunkStatus.Downloading);
-        try
+        // One request. Returns whether the transfer is complete; false after a pause or a short ranged answer.
+        async Task<bool> AttemptAsync(CancellationToken ct)
         {
-            var completed = false;
-            while (!completed)
+            if (!ranged)
             {
-                await handle.PauseTokenSource.WaitWhilePausedAsync(cancellationToken);
-
-                await pipeline.ExecuteAsync(async ct =>
-                {
-                    // Every attempt gets the body from byte 0, so every attempt has to start writing
-                    // there: left outside this delegate, a retry appended the whole file after the
-                    // dropped attempt's bytes (#105). Emptying the file covers a shorter second body.
-                    offset = 0;
+                // Every attempt gets the body from byte 0, so every attempt has to write from there and roll the
+                // progress back. Inside the retried delegate, so a retry after a dropped connection does it too, not
+                // only a restart after a pause (#105). Emptying a file of unknown size covers a shorter second body.
+                offset = start;
+                if (end is null)
                     RandomAccess.SetLength(fileHandle, 0);
-                    handle.SetChunkBytesDownloaded(chunkIndex, 0);
-
-                    using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    stallCts.CancelAfter(stallTimeout);
-
-                    var req = new HttpRequestMessage(HttpMethod.Get, uri);
-
-                    using var resp = await SendWithStallWatchdogAsync(req, stallCts, stallTimeout, ct);
-                    resp.EnsureSuccessStatusCode();
-
-                    await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-
-                    var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
-                    try
-                    {
-                        while (!handle.PauseTokenSource.IsPaused)
-                        {
-                            var bytesRead = await ReadWithStallWatchdogAsync(stream, buffer, stallCts, stallTimeout, ct);
-                            if (bytesRead == 0)
-                            {
-                                completed = true;
-                                break;
-                            }
-
-                            await SpeedLimiter.WaitForTokensAsync(handle.SpeedLimiter, GlobalSpeedLimiter, bytesRead, ct);
-
-                            await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, bytesRead), offset, ct);
-                            offset += bytesRead;
-                            handle.AddChunkBytesDownloaded(chunkIndex, bytesRead);
-                        }
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(buffer);
-                    }
-                }, cancellationToken);
+                handle.SetChunkBytesDownloaded(chunkIndex, 0);
             }
 
-            handle.SetChunkStatus(chunkIndex, ChunkStatus.Completed);
-        }
-        catch
-        {
-            handle.SetChunkStatus(chunkIndex, ChunkStatus.Failed);
-            throw;
+            var stallTimeout = _settings.DefaultInactivityTimeout;
+            using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            stallCts.CancelAfter(stallTimeout);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            if (ranged)
+                request.Headers.Range = new RangeHeaderValue(offset, end);
+
+            using var response = await SendWithStallWatchdogAsync(request, stallCts, stallTimeout, ct);
+            response.EnsureSuccessStatusCode();
+            EnsureExpectedBody(response, transfer, offset);
+
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+            try
+            {
+                return await ReceiveAsync(stream, buffer, stallCts, stallTimeout, ct);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
 
-        return offset;
+        async Task<bool> ReceiveAsync(
+            Stream stream, byte[] buffer, CancellationTokenSource stallCts, TimeSpan stallTimeout, CancellationToken ct)
+        {
+            var attemptStart = offset;
+            while (!handle.PauseTokenSource.IsPaused)
+            {
+                var bytesRead = await ReadWithStallWatchdogAsync(stream, buffer, stallCts, stallTimeout, ct);
+                if (bytesRead == 0)
+                    return EndOfBody(transfer, attemptStart, offset);
+
+                // Never write past the end: that is the next chunk's data, or the footer (#94).
+                if (offset + bytesRead > end + 1)
+                    throw new InvalidDataException(ranged
+                        ? "The server sent more bytes than the range asked for."
+                        : $"The server sent more than the {transfer.TotalSize} bytes it reported for this file.");
+
+                await SpeedLimiter.WaitForTokensAsync(handle.SpeedLimiter, GlobalSpeedLimiter, bytesRead, ct);
+
+                await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, bytesRead), offset, ct);
+                offset += bytesRead;
+                handle.AddChunkBytesDownloaded(chunkIndex, bytesRead);
+            }
+
+            // Paused. A ranged transfer may have just written its last byte; nothing is left to ask for then.
+            return ranged && offset > end;
+        }
+    }
+
+    /// <summary>Checks, before anything is written, that the response is the body <paramref name="transfer"/> expects.</summary>
+    private static void EnsureExpectedBody(HttpResponseMessage response, Transfer transfer, long offset)
+    {
+        if (transfer.Ranged)
+        {
+            EnsureRangeHonored(response, offset, transfer.TotalSize!.Value);
+            return;
+        }
+
+        // The size came from HEAD; the GET is what actually gets written. If the two disagree, the file on disk can't
+        // be trusted to match the size, so fail rather than truncate or overrun into the footer region (#94).
+        if (transfer.TotalSize is { } totalSize && response.Content.Headers.ContentLength is { } length && length != totalSize)
+            throw new InvalidDataException($"The server reported {totalSize} bytes for this file but is sending {length}.");
+    }
+
+    /// <summary>The body ended at <paramref name="offset"/>: returns whether the transfer is complete, or throws an
+    /// <see cref="IOException"/>, which the retry pipeline handles.</summary>
+    private static bool EndOfBody(Transfer transfer, long attemptStart, long offset)
+    {
+        if (transfer.End is not { } end)
+            return true; // no size was given: the end of the body is the end of the file
+
+        if (offset > end)
+            return true;
+
+        if (!transfer.Ranged)
+            throw new IOException($"The server ended the download after {offset} of {transfer.TotalSize} bytes."); // a dropped connection
+
+        // A server may send less than asked for; the next request then asks for the rest. Sending nothing at all counts
+        // as a failed attempt, so it is retried with a delay and a limit rather than in an endless tight loop (#106).
+        if (offset == attemptStart)
+            throw new IOException("The server sent an empty response for a range request.");
+        return false;
     }
 }
