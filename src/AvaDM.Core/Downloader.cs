@@ -104,21 +104,8 @@ public class Downloader
             onRetry: (attempt, delay, ex) =>
                 handle.LogDiagnostic($"Request failed (attempt {attempt}), retrying in {delay.TotalSeconds:0.0}s: {ex?.Message}"));
 
-        var msg = new HttpRequestMessage(HttpMethod.Head, uri);
-        var headResponse = await _client.SendAsync(msg, cancellationToken);
-
-        long? contentLength = headResponse.Content.Headers.ContentLength;
-        bool supportsRanges = headResponse.Headers.AcceptRanges.Contains("bytes");
-        if (!headResponse.IsSuccessStatusCode)
-        {
-            // A server that refuses HEAD (404/403/405...) still answers it with a body - its error
-            // page - and that page's Content-Length says nothing about the file. Trusting it once
-            // made a multi-GB download "complete" as a 14-byte file (#94). Treat the size and Range
-            // support as unknown; the GET below has its own status check.
-            handle.Log($"Server answered the size check with HTTP {(int)headResponse.StatusCode}; downloading without a known size.");
-            contentLength = null;
-            supportsRanges = false;
-        }
+        var (contentLength, supportsRanges) = await pipeline.ExecuteAsync(
+            async ct => await ReadSizeAsync(uri, handle, ct), cancellationToken);
 
         var directory = Path.GetDirectoryName(destinationPath);
         if (!string.IsNullOrEmpty(directory))
@@ -239,6 +226,28 @@ public class Downloader
                 throw;
             }
         }
+    }
+
+    /// <summary>One attempt at asking the server for the file's size and Range support. Run inside the
+    /// retry pipeline and under the stall watchdog like every other request: a server that accepted the
+    /// connection and never answered used to leave the download Running forever (#114).</summary>
+    private async Task<(long? Size, bool SupportsRanges)> ReadSizeAsync(Uri uri, DownloadHandle handle, CancellationToken cancellationToken)
+    {
+        var stallTimeout = _settings.DefaultInactivityTimeout;
+        using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stallCts.CancelAfter(stallTimeout);
+
+        using var request = new HttpRequestMessage(HttpMethod.Head, uri);
+        using var response = await SendWithStallWatchdogAsync(request, stallCts, stallTimeout, cancellationToken);
+        if (response.IsSuccessStatusCode)
+            return (response.Content.Headers.ContentLength, response.Headers.AcceptRanges.Contains("bytes"));
+
+        // A server that refuses HEAD (404/403/405...) still answers it with a body - its error
+        // page - and that page's Content-Length says nothing about the file. Trusting it once
+        // made a multi-GB download "complete" as a 14-byte file (#94). Treat the size and Range
+        // support as unknown; the GET that follows has its own status check.
+        handle.Log($"Server answered the size check with HTTP {(int)response.StatusCode}; downloading without a known size.");
+        return (null, false);
     }
 
     /// <summary>Downloads a file of known size with one plain GET. It re-requests the entire body on every

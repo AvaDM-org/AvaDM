@@ -27,6 +27,8 @@ fail fast if its version has no section here**. Add the entry before pushing the
 - Automatic retries of a failed download now wait before each attempt, from 5 seconds up to 5 minutes, instead of all
   being used up at once. A short network outage no longer ends a download, and its row shows when the next try is
   (#113).
+- A server that accepts the connection but never answers no longer leaves a download at Running forever. The first
+  request now has the same timeout and retries as the rest of the download (#114).
 
 ## [0.4.4] - 2026-12-08
 

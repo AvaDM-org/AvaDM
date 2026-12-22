@@ -137,6 +137,61 @@ public sealed class DownloaderRetryTests : IDisposable
         Assert.Equal(expected, record.DestinationPath);
     }
 
+    [Theory]
+    [InlineData(true)] // never answered
+    [InlineData(false)] // connection dropped
+    public async Task SizeCheckThatFails_IsRetried(bool hangs)
+    {
+        var payload = CreatePayload(1000);
+        var heads = 0;
+        var handle = await StartAsync("head.bin", async (request, ct) =>
+        {
+            if (request.Method == HttpMethod.Head && Interlocked.Increment(ref heads) == 1)
+            {
+                if (hangs)
+                    await Task.Delay(Timeout.Infinite, ct);
+                throw new HttpRequestException("connection dropped");
+            }
+            return Ranged(HttpStatusCode.OK, payload);
+        }, inactivityTimeout: TimeSpan.FromMilliseconds(200));
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, heads);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ServerThatNeverAnswers_FailsInsteadOfRunningForever()
+    {
+        var handle = await StartAsync("silent.bin", async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("unreachable");
+        }, inactivityTimeout: TimeSpan.FromMilliseconds(200));
+        await Record.ExceptionAsync(() => handle.Completion.WaitAsync(TimeSpan.FromSeconds(30)));
+
+        Assert.Equal(DownloadState.Failed, handle.State);
+    }
+
+    [Fact]
+    public async Task CancellingDuringTheSizeCheck_IsNotRetried()
+    {
+        var requests = 0;
+        var handle = await StartAsync("cancel.bin", async (_, ct) =>
+        {
+            Interlocked.Increment(ref requests);
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("unreachable");
+        });
+        while (Volatile.Read(ref requests) == 0)
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        handle.Cancel();
+        await Record.ExceptionAsync(() => handle.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Equal(DownloadState.Cancelled, handle.State);
+        Assert.Equal(1, requests);
+    }
+
     private static HttpResponseMessage Ranged(HttpStatusCode status, byte[] body)
     {
         var response = new HttpResponseMessage(status) { Content = new ByteArrayContent(body) };
@@ -145,7 +200,12 @@ public sealed class DownloaderRetryTests : IDisposable
         return response;
     }
 
-    private async Task<DownloadHandle> StartAsync(string fileName, Func<HttpRequestMessage, HttpResponseMessage> respond, int chunkCount = 5)
+    private Task<DownloadHandle> StartAsync(string fileName, Func<HttpRequestMessage, HttpResponseMessage> respond, int chunkCount = 5) =>
+        StartAsync(fileName, (request, _) => Task.FromResult(respond(request)), chunkCount);
+
+    private async Task<DownloadHandle> StartAsync(
+        string fileName, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond, int chunkCount = 5,
+        TimeSpan? inactivityTimeout = null)
     {
         var client = new HttpClient(new StubHandler(respond)) { Timeout = Timeout.InfiniteTimeSpan };
         var manager = new DownloadManager(client, new DownloadSettings
@@ -155,7 +215,7 @@ public sealed class DownloaderRetryTests : IDisposable
             DefaultChunkCount = chunkCount,
             DefaultMaxRetryAttempts = 2,
             DefaultRetryBaseDelay = TimeSpan.Zero,
-            DefaultInactivityTimeout = TimeSpan.FromSeconds(5),
+            DefaultInactivityTimeout = inactivityTimeout ?? TimeSpan.FromSeconds(5),
             DefaultAutoRetryAttempts = 0,
         });
         var added = await manager.AddDownloadAsync(new Uri("http://example.invalid/" + fileName), Path.Combine(_tempDirectory, fileName));
@@ -178,10 +238,10 @@ public sealed class DownloaderRetryTests : IDisposable
         try { Directory.Delete(_tempDirectory, recursive: true); } catch (IOException) { }
     }
 
-    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(respond(request));
+            respond(request, cancellationToken);
     }
 
     /// <summary>A body that reports no Content-Length unless the test sets one.</summary>
