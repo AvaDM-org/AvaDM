@@ -31,6 +31,9 @@ public sealed record DownloadRecord(
     /// <summary>The queue this download belongs to; a default-constructed value reads as the Main queue.</summary>
     public Guid QueueId { get; init; } = QueueId == default ? QueueRecord.MainQueueId : QueueId;
 
+    /// <summary>Still owns its destination path: it is running, waiting, or has progress to resume.</summary>
+    public bool IsUnfinished => State is not (DownloadState.Completed or DownloadState.Cancelled);
+
     /// <summary>Total time spent actually transferring, summed over every run (pauses, time queued
     /// and time between sessions excluded); <c>null</c> for a download that has no recorded finish
     /// time (unfinished, or completed by an older build). A run killed with the process is not counted.</summary>
@@ -40,7 +43,18 @@ public sealed record DownloadRecord(
     public double? AverageSpeedBytesPerSecond => Took is { } took && took > TimeSpan.Zero ? TotalBytes / took.TotalSeconds : null;
 }
 
-public sealed record ConflictCheckResult(bool HasConflict, DownloadRecord? ExistingRecord);
+/// <summary>Why a download can't simply be added. By default the same (Uri, DestinationPath) is already in the
+/// index as <paramref name="ExistingRecord"/>. With <paramref name="DestinationTaken"/> it is only the path that is
+/// taken: by a download from another link (<paramref name="ExistingRecord"/>), or by a file AvaDM doesn't know
+/// (<c>null</c>).</summary>
+public sealed record ConflictCheckResult(bool HasConflict, DownloadRecord? ExistingRecord, bool DestinationTaken = false)
+{
+    /// <summary>Only the same link's own unfinished download can be resumed.</summary>
+    public bool CanResume => !DestinationTaken;
+
+    /// <summary>False while another download still needs the path: both would write the same working file.</summary>
+    public bool CanOverwrite => !DestinationTaken || ExistingRecord is not { IsUnfinished: true };
+}
 
 /// <summary>
 /// Dapper + <c>Microsoft.Data.Sqlite</c> data access for the download index: one row per known
@@ -424,6 +438,18 @@ public sealed class DownloadRepository(string dbPath)
         return existing is null
             ? new ConflictCheckResult(false, null)
             : new ConflictCheckResult(true, existing.ToRecord());
+    }
+
+    /// <summary>Every download saved to <paramref name="destinationPath"/>, whatever its link. Ignores
+    /// (ASCII) case on Windows and macOS, where two spellings are normally the same file.</summary>
+    public async Task<IReadOnlyList<DownloadRecord>> GetByDestinationAsync(string destinationPath)
+    {
+        var collation = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? "NOCASE" : "BINARY";
+        using var connection = OpenConnection();
+        var rows = await connection.QueryAsync<DownloadRow>(
+            $"SELECT * FROM Downloads WHERE DestinationPath = @destinationPath COLLATE {collation} ORDER BY CreatedAt",
+            new { destinationPath });
+        return rows.Select(r => r.ToRecord()).ToList();
     }
 
     /// <summary>Inserts a new row, assigning it the next <c>QueueOrder</c> (one past the current

@@ -298,7 +298,7 @@ Header has an **Import list** menu (from clipboard, from file). Fields, in order
    - *Queues*: every named queue (Main queue, which is always on, and each user queue), with its schedule as helper text.
    - *Run once*: presets that create a one-time queue for this download: "In 1 hour", "Tonight" (01:00), "Tomorrow morning" (08:00), each with its date and time on the right, and "Pick date and time…" (a second page of the same flyout, `PickDateTime` board: back arrow, month calendar with previous / next month, hour and minute steppers, a summary line and a primary **Set**; days before today are disabled). A run-once queue is named `Scheduled: <file>` and deletes itself once its run has passed and nothing in it is unfinished.
 5. **Advanced options** (collapsed by default): Connections stepper (default 5) and "Limit this download" switch with a MB/s field.
-6. **Conflict panel** (only when the file already exists): an inline warning block above the footer with Resume / Overwrite / Rename & retry, as today.
+6. **Conflict panel** (only when the destination is taken): an inline warning block above the footer that says what is in the way and which free name Rename will use (`file (2).zip`, unless the user types another). Buttons: Resume (only when the same link is already in the list), Overwrite (not while another download is still saving to that file), Rename & retry. Import downloads never asks: it uses the free name.
 
 Primary button says "Start download", or "Add to queue" when the Start control is on queue. The header **Import list** menu replaces the old import buttons. Probe line, free-space hint and per-link "expired (404)" need helpers that do not exist yet (section 13).
 

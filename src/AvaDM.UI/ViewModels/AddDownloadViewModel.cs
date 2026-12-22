@@ -121,6 +121,14 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private string? _conflictMessage;
 
+    /// <summary>Resume is offered only when the same link is already in the list.</summary>
+    [ObservableProperty]
+    private bool _canResumeConflict;
+
+    /// <summary>Overwrite is not offered while another download is still saving to the file.</summary>
+    [ObservableProperty]
+    private bool _canOverwriteConflict;
+
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
     public AddDownloadViewModel(
@@ -340,10 +348,9 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
             InitialSpeedLimitBytesPerSecond = limit,
         };
 
-        if (conflict.HasConflict && conflict.ExistingRecord is not null)
+        if (conflict.HasConflict)
         {
-            ConflictMessage = $"A download to \"{conflict.ExistingRecord.DestinationPath}\" already exists ({conflict.ExistingRecord.State}, {FormatHelpers.FormatBytes(conflict.ExistingRecord.BytesDownloaded)} of {(conflict.ExistingRecord.TotalBytes > 0 ? FormatHelpers.FormatBytes(conflict.ExistingRecord.TotalBytes) : "unknown size")} downloaded).";
-            HasConflict = true;
+            await ShowConflictAsync(conflict, destination);
             IsBusy = false;
             return;
         }
@@ -370,11 +377,38 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            destination = rebuilt;
+            // The name wasn't edited: use the free one the conflict message offered.
+            destination = rebuilt == _pendingDestination ? _freeDestination ?? rebuilt : rebuilt;
         }
 
         _pendingDestination = destination;
         await CompleteAddAsync(new ConflictResolution.RenameDestination(destination));
+    }
+
+    private string? _freeDestination;
+
+    /// <summary>Fills the conflict panel: what is in the way, which choices make sense, and the name Rename will use
+    /// unless the user types another one.</summary>
+    private async Task ShowConflictAsync(ConflictCheckResult conflict, string destination)
+    {
+        _freeDestination = await _downloadManager.FindFreeDestinationAsync(_pendingUri!, destination);
+        CanResumeConflict = conflict.CanResume;
+        CanOverwriteConflict = conflict.CanOverwrite;
+        ConflictMessage = DescribeConflict(conflict, destination)
+            + $" Rename saves this one as \"{Path.GetFileName(_freeDestination)}\", or the name you type above.";
+        HasConflict = true;
+    }
+
+    internal static string DescribeConflict(ConflictCheckResult conflict, string destination)
+    {
+        var existing = conflict.ExistingRecord;
+        if (conflict.DestinationTaken || existing is null)
+            return conflict.CanOverwrite
+                ? $"The file \"{destination}\" already exists."
+                : $"Another download is already saving to \"{destination}\".";
+
+        var total = existing.TotalBytes > 0 ? FormatHelpers.FormatBytes(existing.TotalBytes) : "unknown size";
+        return $"A download to \"{existing.DestinationPath}\" already exists ({existing.State}, {FormatHelpers.FormatBytes(existing.BytesDownloaded)} of {total} downloaded).";
     }
 
     [RelayCommand]
@@ -438,11 +472,7 @@ public sealed partial class AddDownloadViewModel : ViewModelBase, IDisposable
             if (result.Conflict?.HasConflict == true)
             {
                 // Rename landed on another existing destination - surface it as a fresh conflict rather than a plain error.
-                HasConflict = true;
-                var existing = result.Conflict.ExistingRecord;
-                ConflictMessage = existing is null
-                    ? "That destination is also already in use."
-                    : $"\"{existing.DestinationPath}\" is also already in use ({existing.State}).";
+                await ShowConflictAsync(result.Conflict, _pendingDestination!);
             }
             else
             {

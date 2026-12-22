@@ -253,11 +253,12 @@ public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
             var options = chunkCount == _settings.DefaultChunkCount ? null : new DownloadOptions { ChunkCount = chunkCount };
 
             var batch = Items.Where(i => i.IsSelected).ToList();
-            var destinations = batch.Select(item =>
+            var destinations = new List<string>(batch.Count);
+            foreach (var item in batch)
             {
                 item.Error = null;
-                return Path.Combine(directory, UniqueFileName(item.FileName, usedNames));
-            }).ToList();
+                destinations.Add(await FreeDestinationAsync(_downloadManager, item.Uri, directory, item.FileName, usedNames));
+            }
 
             // Run once: one one-time queue holds the whole batch. Otherwise each link is added on its own, to the chosen queue or straight away.
             IReadOnlyList<AddDownloadResult> results;
@@ -320,6 +321,20 @@ public sealed partial class BulkImportViewModel : ViewModelBase, IDisposable
     }
 
     private bool CanStart() => !IsBusy && SelectedCount > 0;
+
+    /// <summary>Where to save one link of the batch: its file name, numbered when an earlier link of the batch, another
+    /// download or a file on disk already has it. The same link already saved there keeps its name, so adding it is
+    /// refused as a duplicate instead of downloading it twice.</summary>
+    internal static async Task<string> FreeDestinationAsync(
+        DownloadManager downloadManager, Uri uri, string directory, string fileName, HashSet<string> usedNames)
+    {
+        while (true)
+        {
+            var destination = Path.Combine(directory, UniqueFileName(fileName, usedNames));
+            if (!(await downloadManager.CheckConflictAsync(uri, destination)).DestinationTaken)
+                return destination;
+        }
+    }
 
     /// <summary>The link's file name, with a <c>" (2)"</c>-style suffix when an earlier link in this batch
     /// already took it - two links that both end in <c>download.zip</c> would otherwise write to the same file.</summary>

@@ -110,8 +110,8 @@
               <TextBlock Text="{Binding ConflictMessage}" TextWrapping="Wrap" MaxWidth="440" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-              <Button Classes="small" Content="Resume" Command="{Binding ResolveResumeCommand}" />
-              <Button Classes="small" Content="Overwrite" Command="{Binding ResolveOverwriteCommand}" />
+              <Button Classes="small" Content="Resume" Command="{Binding ResolveResumeCommand}" IsVisible="{Binding CanResumeConflict}" />
+              <Button Classes="small" Content="Overwrite" Command="{Binding ResolveOverwriteCommand}" IsVisible="{Binding CanOverwriteConflict}" />
               <Button Classes="small" Content="Rename and retry" Command="{Binding ResolveRenameCommand}" />
             </StackPanel>
           </StackPanel>

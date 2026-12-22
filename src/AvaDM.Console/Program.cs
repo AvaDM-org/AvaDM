@@ -167,7 +167,14 @@ async void Start(string[] parts)
         if (result.Conflict?.HasConflict == true)
         {
             var existing = result.Conflict.ExistingRecord;
-            var existingTotal = existing!.TotalBytes > 0 ? $"{existing.TotalBytes:N0}" : "???";
+            if (result.Conflict.DestinationTaken || existing is null)
+            {
+                dashboard.Log(result.Conflict.CanOverwrite
+                    ? "Conflict: the destination file already exists. Retry with --overwrite or --rename <newPath>."
+                    : $"Conflict: '{existing!.Uri}' is already saving to '{existing.DestinationPath}'. Retry with --rename <newPath>.");
+                return;
+            }
+            var existingTotal = existing.TotalBytes > 0 ? $"{existing.TotalBytes:N0}" : "???";
             dashboard.Log(
                 $"Conflict: '{uri}' is already downloading to '{existing.DestinationPath}' " +
                 $"(state: {existing.State}, {existing.BytesDownloaded:N0}/{existingTotal} bytes). " +

@@ -640,7 +640,11 @@ public sealed partial class DownloadRowViewModel : ViewModelBase
         else if (result.Success)
             State = DownloadState.Queued; // admission gate had no free slot - queued instead
         else
+        {
             LastError = result.Error ?? "Resume failed.";
+            // Only a Failed row shows LastError; a Cancelled or Interrupted one would refuse silently.
+            _host.ShowToast(LastError);
+        }
     }
 
     /// <summary>"Start now" on a queued row: bypasses the queue's open/enabled state and cap, never the global cap.</summary>

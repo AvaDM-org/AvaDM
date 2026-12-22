@@ -1431,7 +1431,6 @@ public sealed class DownloadManagerTests : IDisposable
         var manager = CreateManager(client);
         var queue = await manager.CreateQueueAsync("Night", maxConcurrent: 1);
         var keptFile = Path.Combine(_tempDirectory, "kept.bin");
-        await File.WriteAllTextAsync(keptFile, "done");
         await using var server = await LocalHttpServer.StartAsync(CreatePayload(1024), holdBody: false);
         var finished = await manager.AddDownloadAsync(server.Uri, keptFile, queueId: queue.Id);
         await PollUntilStateAsync(manager, finished.Id!.Value, DownloadState.Completed);
