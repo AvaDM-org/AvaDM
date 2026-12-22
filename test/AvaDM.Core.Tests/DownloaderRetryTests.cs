@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using AvaDM.Core;
 using Xunit;
 
@@ -51,6 +52,83 @@ public sealed class DownloaderRetryTests : IDisposable
         Assert.Equal(2, gets);
         Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
         Assert.Equal(payload.Length, handle.BytesDownloaded);
+    }
+
+    [Fact]
+    public async Task RangeIgnored_StartsOverAsASingleStream()
+    {
+        var payload = CreatePayload(300_000);
+        var handle = await StartAsync("ignored.bin", _ => Ranged(HttpStatusCode.OK, payload));
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(DownloadState.Completed, handle.State);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+        Assert.Equal(payload.Length, handle.BytesDownloaded);
+        Assert.Single(handle.Chunks);
+    }
+
+    [Theory]
+    [InlineData(1, 300_000)] // bytes from another offset than asked for
+    [InlineData(0, 400_000)] // the file changed size since HEAD
+    public async Task WrongContentRange_Fails(int shift, int reportedLength)
+    {
+        var payload = CreatePayload(300_000);
+        var handle = await StartAsync("wrong-range.bin", request =>
+        {
+            if (request.Method == HttpMethod.Head)
+                return Ranged(HttpStatusCode.OK, payload);
+            var range = request.Headers.Range!.Ranges.Single();
+            var (from, to) = ((int)range.From!.Value, (int)range.To!.Value);
+            var response = Ranged(HttpStatusCode.PartialContent, payload[from..(to + 1)]);
+            response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from + shift, to + shift, reportedLength);
+            return response;
+        });
+        await Record.ExceptionAsync(() => handle.Completion.WaitAsync(TimeSpan.FromSeconds(30)));
+
+        Assert.Equal(DownloadState.Failed, handle.State);
+        Assert.False(File.Exists(handle.DestinationPath));
+    }
+
+    [Fact]
+    public async Task EmptyRangeResponses_FailAfterTheRetryLimit()
+    {
+        var gets = 0;
+        var handle = await StartAsync("empty.bin", request =>
+        {
+            if (request.Method == HttpMethod.Head)
+                return Ranged(HttpStatusCode.OK, CreatePayload(1000));
+            Interlocked.Increment(ref gets);
+            return Ranged(HttpStatusCode.PartialContent, []);
+        }, chunkCount: 1);
+        await Record.ExceptionAsync(() => handle.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Equal(DownloadState.Failed, handle.State);
+        Assert.Equal(3, gets); // the first attempt and two retries
+    }
+
+    [Fact]
+    public async Task ShortRangeResponses_RequestTheRest()
+    {
+        var payload = CreatePayload(300_000);
+        var handle = await StartAsync("short.bin", request =>
+        {
+            if (request.Method == HttpMethod.Head)
+                return Ranged(HttpStatusCode.OK, payload);
+            var range = request.Headers.Range!.Ranges.Single();
+            var (from, to) = ((int)range.From!.Value, (int)range.To!.Value);
+            return Ranged(HttpStatusCode.PartialContent, payload[from..Math.Min(to + 1, from + 10_000)]);
+        });
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(payload, await File.ReadAllBytesAsync(handle.DestinationPath, TestContext.Current.CancellationToken));
+    }
+
+    private static HttpResponseMessage Ranged(HttpStatusCode status, byte[] body)
+    {
+        var response = new HttpResponseMessage(status) { Content = new ByteArrayContent(body) };
+        response.Content.Headers.ContentLength = body.Length;
+        response.Headers.AcceptRanges.Add("bytes");
+        return response;
     }
 
     private async Task<DownloadHandle> StartAsync(string fileName, Func<HttpRequestMessage, HttpResponseMessage> respond, int chunkCount = 5)
